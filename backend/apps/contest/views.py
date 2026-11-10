@@ -1,0 +1,130 @@
+import os
+
+from django.db import transaction
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import generics, permissions
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.events.services import current_event
+
+from .models import (
+    AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, MAX_SCRIPT_BYTES, MAX_VIDEO_BYTES, SCRIPT_EXTENSIONS, VIDEO_EXTENSIONS,
+    Contest, ContestRegistration,
+    MaterialsStatus,
+)
+from .serializers import FORM_SERIALIZERS, ContestSerializer
+
+
+def _contest(slug) -> Contest:
+    return get_object_or_404(Contest, event=current_event(), slug=slug, is_published=True)
+
+
+def _registrations():
+    return ContestRegistration.objects.select_related("contest").prefetch_related(
+        "members", "payments"
+    )
+
+
+class ContestListView(generics.ListAPIView):
+    serializer_class = ContestSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return Contest.objects.filter(event=current_event(), is_published=True)
+
+
+class ContestRegistrationCreateView(generics.CreateAPIView):
+    """Тэмцээний маягтын төрлөөс хамаарч зохих serializer-ээр бүртгэнэ. Зөвхөн нэвтэрсэн хэрэглэгч."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        self.contest = _contest(kwargs["slug"])
+
+    def get_serializer_class(self):
+        return FORM_SERIALIZERS[self.contest.form_type]
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "contest": self.contest}
+
+
+class MyContestRegistrationsView(APIView):
+    """Хэрэглэгч өөрийн бүртгэл, төлбөрийн үлдэгдэл, ая/зохиолын төлөвийг хянана."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        regs = _registrations().filter(user=request.user)
+        return Response([FORM_SERIALIZERS[r.contest.form_type](r).data for r in regs])
+
+
+def _check_file(f, extensions, max_bytes, label):
+    ext = os.path.splitext(f.name)[1].lower()
+    if ext not in extensions:
+        raise ValidationError({label: f"Зөвшөөрөгдөх төрөл: {', '.join(extensions)}"})
+    if f.size > max_bytes:
+        raise ValidationError({label: f"Файлын хэмжээ {max_bytes // (1024 * 1024)}MB-аас ихгүй байх ёстой."})
+
+
+class MaterialsUploadView(APIView):
+    """Үзүүлбэрийн ая (audio), зохиол (script) байршуулах. Эцсийн хугацаанаас өмнө, өөрийн бүртгэлд."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        reg = get_object_or_404(_registrations().select_for_update(of=("self",)), pk=pk, user=request.user)
+        if reg.status == "cancelled":
+            raise ValidationError("Цуцлагдсан бүртгэл байна.")
+        deadline = reg.contest.materials_deadline
+        if deadline and timezone.now() > deadline:
+            raise ValidationError("Ая, зохиол байршуулах хугацаа дууссан.")
+        audio, script = request.FILES.get("audio"), request.FILES.get("script")
+        if not audio and not script:
+            raise ValidationError("Ая/бичлэг эсвэл зохиолын файл сонгоно уу.")
+        if audio:
+            # Ая (аудио) эсвэл үзүүлбэрийн бичлэг (видео) — төрлөөс хамаарч хэмжээний хязгаар өөр.
+            is_video = os.path.splitext(audio.name)[1].lower() in VIDEO_EXTENSIONS
+            _check_file(
+                audio,
+                AUDIO_EXTENSIONS + VIDEO_EXTENSIONS,
+                MAX_VIDEO_BYTES if is_video else MAX_AUDIO_BYTES,
+                "audio",
+            )
+        if script:
+            _check_file(script, SCRIPT_EXTENSIONS, MAX_SCRIPT_BYTES, "script")
+        for field, f in (("audio_file", audio), ("script_file", script)):
+            if f:
+                old = getattr(reg, field)
+                if old:
+                    old.delete(save=False)
+                getattr(reg, field).save(f"{field.split('_')[0]}{os.path.splitext(f.name)[1].lower()}", f, save=False)
+        # Шинэ файл орвол админ дахин хянана.
+        reg.materials_status = MaterialsStatus.SUBMITTED
+        reg.materials_note = ""
+        reg.materials_submitted_at = timezone.now()
+        reg.save()
+        return Response(FORM_SERIALIZERS[reg.contest.form_type](reg).data)
+
+
+class MaterialsDownloadView(APIView):
+    """Ая/бичлэг, зохиол татах — бүртгэл эзэмшигч эсвэл админ."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk, kind):
+        reg = get_object_or_404(ContestRegistration, pk=pk)
+        if reg.user_id != request.user.id and not request.user.is_staff:
+            raise PermissionDenied()
+        f = {"audio": reg.audio_file, "script": reg.script_file}.get(kind)
+        if not f:
+            raise ValidationError("Файл байхгүй.")
+        name = f"{reg.team_name}-{kind}{os.path.splitext(f.name)[1]}"
+        return FileResponse(f.open("rb"), as_attachment=True, filename=name)

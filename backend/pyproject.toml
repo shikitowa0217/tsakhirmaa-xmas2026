@@ -1,0 +1,25 @@
+[project]
+name = "xmas2026-backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Shiki Towa", email = "munkhjin.sh0217@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "cryptography>=50.0.2",
+    "django>=5.2,<6",
+    "django-cors-headers>=4.9.0",
+    "django-environ>=0.14.0",
+    "djangorestframework>=3.18.3",
+    "djangorestframework-simplejwt>=5.5.1",
+    "gunicorn>=26.2.0",
+    "openpyxl>=3.1.5",
+    "psycopg[binary]>=3.3.8",
+    "qrcode[pil]>=8.2",
+]
+
+[tool.uv]
+# Django төсөл — Python package болгож build хийх шаардлагагүй.
+package = false

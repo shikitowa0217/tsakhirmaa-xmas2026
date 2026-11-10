@@ -1,0 +1,52 @@
+export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+/** Backend API-ийн угтвар (nginx дээр /xmas2026/api → Django). */
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? `${BASE_PATH}/api`;
+
+export const img = (name: string) => `${BASE_PATH}/images/${name}`;
+
+export const EVENT = {
+  name: "Cosplay X-Mas with Tsakhirmaa",
+  dateLabel: "2026.12.19",
+  dateLong: "2026 оны 12 сарын 19",
+  weekday: "Бямба",
+  timeLabel: "12:00 – 18:00",
+  venue: "Evento Ballroom",
+  address: "БГД, 25-р эмийн сангаас дээш өгсөөд Evento Ballroom",
+} as const;
+
+// Evento Ballroom — Google Maps (embed болон дарахад нээгдэх холбоос).
+export const MAP = {
+  embed:
+    "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2673.952927248887!2d106.87316067708716!3d47.9179482712203!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x5d9693b067ecd2e9%3A0x16930dafaf7f8948!2sEvento%20Ballroom!5e0!3m2!1sen!2smn!4v1794287084803!5m2!1sen!2smn",
+  link: "https://maps.google.com/?cid=1626658938625689928",
+} as const;
+
+export const ORGANIZER = "Цахирмаа Хавар НҮТББ";
+export const COPYRIGHT = `© 2026 ${ORGANIZER}`;
+
+export const CONTACT = {
+  phone: "8595-1760",
+  tel: "+97685951760",
+  email: "tsakhirmaa.haru@gmail.com",
+  socials: [
+    { kind: "facebook", label: "Facebook", href: "https://www.facebook.com/tsahirmaaa" },
+    { kind: "instagram", label: "Instagram", href: "https://www.instagram.com/pandora_cosplay_team" },
+    { kind: "youtube", label: "YouTube", href: "https://www.youtube.com/@pandoraentertaimentcosplayteam" },
+    { kind: "discord", label: "Discord", href: "https://discord.gg/5T5Xc6ubY" },
+    { kind: "tribe", label: "Tribe", href: "https://app.tribe.mn/community/5c02eb67-1bfc-475a-bb8f-1d4dd81497df" },
+  ],
+} as const;
+
+/** «Бидний тухай» хуудас, цэсийг түр нуух. */
+export const ABOUT_ENABLED = false;
+
+export const NAV = [
+  { href: "/tickets", label: "Тасалбар" },
+  { href: "/contest/cosplay", label: "Косплей тэмцээн" },
+  { href: "/#program", label: "Хөтөлбөр" },
+  { href: "/#venue", label: "Байршил" },
+  { href: "/#faq", label: "Асуулт хариулт" },
+  // «Бидний тухай» түр нуусан — ABOUT_ENABLED-ийг true болгоход буцаж гарна.
+  ...(ABOUT_ENABLED ? [{ href: "/about", label: "Бидний тухай" } as const] : []),
+] as const;

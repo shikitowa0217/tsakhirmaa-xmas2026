@@ -1,0 +1,166 @@
+import { API_URL } from "./event";
+
+export type ApiErrors = Record<string, unknown>;
+
+export class ApiError extends Error {
+  constructor(public status: number, public errors: ApiErrors) {
+    super(`API ${status}`);
+  }
+}
+
+/** Алдаатай хариуг ApiError болгож шиднэ. FormData үед Content-Type-г browser өөрөө тавина. */
+export async function request(path: string, init?: RequestInit): Promise<Response> {
+  const isForm = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: {
+        ...(isForm ? {} : { "Content-Type": "application/json" }),
+        Accept: "application/json",
+        ...init?.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, { detail: "Сервертэй холбогдож чадсангүй. Интернэт холболтоо шалгана уу." });
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, (data as ApiErrors) ?? { detail: "Алдаа гарлаа. Дахин оролдоно уу." });
+  }
+  return res;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(path, init);
+  return (res.status === 204 ? null : await res.json()) as T;
+}
+
+/** DRF-ийн алдааны утгыг (string | string[]) нэг мөр текст болгоно. */
+export function errorText(value: unknown): string | undefined {
+  if (!value) return undefined;
+  if (typeof value === "string") return value;
+  if (Array.isArray(value) && value.every((v) => typeof v === "string")) return value.join(" ");
+  return undefined;
+}
+
+export type Contest = {
+  slug: string;
+  name: string;
+  description: string;
+  form_type: string;
+  /** Нэг гишүүний оролцогчийн хураамж */
+  fee: number;
+  registration_deadline: string | null;
+  materials_deadline: string | null;
+  max_teams: number | null;
+  is_full: boolean;
+  is_accepting: boolean;
+};
+
+export type BankInfo = {
+  bank: string;
+  account_number: string;
+  account_holder: string;
+  iban: string;
+};
+
+export type RegistrationMember = {
+  name: string;
+  character: string;
+  fandom: string;
+};
+
+export type MaterialsInfo = {
+  status: "none" | "submitted" | "approved" | "rejected";
+  status_label: string;
+  note: string;
+  deadline: string | null;
+  submitted_at: string | null;
+  audio: string | null;
+  script: string | null;
+};
+
+export type ContestRegistration = {
+  id: number;
+  contest: string;
+  contest_slug: string;
+  team_name: string;
+  contact_email: string;
+  contact_phone: string;
+  member_count: number;
+  members: RegistrationMember[];
+  performance_label: string;
+  payment_code: string;
+  fee_per_member: number;
+  amount_due: number;
+  paid_amount: number;
+  remaining_amount: number;
+  /** Орсон төлбөрөөр хэдэн гишүүний хураамж хаагдсан */
+  covered_members: number;
+  status: "pending" | "paid" | "cancelled";
+  status_label: string;
+  bank: BankInfo;
+  materials: MaterialsInfo;
+  created_at: string;
+};
+
+export type TicketType = {
+  id: number;
+  name: string;
+  description: string;
+  price: number;
+  sales_end: string;
+  max_per_order: number;
+  sold_out: boolean;
+  is_on_sale: boolean;
+};
+
+export type ProgramItem = {
+  id: number;
+  start_time: string;
+  end_time: string | null;
+  title: string;
+  description: string;
+  stage: string;
+};
+
+export type FaqItem = { id: number; question: string; answer: string };
+
+export type EventData = {
+  name: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  venue: string;
+  program: ProgramItem[];
+  ticket_types: TicketType[];
+  contests: Contest[];
+  faq: FaqItem[];
+  payment: BankInfo;
+};
+
+export type TicketOrder = {
+  payment_code: string;
+  ticket_type_name: string;
+  quantity: number;
+  unit_price: number;
+  amount_due: number;
+  phone: string;
+  email: string;
+  status: "pending" | "paid" | "cancelled";
+  status_label: string;
+  /** Төлбөр баталгаажсаны дараа үүснэ: 8 оронтой дугаар, хүний тоо, шифрлэгдсэн QR токен */
+  ticket: {
+    number: string;
+    quantity: number;
+    status: "active" | "used" | "cancelled";
+    status_label: string;
+    used_at: string | null;
+    qr: string;
+  } | null;
+  expires_at: string;
+  paid_at: string | null;
+  created_at: string;
+  payment: BankInfo & { description: string; amount: number };
+};

@@ -1,0 +1,60 @@
+# Django REST framework-д монгол орчуулга байхгүй тул түгээмэл алдааны мессежүүдийг орчуулав.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: mn\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "This field is required."
+msgstr "Энэ талбарыг бөглөнө үү."
+
+msgid "This field may not be blank."
+msgstr "Энэ талбарыг бөглөнө үү."
+
+msgid "This field may not be null."
+msgstr "Энэ талбарыг бөглөнө үү."
+
+msgid "Enter a valid email address."
+msgstr "Зөв имэйл хаяг оруулна уу."
+
+msgid "A valid integer is required."
+msgstr "Тоо оруулна уу."
+
+msgid "Ensure this field has no more than {max_length} characters."
+msgstr "{max_length}-аас ихгүй тэмдэгт оруулна уу."
+
+msgid "Ensure this field has at least {min_length} characters."
+msgstr "Хамгийн багадаа {min_length} тэмдэгт оруулна уу."
+
+msgid "Ensure this value is greater than or equal to {min_value}."
+msgstr "{min_value}-аас багагүй утга оруулна уу."
+
+msgid "Ensure this value is less than or equal to {max_value}."
+msgstr "{max_value}-аас ихгүй утга оруулна уу."
+
+msgid "\"{input}\" is not a valid choice."
+msgstr "\"{input}\" сонголт буруу байна."
+
+msgid "Expected a list of items but got type \"{input_type}\"."
+msgstr "Жагсаалт хэлбэрээр илгээнэ үү."
+
+msgid "This list may not be empty."
+msgstr "Жагсаалт хоосон байж болохгүй."
+
+msgid "Invalid data. Expected a dictionary, but got {datatype}."
+msgstr "Өгөгдөл буруу байна."
+
+msgid "Malformed request."
+msgstr "Хүсэлт буруу байна."
+
+msgid "Not found."
+msgstr "Олдсонгүй."
+
+msgid "Authentication credentials were not provided."
+msgstr "Нэвтэрнэ үү."
+
+msgid "You do not have permission to perform this action."
+msgstr "Танд энэ үйлдлийг хийх эрх байхгүй."
+
+msgid "Request was throttled."
+msgstr "Хэт олон хүсэлт илгээлээ. Түр хүлээгээд дахин оролдоно уу."

@@ -1,0 +1,196 @@
+from rest_framework import serializers
+
+from apps.contest.models import Contest, ContestMember, ContestRegistration
+from apps.events.models import Event, FaqItem, ProgramItem
+from apps.payments.models import BankStatement, BankTransaction, Expense
+from apps.tickets.models import Ticket, TicketOrder, TicketType
+
+
+class EventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Event
+        fields = ["id", "name", "slug", "date", "start_time", "end_time", "venue"]
+        read_only_fields = ["id", "slug"]
+
+
+class ProgramItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProgramItem
+        fields = ["id", "start_time", "end_time", "title", "description", "stage", "is_published"]
+
+
+class FaqItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FaqItem
+        fields = ["id", "question", "answer", "position", "is_published"]
+
+
+class ContestSerializer(serializers.ModelSerializer):
+    registered = serializers.IntegerField(read_only=True)
+    paid = serializers.IntegerField(read_only=True)
+    form_type_label = serializers.CharField(source="get_form_type_display", read_only=True)
+    state = serializers.SerializerMethodField()
+
+    def get_state(self, obj):
+        """Хэрэглэгчид тэмцээн ямар төлөвтэй харагдаж байгааг тайлбартай нь буцаана."""
+        from django.utils import timezone
+
+        if not obj.is_published:
+            return {"code": "hidden", "label": "Сайтад харагдахгүй", "hint": "«Сайтад харуулах»-ыг чагтлаагүй."}
+        if not obj.registration_open:
+            return {"code": "closed", "label": "Бүртгэл хаалттай", "hint": "Хэрэглэгчид «Тун удахгүй нээгдэнэ» гэж харагдана."}
+        if obj.registration_deadline and timezone.now() > obj.registration_deadline:
+            return {"code": "expired", "label": "Бүртгэлийн хугацаа дууссан", "hint": "Бүртгэл хаагдах хугацаа өнгөрсөн."}
+        if obj.is_full:
+            return {"code": "expired", "label": "Бүртгэл дүүрсэн", "hint": f"{obj.max_teams} баг бүртгүүлсэн."}
+        if obj.fee == 0:
+            return {"code": "open", "label": "Бүртгэл нээлттэй", "hint": "Анхаар: хураамж 0₮ тул бүртгэл шууд «төлсөн» болно."}
+        return {"code": "open", "label": "Бүртгэл нээлттэй", "hint": "Хэрэглэгчид бүртгүүлж болно."}
+
+    class Meta:
+        model = Contest
+        fields = [
+            "id", "name", "slug", "description", "form_type", "form_type_label", "fee",
+            "registration_open", "registration_deadline", "materials_deadline", "max_teams", "is_published",
+            "position", "registered", "paid", "state",
+        ]
+
+
+class MemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ContestMember
+        fields = ["id", "name", "character", "fandom"]
+
+
+def _payments(obj):
+    return [
+        {
+            "amount": int(p.amount),
+            "posted_at": p.transaction.posted_at,
+            "method": p.get_method_display(),
+            "description": p.transaction.description,
+        }
+        for p in obj.payments.all()
+    ]
+
+
+class RegistrationSerializer(serializers.ModelSerializer):
+    contest_name = serializers.CharField(source="contest.name", read_only=True)
+    user_email = serializers.CharField(source="user.email", read_only=True, default="")
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    performance_label = serializers.CharField(read_only=True)
+    paid_amount = serializers.IntegerField(read_only=True)
+    remaining_amount = serializers.IntegerField(read_only=True)
+    covered_members = serializers.IntegerField(read_only=True)
+    members = MemberSerializer(many=True, read_only=True)
+    payments = serializers.SerializerMethodField()
+    materials_status_label = serializers.CharField(source="get_materials_status_display", read_only=True)
+    has_audio = serializers.SerializerMethodField()
+    has_script = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ContestRegistration
+        fields = [
+            "id", "contest", "contest_name", "team_name", "contact_email", "contact_phone", "user_email",
+            "member_count", "performance_label", "members", "payment_code", "fee_per_member", "amount_due",
+            "paid_amount", "remaining_amount", "covered_members", "status", "status_label", "created_at", "paid_at", "payments",
+            "materials_status", "materials_status_label", "materials_note", "materials_submitted_at",
+            "has_audio", "has_script",
+        ]
+
+    def get_payments(self, obj):
+        return _payments(obj)
+
+    def get_has_audio(self, obj):
+        return bool(obj.audio_file)
+
+    def get_has_script(self, obj):
+        return bool(obj.script_file)
+
+
+class TicketTypeSerializer(serializers.ModelSerializer):
+    reserved = serializers.IntegerField(read_only=True)
+    paid = serializers.IntegerField(read_only=True)
+    used = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = TicketType
+        fields = [
+            "id", "name", "description", "price", "sales_limit", "sales_end", "max_per_order",
+            "is_active", "reserved", "paid", "used",
+        ]
+
+
+class IssuedTicketSerializer(serializers.ModelSerializer):
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+
+    class Meta:
+        model = Ticket
+        fields = ["number", "quantity", "status", "status_label", "used_at", "email_sent_at"]
+
+
+class TicketOrderSerializer(serializers.ModelSerializer):
+    ticket_type_name = serializers.CharField(source="ticket_type.name", read_only=True)
+    user_email = serializers.CharField(source="user.email", read_only=True, default="")
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    paid_amount = serializers.IntegerField(read_only=True)
+    payments = serializers.SerializerMethodField()
+    ticket = IssuedTicketSerializer(read_only=True)
+
+    class Meta:
+        model = TicketOrder
+        fields = [
+            "id", "payment_code", "ticket",
+            "ticket_type_name", "quantity", "amount_due", "paid_amount", "phone", "email",
+            "user_email", "status", "status_label", "created_at", "expires_at", "paid_at", "payments",
+        ]
+
+    def get_payments(self, obj):
+        return _payments(obj)
+
+
+class StatementSerializer(serializers.ModelSerializer):
+    imported_by = serializers.CharField(source="imported_by.email", read_only=True, default="")
+
+    class Meta:
+        model = BankStatement
+        fields = [
+            "id", "file_name", "account_number", "period_start", "period_end", "opening_balance",
+            "closing_balance", "total_credit", "total_debit", "rows_total", "rows_new", "rows_duplicate",
+            "warnings", "imported_by", "imported_at",
+        ]
+
+
+class TransactionSerializer(serializers.ModelSerializer):
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    payment = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BankTransaction
+        fields = [
+            "id", "posted_at", "direction", "amount", "balance", "counterparty", "description",
+            "status", "status_label", "review_note", "suggested_code", "payment",
+        ]
+
+    def get_payment(self, obj):
+        p = getattr(obj, "payment", None)
+        if p is None:
+            return None
+        target = p.target
+        if p.kind == "contest":
+            label = target.team_name
+        else:
+            label = f"{target.ticket_type.name} ×{target.quantity}"
+        return {"kind": p.kind, "kind_label": p.get_kind_display(), "code": p.target_code, "label": label}
+
+
+class ExpenseSerializer(serializers.ModelSerializer):
+    posted_at = serializers.DateTimeField(source="transaction.posted_at", read_only=True)
+    amount = serializers.DecimalField(source="transaction.amount", max_digits=16, decimal_places=2, read_only=True)
+    counterparty = serializers.CharField(source="transaction.counterparty", read_only=True)
+    description = serializers.CharField(source="transaction.description", read_only=True)
+    category_label = serializers.CharField(source="get_category_display", read_only=True)
+
+    class Meta:
+        model = Expense
+        fields = ["id", "posted_at", "amount", "counterparty", "description", "category", "category_label", "purpose", "note"]

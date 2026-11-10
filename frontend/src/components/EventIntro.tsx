@@ -1,0 +1,89 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { EVENT, img } from "@/lib/event";
+import styles from "./EventIntro.module.css";
+
+const Icon = ({ children }: { children: ReactNode }) => (
+  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.8"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {children}
+  </svg>
+);
+
+const DETAILS: { label: string; value: string; extra?: string; icon: ReactNode }[] = [
+  {
+    label: "Өдөрлөгийн нэр",
+    value: EVENT.name,
+    icon: (
+      <Icon>
+        <path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z" />
+      </Icon>
+    ),
+  },
+  {
+    label: "Огноо",
+    value: EVENT.dateLong,
+    extra: EVENT.weekday,
+    icon: (
+      <Icon>
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M3 10h18M8 3v4M16 3v4" />
+      </Icon>
+    ),
+  },
+  {
+    label: "Цаг",
+    value: EVENT.timeLabel,
+    icon: (
+      <Icon>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </Icon>
+    ),
+  },
+  {
+    label: "Байршил",
+    value: EVENT.venue,
+    icon: (
+      <Icon>
+        <path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z" />
+        <circle cx="12" cy="9.5" r="2.5" />
+      </Icon>
+    ),
+  },
+];
+
+export default function EventIntro() {
+  return (
+    <section className={`container ${styles.wrap}`} id="info" aria-label="Өдөрлөгийн мэдээлэл">
+      <div className={styles.intro}>
+        <div className={styles.brand}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img("badge.svg")} alt="" width={96} height={96} className={styles.badge} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img("cosplay-xmas-text.png")} alt={EVENT.name} width={1912} height={515} className={styles.text} />
+        </div>
+        <p className={styles.soon}>Тун удахгүй...</p>
+        <div className={styles.actions}>
+          <Link href="/tickets" className="btn btn-primary">Тасалбар захиалах</Link>
+          <Link href="/contest/cosplay" className="btn btn-ghost">Тэмцээнд бүртгүүлэх</Link>
+        </div>
+      </div>
+
+      <dl className={styles.details}>
+        {DETAILS.map((d) => (
+          <div key={d.label} className={styles.row}>
+            <span className={styles.icon}>{d.icon}</span>
+            <div>
+              <dt>{d.label}</dt>
+              <dd>
+                {d.value}
+                {d.extra && <span className={styles.extra}>{d.extra}</span>}
+              </dd>
+            </div>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

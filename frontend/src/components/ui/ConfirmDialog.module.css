@@ -1,0 +1,92 @@
+.dialog {
+  margin: auto;
+  width: min(380px, calc(100% - 28px));
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: rgba(2, 24, 58, 0.94);
+  color: var(--text);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+
+.dialog::backdrop {
+  background: rgba(1, 10, 26, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.dialog[open] {
+  animation: confirm-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dialog[open]::backdrop {
+  animation: fade-in 0.28s ease;
+}
+
+.dialog[data-closing] {
+  animation: confirm-out 0.2s ease-in forwards;
+}
+
+.dialog[data-closing]::backdrop {
+  animation: fade-out 0.2s ease-in forwards;
+}
+
+@keyframes confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+}
+
+@keyframes confirm-out {
+  to {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open],
+  .dialog[open]::backdrop,
+  .dialog[data-closing],
+  .dialog[data-closing]::backdrop {
+    animation-duration: 0.01s;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 26px 24px 22px;
+  text-align: center;
+}
+
+.panel h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.panel p {
+  color: var(--text-dim);
+  line-height: 1.55;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}

@@ -1,0 +1,153 @@
+# Deploy заавар — Cosplay X-Mas (`https://tsahirmaa-haru.com/xmas2026`)
+
+Docker дээр бүх зүйл ажиллана:
+
+| Үйлчилгээ | Үүрэг |
+|---|---|
+| `nginx` | 80/443 порт, HTTPS, `/xmas2026/api` → backend, `/xmas2026` → frontend, static файл |
+| `certbot` | Let's Encrypt-ийн **үнэгүй** SSL сертификат, 12 цаг тутам автоматаар шинэчилнэ |
+| `frontend` | Next.js (standalone) |
+| `backend` | Django + gunicorn (асахдаа migration, collectstatic автоматаар) |
+| `scheduler` | 15 минут тутам 2 хоногийн дотор төлөгдөөгүй захиалгыг устгана |
+| `db` | PostgreSQL 17 |
+
+Өгөгдөл Docker volume-д хадгалагдана: `pgdata` (DB), `media` (ая, зохиолын файл), `static`.
+
+---
+
+## 1. Серверийн бэлтгэл
+
+**Шаардлага:** Ubuntu 22.04/24.04 (эсвэл Docker ажилладаг Linux), 2GB+ RAM, 20GB+ диск.
+
+1. **DNS:** `tsahirmaa-haru.com`-ийн **A бичлэгийг** серверийн IP хаяг руу заана. Тархахыг хүлээнэ:
+   ```bash
+   dig +short tsahirmaa-haru.com   # серверийн IP гарах ёстой
+   ```
+2. **Firewall:** 80, 443 портыг нээнэ.
+   ```bash
+   sudo ufw allow 22,80,443/tcp && sudo ufw enable
+   ```
+3. **Docker суулгах:**
+   ```bash
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker $USER   # дараа нь дахин нэвтэрнэ
+   docker compose version          # v2 байх ёстой
+   ```
+
+## 2. Код хуулах
+
+```bash
+sudo mkdir -p /opt/xmas2026 && sudo chown $USER /opt/xmas2026
+# git ашиглавал:
+git clone <repo-url> /opt/xmas2026
+# эсвэл өөрийн компьютерээс:
+rsync -av --exclude node_modules --exclude .next --exclude .venv --exclude '.env' \
+  --exclude 'backend/media' --exclude backups ./ user@SERVER:/opt/xmas2026/
+cd /opt/xmas2026
+```
+
+## 3. Тохиргоо (`deploy/.env`)
+
+```bash
+./deploy/scripts/setup-env.sh
+nano deploy/.env
+```
+
+`setup-env.sh` нь `SECRET_KEY`, DB нууц үг, **`TICKET_QR_KEY`** (тасалбарын QR шифрлэх түлхүүр)-ийг автоматаар үүсгэнэ.
+Дараахыг өөрөө бөглөнө:
+
+| Хувьсагч | Утга |
+|---|---|
+| `DOMAIN` | `tsahirmaa-haru.com` |
+| `LETSENCRYPT_EMAIL` | Сертификатын мэдэгдэл очих имэйл |
+| `PAYMENT_ACCOUNT_HOLDER` | Дансны эзэмшигчийн нэр (сайтад харагдана) |
+| `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | Gmail хаяг / Google **App password** |
+
+> ⚠️ `TICKET_QR_KEY`-ийг тасалбар зарж эхэлсний дараа **бүү солиорой** — солибол өмнө илгээсэн бүх QR хүчингүй болно.
+> `deploy/.env`-ийн нөөцийг аюулгүй газар хадгална уу.
+
+## 4. SSL сертификат авч, анх асаах
+
+```bash
+./deploy/scripts/init-letsencrypt.sh
+```
+
+Script:
+1. OpenSSL-ээр түр (self-signed) сертификат үүсгэж nginx-ийг асаана (бүх image-ийг build хийнэ — хэдэн минут),
+2. Let's Encrypt-ээс жинхэнэ сертификат авна (webroot шалгалт, 80 порт),
+3. nginx-ийг reload хийнэ.
+
+> Анх туршихдаа `deploy/.env`-д `LETSENCRYPT_STAGING=1` тавьж ажиллуулбал Let's Encrypt-ийн хязгаарт
+> (долоо хоногт 5 удаа) орохгүй. Ажилласны дараа `0` болгоод дахин ажиллуулна.
+
+## 5. Админ хэрэглэгч үүсгэх
+
+```bash
+docker compose --env-file deploy/.env exec backend python manage.py createsuperuser
+```
+
+Дараа нь:
+- Сайт: https://tsahirmaa-haru.com/xmas2026/
+- Удирдлага: https://tsahirmaa-haru.com/xmas2026/admin (админ хэрэглэгчээр нэвтэрнэ)
+- Нөөц Django admin: https://tsahirmaa-haru.com/xmas2026/django-admin/
+
+Имэйл тохиргоог шалгах:
+```bash
+docker compose --env-file deploy/.env exec backend python manage.py send_test_email өөрийн_хаяг@gmail.com
+```
+
+## 6. Шинэчлэл гаргах
+
+Код өөрчлөгдсөн бол:
+```bash
+cd /opt/xmas2026
+./deploy/scripts/deploy.sh      # git pull (байвал) → build → up -d → nginx reload
+```
+Migration болон static файл backend асахдаа автоматаар хийгдэнэ.
+
+## 7. Нөөц (backup)
+
+```bash
+./deploy/scripts/backup.sh       # backups/YYYYmmdd-HHMMSS/{db.sql.gz, media.tar.gz}
+```
+Өдөр бүр автоматаар (crontab -e):
+```
+0 3 * * * cd /opt/xmas2026 && ./deploy/scripts/backup.sh >> backups/backup.log 2>&1
+```
+14 хоногоос хуучин нөөц автоматаар устна. `backups/`-ийг өөр сервер/диск рүү хуулж байх нь зүйтэй.
+
+**Сэргээх:**
+```bash
+gunzip -c backups/<огноо>/db.sql.gz | docker compose --env-file deploy/.env exec -T db psql -U xmas2026 -d xmas2026
+docker compose --env-file deploy/.env exec -T backend tar -xzf - -C /app < backups/<огноо>/media.tar.gz
+```
+
+## 8. Өдөр тутмын командууд
+
+```bash
+C="docker compose --env-file deploy/.env"
+$C ps                         # төлөв
+$C logs -f backend            # backend log (nginx, frontend, scheduler, certbot ч мөн адил)
+$C restart backend            # дахин асаах
+$C exec backend python manage.py shell
+$C down                       # зогсоох (өгөгдөл volume-д үлдэнэ)
+```
+
+## 9. Асуудал гарвал
+
+| Шинж тэмдэг | Шалгах |
+|---|---|
+| Сертификат авч чадахгүй | DNS серверийн IP руу заасан эсэх, 80 порт нээлттэй эсэх, `$C logs certbot` |
+| 502 Bad Gateway | `$C ps` — backend/frontend асаагүй байж магадгүй; `$C logs backend` |
+| Файл байршуулахад 413 | nginx `client_max_body_size` (120m) |
+| Имэйл явахгүй | `send_test_email`, App password, `$C logs backend` дахь алдаа |
+| Тасалбарын QR хүчингүй | `TICKET_QR_KEY` солигдсон эсэх |
+| DB-д холбогдохгүй | `deploy/.env`-ийн `POSTGRES_*` утга анх үүсгэснээс өөрчлөгдсөн эсэх (volume-д хуучин нууц үг хадгалагдана) |
+
+## Тэмдэглэл
+
+- Local-ийн өгөгдөл (туршилтын захиалга г.м.) production руу шилжихгүй. Арга хэмжээ, тэмцээний удирдамж,
+  FAQ зэрэг анхны өгөгдөл migration-оор автоматаар үүснэ.
+- Ая, зохиолын файлууд (`media`) нийтэд нээлттэй биш — зөвхөн эзэмшигч болон админ API-аар татна.
+- Домэйны үндэс (`https://tsahirmaa-haru.com/`) `/xmas2026/` руу шилжинэ. Өөр сайт байршуулах бол
+  `deploy/nginx/templates/xmas2026.conf.template`-ийн `location = /`-ийг өөрчилнө.

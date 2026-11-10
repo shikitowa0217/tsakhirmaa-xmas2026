@@ -1,0 +1,293 @@
+/* Tailwind: relative rounded-2xl border border-white/10 bg-surface/45 shadow-2xl shadow-black/30
+   backdrop-blur-xl backdrop-saturate-150 */
+.header {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  z-index: 50;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(1, 37, 84, 0.45); /* surface (--navy-900) / 45% */
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(24px) saturate(1.5);
+  transition: background 0.25s ease;
+}
+
+.scrolled {
+  /* Гүйлгэсэн үед ч ижил шилэн загвар */
+}
+
+/* Гар утсан дээр цэс нээгдэхэд доорх зурагтай холилдохгүй */
+.open {
+  background: rgba(2, 24, 58, 0.97);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 12px 10px 20px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-right: auto;
+  min-width: 0;
+}
+
+.logo {
+  display: block;
+  height: 40px;
+  width: auto;
+}
+
+.divider {
+  width: 1px;
+  align-self: stretch;
+  background: rgba(244, 247, 251, 0.45);
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.dim {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.venue {
+  color: var(--gold);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.nav a:not(.cta) {
+  white-space: nowrap;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.nav a:not(.cta):hover {
+  background: rgba(244, 247, 251, 0.1);
+  color: var(--gold);
+}
+
+.cta {
+  margin-left: 10px;
+}
+
+.user {
+  position: relative;
+}
+
+.user .cta {
+  max-width: 240px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--btn);
+  color: var(--navy-900);
+  font-size: 0.8rem;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: rgba(2, 24, 58, 0.96);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.menuEmail {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.menuLink {
+  padding: 8px 0;
+  font-weight: 700;
+  border-top: 1px solid var(--line);
+}
+
+.menuLink:first-of-type {
+  margin-top: 6px;
+}
+
+.menuLink:hover {
+  color: var(--btn);
+}
+
+.menu button {
+  margin-top: 8px;
+  min-height: 40px;
+  border: 1px solid rgba(244, 247, 251, 0.35);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.menu button:hover {
+  background: rgba(244, 247, 251, 0.1);
+}
+
+.burger {
+  display: none;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background: rgba(244, 247, 251, 0.08);
+  cursor: pointer;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.burger span {
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+/* 6 цэс + огноо + нэвтрэх товч багтахгүй өргөнд гамбургер цэс */
+@media (max-width: 1360px) {
+  .bar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 8px 8px 8px 16px;
+  }
+
+  .burger {
+    display: flex;
+  }
+
+  .nav {
+    display: none;
+    order: 3;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 4px 4px 10px;
+  }
+
+  .cta {
+    margin: 8px 0 0;
+    width: 100%;
+  }
+
+  .user .cta {
+    max-width: none;
+  }
+
+  .menu {
+    position: static;
+    margin-top: 8px;
+  }
+
+  .open .nav {
+    display: flex;
+  }
+
+  .open .burger span:nth-child(1) {
+    transform: translateY(7px) rotate(45deg);
+  }
+
+  .open .burger span:nth-child(2) {
+    opacity: 0;
+  }
+
+  .open .burger span:nth-child(3) {
+    transform: translateY(-7px) rotate(-45deg);
+  }
+}
+
+@media (max-width: 480px) {
+  .brand {
+    /* Гамбургер товч үргэлж эхний мөрөнд үлдэнэ */
+    flex: 1 1 0;
+    gap: 8px;
+  }
+
+  .logo {
+    height: 28px;
+    flex-shrink: 0;
+  }
+
+  .meta {
+    font-size: 0.7rem;
+  }
+
+  .venue {
+    font-size: 0.64rem;
+  }
+
+  .dim {
+    display: none;
+  }
+}
+
+@media (max-width: 374px) {
+  .bar {
+    padding-left: 12px;
+  }
+
+  .logo {
+    height: 24px;
+  }
+
+  .meta {
+    font-size: 0.64rem;
+  }
+
+  .venue {
+    font-size: 0.58rem;
+    letter-spacing: 0.06em;
+  }
+}

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Шинэ хувилбарыг build хийж асаана (migration, collectstatic автоматаар).
+# Хэрэглээ: ./deploy/scripts/deploy.sh
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+ENV_FILE=deploy/.env
+[[ -f "$ENV_FILE" ]] || { echo "$ENV_FILE алга. Эхлээд ./deploy/scripts/setup-env.sh ажиллуулна уу."; exit 1; }
+
+set -a; source "$ENV_FILE"; set +a
+COMPOSE=(docker compose --env-file "$ENV_FILE")
+
+if [[ ! -f "deploy/certbot/conf/live/${DOMAIN}/fullchain.pem" ]]; then
+  echo "SSL сертификат алга. Эхлээд ./deploy/scripts/init-letsencrypt.sh ажиллуулна уу."
+  exit 1
+fi
+
+if [[ -d .git ]]; then
+  echo "### Шинэ код татаж байна..."
+  git pull --ff-only
+fi
+
+echo "### Build..."
+"${COMPOSE[@]}" build
+
+echo "### Асааж байна..."
+"${COMPOSE[@]}" up -d --remove-orphans
+
+echo "### nginx тохиргоо шалгах, reload..."
+"${COMPOSE[@]}" exec nginx nginx -t
+"${COMPOSE[@]}" exec nginx nginx -s reload
+
+echo "### Төлөв:"
+"${COMPOSE[@]}" ps
+
+echo
+echo "✓ https://${DOMAIN}/xmas2026/"
+echo "  Админ эрхтэй хэрэглэгч үүсгэх: docker compose --env-file deploy/.env exec backend python manage.py createsuperuser"

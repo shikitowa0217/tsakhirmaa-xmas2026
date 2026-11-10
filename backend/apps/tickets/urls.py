@@ -1,0 +1,11 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("orders/", views.OrderCreateView.as_view()),
+    path("orders/<str:payment_code>/", views.OrderLookupView.as_view()),
+    path("my/", views.MyOrdersView.as_view()),
+    path("check-in/", views.CheckInView.as_view()),
+    path("scan/", views.CheckInView.as_view()),  # дараа хийгдэх уншигч апп-д
+]

@@ -1,0 +1,177 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { api, ApiError, request } from "./api";
+
+export type User = { id: number; email: string; phone: string; full_name: string; is_staff: boolean };
+type Tokens = { access: string; refresh: string };
+type AuthResponse = Tokens & { user: User };
+export type AuthMode = "login" | "register";
+
+export type RegisterInput = { full_name: string; email: string; phone: string; password: string };
+
+type AuthContextValue = {
+  user: User | null;
+  ready: boolean;
+  modal: AuthMode | null;
+  openAuth: (mode?: AuthMode) => void;
+  closeAuth: () => void;
+  login: (identifier: string, password: string) => Promise<void>;
+  register: (input: RegisterInput) => Promise<void>;
+  /** Баталгаажуулалт асууж, зөвшөөрвөл гараад хуудсыг refresh хийнэ. */
+  logout: () => void;
+  authApi: <T>(path: string, init?: RequestInit) => Promise<T>;
+  authFetch: (path: string, init?: RequestInit) => Promise<Response>;
+};
+
+const STORAGE_KEY = "xmas2026.auth";
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+// localStorage хаалттай (private mode г.м.) үед ч сайт ажиллана.
+function loadTokens(): Tokens | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Tokens) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveTokens(tokens: Tokens | null) {
+  try {
+    if (tokens) localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
+    else localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [tokens, setTokens] = useState<Tokens | null>(null);
+  const [ready, setReady] = useState(false);
+  const [modal, setModal] = useState<AuthMode | null>(null);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+
+  const setSession = useCallback((t: Tokens | null, u: User | null) => {
+    saveTokens(t);
+    setTokens(t);
+    setUser(u);
+  }, []);
+
+  /** Access token хугацаа дууссан бол refresh хийгээд нэг удаа дахин оролдоно. */
+  const authFetch = useCallback(
+    async (path: string, init?: RequestInit, current: Tokens | null = tokens): Promise<Response> => {
+      if (!current) throw new ApiError(401, { detail: "Нэвтэрнэ үү." });
+      const withToken = (access: string) =>
+        request(path, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${access}` } });
+      try {
+        return await withToken(current.access);
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 401) throw e;
+        try {
+          const { access } = await api<{ access: string }>("/auth/refresh/", {
+            method: "POST",
+            body: JSON.stringify({ refresh: current.refresh }),
+          });
+          const next = { ...current, access };
+          saveTokens(next);
+          setTokens(next);
+          return await withToken(access);
+        } catch {
+          setSession(null, null);
+          throw new ApiError(401, { detail: "Нэвтрэх хугацаа дууссан. Дахин нэвтэрнэ үү." });
+        }
+      }
+    },
+    [tokens, setSession],
+  );
+
+  const authApi = useCallback(
+    async <T,>(path: string, init?: RequestInit, current?: Tokens | null): Promise<T> => {
+      const res = await authFetch(path, init, current === undefined ? tokens : current);
+      return (res.status === 204 ? null : await res.json()) as T;
+    },
+    [authFetch, tokens],
+  );
+
+  useEffect(() => {
+    // localStorage зөвхөн browser дээр байдаг тул mount болсны дараа сэргээнэ.
+    const restore = async () => {
+      const stored = loadTokens();
+      if (stored) {
+        setTokens(stored);
+        try {
+          setUser(await authApi<User>("/auth/me/", undefined, stored));
+        } catch {
+          setSession(null, null);
+        }
+      }
+      setReady(true);
+    };
+    void restore();
+    // Зөвхөн эхний ачаалалт дээр.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const login = useCallback(
+    async (identifier: string, password: string) => {
+      const res = await api<AuthResponse>("/auth/login/", {
+        method: "POST",
+        body: JSON.stringify({ identifier, password }),
+      });
+      setSession({ access: res.access, refresh: res.refresh }, res.user);
+      setModal(null);
+    },
+    [setSession],
+  );
+
+  const register = useCallback(
+    async (input: RegisterInput) => {
+      const res = await api<AuthResponse>("/auth/register/", { method: "POST", body: JSON.stringify(input) });
+      setSession({ access: res.access, refresh: res.refresh }, res.user);
+      setModal(null);
+    },
+    [setSession],
+  );
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      ready,
+      modal,
+      openAuth: (mode = "login") => setModal(mode),
+      closeAuth: () => setModal(null),
+      login,
+      register,
+      logout: () => setConfirmLogout(true),
+      authApi: (path, init) => authApi(path, init),
+      authFetch: (path, init) => authFetch(path, init),
+    }),
+    [user, ready, modal, login, register, authApi, authFetch],
+  );
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Системээс гарах уу?"
+        message="Дахин нэвтрэхдээ имэйл эсвэл утасны дугаар, нууц үгээ ашиглана."
+        confirmLabel="Гарах"
+        onCancel={() => setConfirmLogout(false)}
+        onConfirm={() => {
+          setSession(null, null);
+          window.location.reload();
+        }}
+      />
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
+}

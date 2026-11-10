@@ -1,0 +1,128 @@
+/* Өнгө нь үндсэн постер зурагнаас авсан: шөнийн хөх, цас, улаан бөмбөлөг, нарс ногоон, алтан од. */
+:root {
+  --navy-950: #011433;
+  --navy-900: #012554;
+  --navy-800: #032b5e;
+  --navy-700: #093a73;
+  --blue-500: #416b96;
+  --blue-300: #7193ba;
+  --frost: #b7c3d4;
+  --snow: #f4f7fb;
+  --red: #c8342c;
+  --red-dark: #9e2620;
+  --green: #1f5a52;
+  --green-dark: #154952;
+  --gold: #f1c27a;
+  --cream: #fcdfb2;
+  --btn: #f4c542;
+  --btn-dark: #c99a1f;
+
+  --bg: var(--navy-950);
+  --text: #ffffff;
+  --text-dim: rgba(220, 230, 245, 0.78);
+  --line: rgba(183, 195, 212, 0.22);
+  --glass: rgba(3, 30, 70, 0.55);
+  --glass-border: rgba(183, 195, 212, 0.18);
+  --font-display: var(--font-body);
+  --radius: 8px;
+  --radius-lg: 14px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 100px;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: lining-nums;
+  overflow-x: hidden;
+  /* Богино хуудсанд footer доод талдаа байна */
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img {
+  max-width: 100%;
+}
+
+.container {
+  width: min(1600px, calc(100% - 28px));
+  margin: 0 auto;
+}
+
+/* Дугуй булантай тэгш өнцөгт товч */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 11px 22px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.2s ease, background 0.2s ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+
+.btn:focus-visible,
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+/* Товч зөвхөн 2 төрөл: шар (үндсэн) ба өнгөгүй */
+.btn-primary {
+  background: var(--btn);
+  color: var(--navy-900);
+  box-shadow: inset 0 -3px 0 var(--btn-dark);
+}
+
+.btn-ghost {
+  background: rgba(244, 247, 251, 0.06);
+  border-color: rgba(244, 247, 251, 0.35);
+}
+
+.btn-ghost:hover {
+  background: rgba(244, 247, 251, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .btn {
+    transition: none;
+  }
+}

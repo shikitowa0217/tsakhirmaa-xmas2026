@@ -1,0 +1,89 @@
+# Cosplay X-Mas — production stack
+#   docker compose --env-file deploy/.env up -d --build
+# Дэлгэрэнгүйг DEPLOY.md-ээс харна уу.
+
+name: xmas2026
+
+x-backend: &backend
+  build: ./backend
+  image: xmas2026-backend
+  env_file: deploy/.env
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    MEDIA_ROOT: /app/media
+  volumes:
+    - media:/app/media
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    <<: *backend
+    volumes:
+      - media:/app/media
+      - static:/app/staticfiles
+
+  # 2 хоногийн дотор төлөгдөөгүй тасалбарын захиалгыг 15 минут тутам устгана.
+  scheduler:
+    <<: *backend
+    command: ["sh", "-c", "while true; do python manage.py expire_unpaid_orders; sleep 900; done"]
+    depends_on:
+      backend:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    image: xmas2026-frontend
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+      # Зөвхөн DOMAIN-ийг орлуулна ($host г.м. nginx-ийн хувьсагчдыг хөндөхгүй).
+      NGINX_ENVSUBST_FILTER: DOMAIN
+    volumes:
+      - ./deploy/nginx/templates:/etc/nginx/templates:ro
+      - ./deploy/certbot/conf:/etc/letsencrypt:ro
+      - ./deploy/certbot/www:/var/www/certbot:ro
+      - static:/var/www/static:ro
+    depends_on:
+      - backend
+      - frontend
+    # Шинэчлэгдсэн сертификатыг уншихын тулд 6 цаг тутам reload хийнэ.
+    command: ["/bin/sh", "-c", "while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
+    restart: unless-stopped
+
+  # Let's Encrypt сертификатыг 12 цаг тутам шалгаж, хугацаа дуусахаас өмнө шинэчилнэ.
+  certbot:
+    image: certbot/certbot:v3.0.1
+    volumes:
+      - ./deploy/certbot/conf:/etc/letsencrypt
+      - ./deploy/certbot/www:/var/www/certbot
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  media:
+  static:

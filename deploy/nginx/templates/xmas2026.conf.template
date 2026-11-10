@@ -1,0 +1,74 @@
+# nginx image эхлэхдээ ${DOMAIN}-ийг орлуулж /etc/nginx/conf.d/xmas2026.conf болгоно.
+
+# HTTP: Let's Encrypt-ийн шалгалт + HTTPS руу шилжүүлэх
+server {
+    listen 80;
+    server_name ${DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    # Үзүүлбэрийн бичлэг (100MB) + зохиол (10MB)-ыг нэг дор байршуулна.
+    client_max_body_size 120m;
+
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript image/svg+xml;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # Домэйны үндэс → өдөрлөгийн сайт
+    location = / {
+        return 302 /xmas2026/;
+    }
+
+    # Django API болон нөөц admin
+    location /xmas2026/api/ {
+        proxy_pass http://backend:8000;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    location /xmas2026/django-admin/ {
+        proxy_pass http://backend:8000;
+        proxy_read_timeout 300s;
+    }
+
+    # Django static (admin-ий css/js). Ая, зохиолын media-г нийтэд үйлчлэхгүй — зөвхөн API-аар татна.
+    location /xmas2026/static/ {
+        alias /var/www/static/;
+        expires 30d;
+        access_log off;
+    }
+
+    # Next.js frontend
+    location /xmas2026 {
+        proxy_pass http://frontend:3000;
+        proxy_read_timeout 120s;
+    }
+}

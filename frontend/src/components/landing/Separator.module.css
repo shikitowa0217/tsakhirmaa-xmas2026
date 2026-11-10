@@ -1,0 +1,26 @@
+.sep {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(1200px, calc(100% - 28px));
+  margin: clamp(48px, 7vw, 88px) auto;
+  color: var(--gold);
+}
+
+.sep span {
+  flex: 1;
+  height: 1px;
+}
+
+.sep span:first-child {
+  background: linear-gradient(90deg, transparent, rgba(241, 194, 122, 0.55));
+}
+
+.sep span:last-child {
+  background: linear-gradient(90deg, rgba(241, 194, 122, 0.55), transparent);
+}
+
+.sep svg {
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 6px rgba(241, 194, 122, 0.5));
+}

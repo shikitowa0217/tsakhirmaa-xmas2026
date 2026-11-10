@@ -1,0 +1,159 @@
+.fig {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  font-weight: 800;
+}
+
+.legend {
+  display: flex;
+  gap: 14px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.legend span,
+.tip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend i,
+.tip i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.plot {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  height: 220px;
+}
+
+.axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-right: 8px;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  text-align: right;
+}
+
+.axis span {
+  transform: translateY(-50%);
+}
+
+.axis span:last-child {
+  transform: translateY(0);
+}
+
+.area {
+  position: relative;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.grid span {
+  border-top: 1px solid rgba(183, 195, 212, 0.12);
+}
+
+.grid span:last-child {
+  border-top-color: rgba(183, 195, 212, 0.35);
+}
+
+.bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 3px;
+}
+
+.col {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  border-radius: 4px 4px 0 0;
+  outline: none;
+}
+
+.active,
+.col:focus-visible {
+  background: rgba(244, 247, 251, 0.06);
+}
+
+.stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px; /* stacked сегментийн хоорондох 2px зай */
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+
+.stack span {
+  min-height: 2px;
+}
+
+.tip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  transform: translateX(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 170px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: #021a40;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 0.82rem;
+  pointer-events: none;
+}
+
+.tip[data-flip] {
+  transform: translateX(calc(-100% - 12px));
+}
+
+.tip b {
+  margin-left: auto;
+  padding-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tipTotal {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--text-dim);
+}
+
+.xaxis {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 44px;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}

@@ -1,0 +1,30 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.image {
+  position: absolute;
+  /* blur-ийн ирмэг цайрахаас сэргийлж томруулна */
+  inset: -40px;
+  background: url("/xmas2026/images/cosplay_xmas_wide_clean.jpg") center / cover no-repeat;
+  filter: blur(10px);
+  transform: scale(1.05);
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(65, 107, 150, 0.22), transparent 60%),
+    linear-gradient(180deg, rgba(1, 20, 51, 0.7) 0%, rgba(1, 20, 51, 0.82) 50%, rgba(1, 14, 36, 0.94) 100%);
+}
+
+@media (max-width: 767px) {
+  .image {
+    background-image: url("/xmas2026/images/cosplay_xmas_square_clean.jpg");
+  }
+}

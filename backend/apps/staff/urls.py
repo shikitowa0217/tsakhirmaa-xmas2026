@@ -1,0 +1,21 @@
+from django.urls import path
+from rest_framework.routers import DefaultRouter
+
+from . import views
+
+router = DefaultRouter()
+router.register("program", views.ProgramViewSet, basename="staff-program")
+router.register("faq", views.FaqViewSet, basename="staff-faq")
+router.register("contests", views.ContestViewSet, basename="staff-contests")
+router.register("registrations", views.RegistrationViewSet, basename="staff-registrations")
+router.register("ticket-types", views.TicketTypeViewSet, basename="staff-ticket-types")
+router.register("orders", views.TicketOrderViewSet, basename="staff-orders")
+router.register("statements", views.StatementViewSet, basename="staff-statements")
+router.register("transactions", views.TransactionViewSet, basename="staff-transactions")
+router.register("expenses", views.ExpenseViewSet, basename="staff-expenses")
+
+urlpatterns = [
+    path("dashboard/", views.DashboardView.as_view()),
+    path("event/", views.EventView.as_view()),
+    *router.urls,
+]

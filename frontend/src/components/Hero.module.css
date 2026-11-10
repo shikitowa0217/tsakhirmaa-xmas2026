@@ -1,0 +1,87 @@
+.hero {
+  width: min(1400px, calc(100% - 28px));
+  /* Хөвөгч header-ийн доороос эхэлнэ */
+  padding-top: 96px;
+}
+
+.poster {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(183, 195, 212, 0.14);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Доод цасан хэсгийг copyright-д үлдээж, бага зэрэг дээш төвлөрүүлнэ */
+  padding-bottom: 6%;
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 1.6vw, 22px);
+}
+
+.badge {
+  display: block;
+  width: 200px;
+  height: auto;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.35));
+}
+
+.text {
+  display: block;
+  width: clamp(240px, 36vw, 580px);
+  height: auto;
+  filter: drop-shadow(0 4px 14px rgba(1, 20, 51, 0.6));
+}
+
+.copyright {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(8px, 1.4vw, 20px);
+  text-align: center;
+  font-size: clamp(0.62rem, 0.8vw, 0.8rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  /* доод хэсэг цагаан цас тул бараан хөхөөр */
+  color: var(--navy-800);
+}
+
+@media (max-width: 1180px) {
+  .hero {
+    padding-top: 84px;
+  }
+
+  .badge {
+    width: clamp(110px, 16vw, 200px);
+  }
+}
+
+@media (max-width: 767px) {
+  .overlay {
+    padding-bottom: 12%;
+  }
+
+  .badge {
+    width: clamp(110px, 32vw, 170px);
+  }
+
+  .text {
+    width: min(72%, 360px);
+  }
+}

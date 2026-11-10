@@ -1,0 +1,83 @@
+from datetime import timedelta
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.accounts.models import User
+from apps.events.models import Event
+from apps.payments.models import Expense
+from apps.tickets.models import TicketType
+from apps.tickets.services import create_order
+
+from .statement_factory import ACCOUNT, make_statement
+
+API = "/xmas2026/api/admin"
+
+
+@override_settings(PAYMENT_ACCOUNT_NUMBER=ACCOUNT)
+class StaffApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user("staff@gmail.com", "99990001", "Str0ng-pass!", is_staff=True)
+        self.event = Event.objects.get(slug="xmas2026")
+
+    def test_requires_staff(self):
+        self.assertEqual(self.client.get(f"{API}/dashboard/").status_code, 401)
+        user = User.objects.create_user("u@gmail.com", "99990002", "Str0ng-pass!")
+        self.client.force_authenticate(user)
+        self.assertEqual(self.client.get(f"{API}/dashboard/").status_code, 403)
+
+    def test_full_admin_flow(self):
+        self.client.force_authenticate(self.staff)
+        r = self.client.post(f"{API}/ticket-types/", {
+            "name": "Энгийн", "price": 30000, "sales_limit": 100,
+            "sales_end": (timezone.now() + timedelta(days=10)).isoformat(),
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        order = create_order(ticket_type_id=r.json()["id"], quantity=2, phone="99112233", email="a@gmail.com")
+
+        contest = self.client.get(f"{API}/contests/").json()[0]
+        r = self.client.patch(f"{API}/contests/{contest['id']}/", {"fee": 25000, "registration_open": True}, format="json")
+        self.assertEqual((r.json()["fee"], r.json()["registration_open"]), (25000, True))
+
+        data = make_statement([
+            ("2026-12-01 10:00:00", 60000, 0, "", order.payment_code),
+            ("2026-12-01 11:00:00", 5000, 0, "", "kod alga"),
+            ("2026-12-01 12:00:00", 0, 150000, "", "Заал"),
+        ])
+        r = self.client.post(f"{API}/statements/", {"file": SimpleUploadedFile("s.xlsx", data)}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual((r.json()["matched"], r.json()["unmatched"], r.json()["expenses"]), (1, 1, 1))
+        r = self.client.post(f"{API}/statements/", {"file": SimpleUploadedFile("s.xlsx", data)}, format="multipart")
+        self.assertEqual(r.status_code, 400)
+
+        txns = self.client.get(f"{API}/transactions/", {"status": "unmatched"}).json()["results"]
+        self.assertEqual(len(txns), 1)
+        r = self.client.post(f"{API}/transactions/{txns[0]['id']}/ignore/")
+        self.assertEqual(r.json()["status"], "ignored")
+
+        exp = Expense.objects.get()
+        r = self.client.patch(f"{API}/expenses/{exp.id}/", {"category": "venue", "purpose": "Заалны урьдчилгаа"}, format="json")
+        self.assertEqual(r.json()["category_label"], "Заал түрээс")
+        r = self.client.get(f"{API}/expenses/export/")
+        self.assertIn("Заалны урьдчилгаа", r.content.decode())
+
+        d = self.client.get(f"{API}/dashboard/").json()
+        self.assertEqual(d["revenue"]["ticket"], 60000)
+        self.assertEqual(d["tickets_total"]["paid"], 2)
+        self.assertEqual(d["expenses"]["total"], 150000)
+        self.assertEqual(len(d["series"]), 30)
+
+        orders = self.client.get(f"{API}/orders/", {"q": order.payment_code}).json()["results"]
+        self.assertEqual(orders[0]["status"], "paid")
+
+        r = self.client.post(f"{API}/program/", {"start_time": "12:00", "title": "Нээлт"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+
+        r = self.client.post(f"{API}/faq/", {"question": "Хүүхэд орох уу?", "answer": "Тийм."}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.client.force_authenticate(None)
+        faq = self.client.get("/xmas2026/api/event/").json()["faq"]
+        self.assertEqual(faq[0]["question"], "Хүүхэд орох уу?")

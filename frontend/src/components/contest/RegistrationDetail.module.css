@@ -1,0 +1,274 @@
+.back {
+  align-self: flex-start;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.back:hover {
+  color: var(--btn);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.good {
+  color: #7fd6a4;
+}
+
+.warning {
+  color: #f4c542;
+}
+
+.serious {
+  color: #ff9f6e;
+}
+
+.info {
+  color: #8fb8f0;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: rgba(1, 14, 36, 0.4);
+  border: 1px solid var(--line);
+}
+
+.summary span {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--frost);
+}
+
+.summary strong {
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+  font-weight: 800;
+}
+
+.summary small {
+  color: var(--text-dim);
+}
+
+.due {
+  color: var(--btn);
+}
+
+.progress {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(183, 195, 212, 0.14);
+  overflow: hidden;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #3a9e6a;
+}
+
+.howto {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(244, 197, 66, 0.45);
+  background: rgba(244, 197, 66, 0.06);
+}
+
+.teamCode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.teamCode span {
+  font-weight: 700;
+}
+
+.teamCode .code {
+  font-size: 1.3rem;
+  padding: 8px 14px;
+}
+
+.howto ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 20px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.howto strong {
+  color: var(--text);
+}
+
+.bank {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.bank dt {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.bank dd {
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.code {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px dashed rgba(244, 197, 66, 0.6);
+  background: rgba(244, 197, 66, 0.08);
+  color: var(--text);
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.code span {
+  color: var(--btn);
+}
+
+.codeSmall {
+  padding: 1px 6px;
+  font-size: 0.9em;
+}
+
+.strong {
+  color: var(--text);
+}
+
+.alert {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(255, 159, 110, 0.1);
+  border: 1px solid rgba(255, 159, 110, 0.5);
+}
+
+.okBox {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(127, 214, 164, 0.1);
+  border: 1px solid rgba(127, 214, 164, 0.45);
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.files li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  border: 0;
+  background: none;
+  color: var(--btn);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.upload {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.upload label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.upload label > span {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--frost);
+}
+
+.upload input[type="file"] {
+  max-width: 100%;
+  padding: 10px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(183, 195, 212, 0.28);
+  background: rgba(1, 14, 36, 0.55);
+  color: var(--text);
+  font: inherit;
+}
+
+.err {
+  color: #ff8a80;
+  font-weight: 600;
+}
+
+.okText {
+  color: #7fd6a4;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .summary {
+    grid-template-columns: 1fr;
+  }
+}

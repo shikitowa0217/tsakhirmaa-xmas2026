@@ -1,0 +1,144 @@
+.dialog {
+  margin: auto;
+  width: min(440px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: rgba(2, 24, 58, 0.92);
+  color: var(--text);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(14px);
+}
+
+.dialog::backdrop {
+  background: rgba(1, 10, 26, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+/* Нээгдэхэд доороос урсаж гарч ирнэ, хаагдахад буцаж алга болно */
+.dialog[open] {
+  animation: modal-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dialog[open]::backdrop {
+  animation: backdrop-in 0.32s ease;
+}
+
+.dialog[data-closing] {
+  animation: modal-out 0.22s ease-in forwards;
+}
+
+.dialog[data-closing]::backdrop {
+  animation: backdrop-out 0.22s ease-in forwards;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(32px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes modal-out {
+  to {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open],
+  .dialog[open]::backdrop,
+  .dialog[data-closing],
+  .dialog[data-closing]::backdrop {
+    animation-duration: 0.01s;
+  }
+}
+
+.panel {
+  padding: 22px clamp(18px, 5vw, 32px) 28px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  width: min(100%, 300px);
+  margin: 0 auto;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: rgba(1, 14, 36, 0.55);
+}
+
+.tabs button {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tabs .tabActive {
+  background: rgba(244, 247, 251, 0.12);
+  color: var(--text);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.form h2 {
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.form :global(.btn) {
+  min-height: 48px;
+  margin-top: 4px;
+}
+
+.form :global(.btn:disabled) {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.switch {
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--text-dim);
+}
+
+.switch button {
+  border: 0;
+  background: none;
+  color: var(--btn);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

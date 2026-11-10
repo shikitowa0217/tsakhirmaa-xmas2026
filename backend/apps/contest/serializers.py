@@ -1,0 +1,164 @@
+import re
+
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import serializers
+
+from apps.accounts.validators import normalize_phone, validate_phone
+from apps.events.services import bank_info
+
+from .models import MAX_MEMBERS, Contest, ContestMember, ContestRegistration, FormType
+
+
+DUPLICATE_MESSAGE = (
+    "Танай багийн бүртгэл аль хэдийн үүссэн байна. Багаа бүртгүүлсэн гишүүнээсээ лавлах эсвэл "
+    "зохион байгуулагчтай холбогдоно уу."
+)
+
+
+def _norm(text: str) -> str:
+    """Харьцуулахад: жижиг үсэг, зай/тэмдэгтгүй (\"Snow-Squad\" == \"snow squad\")."""
+    return re.sub(r"[\W_]+", "", (text or "").casefold())
+
+
+def find_duplicate(contest, attrs) -> ContestRegistration | None:
+    """Ижил баг өөр хэн нэгний нэрээр давхар бүртгүүлж байгаа эсэх.
+
+    Давхардал гэж үзэх: багийн нэр ижил, холбоо барих утас ижил, эсвэл гишүүдийн тоо ижил бөгөөд
+    гишүүдийн тал ба түүнээс дээш нь (дүр+фандом эсвэл нэрээр) давхцсан.
+    """
+    name = _norm(attrs["team_name"])
+    members = attrs["members"]
+    roles = {(_norm(m["character"]), _norm(m["fandom"])) for m in members}
+    names = {_norm(m["name"]) for m in members}
+    threshold = (len(members) + 1) // 2
+    active = (
+        ContestRegistration.objects.filter(contest=contest)
+        .exclude(status="cancelled")
+        .prefetch_related("members")
+    )
+    for reg in active:
+        if _norm(reg.team_name) == name or reg.contact_phone == attrs["contact_phone"]:
+            return reg
+        if reg.member_count != attrs["member_count"]:
+            continue
+        existing = list(reg.members.all())
+        same_roles = sum((_norm(m.character), _norm(m.fandom)) in roles for m in existing)
+        same_names = sum(_norm(m.name) in names for m in existing)
+        if same_roles >= threshold or same_names >= threshold:
+            return reg
+    return None
+
+
+class ContestSerializer(serializers.ModelSerializer):
+    is_accepting = serializers.BooleanField(read_only=True)
+    is_full = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = Contest
+        fields = [
+            "slug", "name", "description", "form_type", "fee", "registration_deadline", "materials_deadline",
+            "max_teams", "is_full", "is_accepting",
+        ]
+
+
+class ContestMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ContestMember
+        fields = ["name", "character", "fandom"]
+
+
+class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
+    """Косплей тэмцээний (багийн) бүртгэлийн маягт."""
+
+    contest = serializers.CharField(source="contest.name", read_only=True)
+    contest_slug = serializers.CharField(source="contest.slug", read_only=True)
+    members = ContestMemberSerializer(many=True)
+    performance_seconds = serializers.IntegerField(read_only=True)
+    performance_label = serializers.CharField(read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    paid_amount = serializers.IntegerField(read_only=True)
+    remaining_amount = serializers.IntegerField(read_only=True)
+    covered_members = serializers.IntegerField(read_only=True)
+    bank = serializers.SerializerMethodField()
+    materials = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ContestRegistration
+        fields = [
+            "id", "contest", "contest_slug", "team_name", "contact_email", "contact_phone", "member_count", "members",
+            "performance_seconds", "performance_label", "payment_code", "fee_per_member", "amount_due",
+            "paid_amount", "remaining_amount", "covered_members", "status", "status_label", "bank", "materials", "created_at",
+        ]
+        read_only_fields = ["id", "payment_code", "fee_per_member", "amount_due", "status", "created_at"]
+
+    def get_bank(self, obj):
+        return bank_info()
+
+    def get_materials(self, obj):
+        import os
+
+        return {
+            "status": obj.materials_status,
+            "status_label": obj.get_materials_status_display(),
+            "note": obj.materials_note,
+            "deadline": obj.contest.materials_deadline,
+            "submitted_at": obj.materials_submitted_at,
+            "audio": os.path.basename(obj.audio_file.name) if obj.audio_file else None,
+            "script": os.path.basename(obj.script_file.name) if obj.script_file else None,
+        }
+
+    def validate_contact_phone(self, value):
+        validate_phone(value)
+        return normalize_phone(value)
+
+    def validate_team_name(self, value):
+        return value.strip()
+
+    def validate(self, attrs):
+        contest = self.context["contest"]
+        if contest.is_full:
+            raise serializers.ValidationError(f"Бүртгэл дүүрсэн байна ({contest.max_teams} баг).")
+        if not contest.is_accepting:
+            raise serializers.ValidationError("Энэ тэмцээний бүртгэл хаагдсан байна.")
+        user = self.context["request"].user
+        if ContestRegistration.objects.filter(contest=contest, user=user).exclude(status="cancelled").exists():
+            raise serializers.ValidationError("Та энэ тэмцээнд бүртгүүлсэн байна.")
+        count, members = attrs["member_count"], attrs["members"]
+        if len(members) != count or count > MAX_MEMBERS:
+            raise serializers.ValidationError({"members": f"{count} гишүүний мэдээлэл оруулна уу."})
+        if find_duplicate(contest, attrs):
+            raise serializers.ValidationError(DUPLICATE_MESSAGE)
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        members = validated_data.pop("members")
+        # Зэрэг бүртгүүлэхэд багийн дээд тоо хэтрэхээс сэргийлж тэмцээний мөрийг түгжээд дахин шалгана.
+        contest = Contest.objects.select_for_update().get(pk=self.context["contest"].pk)
+        if contest.is_full:
+            raise serializers.ValidationError(f"Бүртгэл дүүрсэн байна ({contest.max_teams} баг).")
+        # Хураамж = нэг гишүүний хураамж × гишүүдийн тоо. Бүртгүүлэх үед төлбөр шаардахгүй.
+        registration = ContestRegistration.objects.create(
+            contest=contest,
+            user=self.context["request"].user,
+            fee_per_member=contest.fee,
+            amount_due=contest.fee * len(members),
+            **validated_data,
+        )
+        ContestMember.objects.bulk_create(
+            ContestMember(registration=registration, position=i, **m) for i, m in enumerate(members)
+        )
+        if registration.amount_due == 0:
+            registration.status = "paid"
+            registration.paid_at = timezone.now()
+            registration.save(update_fields=["status", "paid_at"])
+        return registration
+
+
+# Маягтын төрөл → serializer. Шинэ тэмцээний маягт нэмэхэд энд бүртгэнэ.
+FORM_SERIALIZERS = {
+    FormType.COSPLAY_TEAM: CosplayTeamRegistrationSerializer,
+}
+
+

@@ -1,0 +1,225 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: clamp(20px, 4vw, 40px);
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(10px);
+}
+
+.card + .card {
+  margin-top: 16px;
+}
+
+.eyebrow,
+.rulesGrid h3,
+.h3 {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.statusHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.statusHead h1 {
+  margin-top: 6px;
+  font-size: clamp(1.6rem, 3.4vw, 2.3rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.statusHead :global(.btn) {
+  min-width: 160px;
+  min-height: 48px;
+}
+
+.muted {
+  color: var(--text-dim);
+}
+
+.muted:empty {
+  display: none;
+}
+
+.cancelled {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 159, 110, 0.55);
+  background: rgba(255, 159, 110, 0.08);
+  line-height: 1.5;
+}
+
+.cancelled span {
+  color: var(--text-dim);
+}
+
+/* ---------- Явцын алхмууд ---------- */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: rgba(1, 14, 36, 0.4);
+}
+
+.dot {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid rgba(183, 195, 212, 0.4);
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--text-dim);
+}
+
+.stepText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stepText strong {
+  font-size: 0.92rem;
+}
+
+.stepText small {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
+.done .dot {
+  background: #3a9e6a;
+  border-color: #3a9e6a;
+  color: #fff;
+}
+
+.current {
+  border-color: rgba(244, 197, 66, 0.6) !important;
+}
+
+.current .dot {
+  border-color: var(--btn);
+  color: var(--btn);
+}
+
+.warn {
+  border-color: rgba(255, 159, 110, 0.7) !important;
+}
+
+.warn .dot {
+  background: #ff9f6e;
+  border-color: #ff9f6e;
+  color: var(--navy-900);
+}
+
+.todo {
+  opacity: 0.7;
+}
+
+/* ---------- Удирдамж ---------- */
+.h2 {
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.h3 {
+  margin-bottom: -8px;
+}
+
+.rulesText {
+  white-space: pre-line;
+  line-height: 1.7;
+  color: var(--text-dim);
+}
+
+.rulesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.rulesGrid h3 {
+  margin-bottom: 8px;
+}
+
+.rulesGrid p,
+.rulesGrid ul {
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.rulesGrid ul {
+  padding-left: 18px;
+}
+
+.rulesGrid strong {
+  color: var(--text);
+}
+
+.table {
+  width: 100%;
+  max-width: 420px;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.table th {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--frost);
+}
+
+@media (max-width: 900px) {
+  .steps {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .steps {
+    grid-template-columns: 1fr;
+  }
+
+  .statusHead :global(.btn) {
+    width: 100%;
+  }
+}

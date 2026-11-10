@@ -1,0 +1,93 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { TicketOrder } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { dateTime, money } from "@/lib/format";
+import s from "../landing/Section.module.css";
+import t from "./MyTickets.module.css";
+import TicketQr from "./TicketQr";
+
+export default function MyTickets() {
+  const { user, ready, authApi, openAuth } = useAuth();
+  const [orders, setOrders] = useState<TicketOrder[] | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    authApi<TicketOrder[]>("/tickets/my/")
+      .then((list) => alive && setOrders(list))
+      .catch(() => alive && setOrders([]));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  return (
+    <section className={`container ${t.page}`} aria-labelledby="my-title">
+      <div className={s.head}>
+        <span className={s.eyebrow}>Тасалбар</span>
+        <h1 id="my-title" className={s.title}>
+          Миний тасалбар
+        </h1>
+      </div>
+
+      {!ready && <div className={`${s.card} ${s.soon}`}>Ачаалж байна...</div>}
+      {ready && !user && (
+        <div className={`${s.card} ${t.empty}`}>
+          <p>Тасалбараа харахын тулд нэвтэрнэ үү.</p>
+          <button type="button" className="btn btn-primary" onClick={() => openAuth("login")}>
+            Нэвтрэх
+          </button>
+        </div>
+      )}
+      {user && orders === null && <div className={`${s.card} ${s.soon}`}>Ачаалж байна...</div>}
+      {user && orders?.length === 0 && (
+        <div className={`${s.card} ${t.empty}`}>
+          <p>Танд баталгаажсан тасалбар алга.</p>
+          <p className={t.muted}>Захиалсан тасалбарын төлбөр 2–3 цагийн дотор баталгаажмагц энд QR кодтойгоо харагдана.</p>
+          <Link href="/tickets" className="btn btn-primary">
+            Тасалбар захиалах
+          </Link>
+        </div>
+      )}
+
+      <div className={t.list}>
+        {orders?.map((o) => (
+          <article key={o.payment_code} className={`${s.card} ${t.order}`}>
+            <div className={t.info}>
+              <span className={`${t.badge} ${t[o.status]}`}>{o.ticket ? o.ticket.status_label : o.status_label}</span>
+              <h2>
+                {o.ticket_type_name} × {o.quantity}
+              </h2>
+              <p className={t.muted}>
+                {money(o.amount_due)} · Баталгаажсан {dateTime(o.paid_at)}
+              </p>
+
+              {o.ticket && (
+                <>
+                  <p className={t.codeLine}>
+                    Тасалбарын дугаар <strong>{o.ticket.number}</strong>
+                  </p>
+                  <p className={t.muted}>
+                    Үүдэнд QR кодоо уншуулж нэвтэрнэ. Нэг QR {o.ticket.quantity} хүнд хүчинтэй — бусдад бүү дамжуулаарай.
+                    {o.ticket.used_at && ` Ашигласан: ${dateTime(o.ticket.used_at)}.`}
+                  </p>
+                </>
+              )}
+
+            </div>
+
+            {o.ticket && (
+              <div className={`${t.qr} ${o.ticket.status !== "active" ? t.used : ""}`}>
+                <TicketQr value={o.ticket.qr} label={o.ticket.number} />
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}

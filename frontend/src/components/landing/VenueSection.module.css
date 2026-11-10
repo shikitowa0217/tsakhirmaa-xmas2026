@@ -1,0 +1,68 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.title {
+  margin-top: 10px;
+}
+
+.address {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 20px 0 22px;
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.address svg,
+.button svg {
+  flex-shrink: 0;
+  color: var(--btn);
+}
+
+.address svg {
+  margin-top: 2px;
+}
+
+.map {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 7;
+  min-height: 300px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--navy-900);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+.map iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  /* Газрын зурагтай харилцахгүй — даралт нь холбоос руу шилжинэ. */
+  pointer-events: none;
+}
+
+.button {
+  margin-top: 22px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 600px) {
+  .map {
+    aspect-ratio: 4 / 3;
+    min-height: 240px;
+  }
+
+  .button {
+    width: 100%;
+  }
+}

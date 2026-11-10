@@ -1,0 +1,131 @@
+from django.conf import settings
+from django.db import models
+from django.db.models import Sum
+from django.utils import timezone
+
+from apps.accounts.validators import validate_phone
+from apps.codes import TICKET_NUMBER_LENGTH, TICKET_PAYMENT_CODE_LENGTH, unique_code
+
+
+class TicketType(models.Model):
+    """Админ оруулах тасалбарын төрөл."""
+
+    event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="ticket_types")
+    name = models.CharField("Тасалбарын нэр", max_length=150)
+    description = models.TextField("Тайлбар", blank=True)
+    price = models.PositiveIntegerField("Үнэ (₮)")
+    sales_limit = models.PositiveIntegerField("Борлуулах хязгаар (ширхэг)")
+    sales_end = models.DateTimeField("Борлуулах сүүлийн өдөр")
+    max_per_order = models.PositiveSmallIntegerField("Нэг захиалгад дээд тал нь", default=10)
+    is_active = models.BooleanField("Идэвхтэй", default=True)
+
+    class Meta:
+        ordering = ["price", "id"]
+        verbose_name = "Тасалбарын төрөл"
+        verbose_name_plural = "Тасалбарын төрлүүд"
+
+    def __str__(self):
+        return f"{self.name} — {self.price:,}₮"
+
+    @property
+    def reserved_count(self) -> int:
+        """Төлөгдөөгүй (pending) болон төлсөн захиалгын тасалбарууд хязгаарт тооцогдоно."""
+        return self.orders.exclude(status=OrderStatus.CANCELLED).aggregate(n=Sum("quantity"))["n"] or 0
+
+    @property
+    def remaining(self) -> int:
+        return max(self.sales_limit - self.reserved_count, 0)
+
+    @property
+    def is_on_sale(self) -> bool:
+        return self.is_active and timezone.now() <= self.sales_end
+
+
+class OrderStatus(models.TextChoices):
+    PENDING = "pending", "Төлбөр хүлээгдэж буй"
+    PAID = "paid", "Төлбөр баталгаажсан"
+    CANCELLED = "cancelled", "Цуцлагдсан"
+
+
+class TicketOrder(models.Model):
+    """Тасалбарын захиалга. Төлбөр баталгаажих хүртэл pending; 2 хоногт төлөгдөхгүй бол устгагдана.
+
+    payment_code — гүйлгээний утгад бичих 6 оронтой код. Хуулгаас энэ кодоор захиалгыг олно.
+    """
+
+    ticket_type = models.ForeignKey(TicketType, on_delete=models.PROTECT, related_name="orders")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="ticket_orders"
+    )
+    phone = models.CharField("Утас", max_length=8, validators=[validate_phone])
+    email = models.EmailField("Имэйл")
+    quantity = models.PositiveSmallIntegerField("Тоо ширхэг")
+    unit_price = models.PositiveIntegerField("Нэгж үнэ (₮)")
+    amount_due = models.PositiveIntegerField("Төлөх дүн (₮)")
+    payment_code = models.CharField("Гүйлгээний утгын код", max_length=10, unique=True, editable=False)
+    status = models.CharField("Төлөв", max_length=20, choices=OrderStatus.choices, default=OrderStatus.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField("Төлөх хугацаа")
+    paid_at = models.DateTimeField("Төлсөн огноо", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Тасалбарын захиалга"
+        verbose_name_plural = "Тасалбарын захиалгууд"
+
+    def save(self, *args, **kwargs):
+        if not self.payment_code:
+            self.payment_code = unique_code(TicketOrder, "payment_code", TICKET_PAYMENT_CODE_LENGTH, mixed=True)
+        super().save(*args, **kwargs)
+
+    @property
+    def paid_amount(self) -> int:
+        return int(sum(p.amount for p in self.payments.all()))
+
+    def __str__(self):
+        return f"{self.payment_code} — {self.ticket_type.name} x{self.quantity}"
+
+
+class Ticket(models.Model):
+    """Төлбөр баталгаажсан захиалгад үүсэх тасалбар. Нэг тасалбар `quantity` хүнд хүчинтэй.
+
+    number — 8 оронтой давтагдахгүй дугаар; QR дотор шифрлэгдсэн байдлаар л гарна.
+    """
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Хүчинтэй"
+        USED = "used", "Ашиглагдсан"
+        CANCELLED = "cancelled", "Цуцлагдсан"
+
+    order = models.OneToOneField(TicketOrder, on_delete=models.CASCADE, related_name="ticket")
+    number = models.CharField("Тасалбарын дугаар", max_length=TICKET_NUMBER_LENGTH, unique=True, editable=False)
+    ticket_type = models.ForeignKey(TicketType, on_delete=models.PROTECT, related_name="tickets")
+    quantity = models.PositiveSmallIntegerField("Хүний тоо")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="tickets"
+    )
+    phone = models.CharField("Утас", max_length=8, validators=[validate_phone])
+    email = models.EmailField("Имэйл")
+    status = models.CharField("Төлөв", max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField("Ашигласан огноо", null=True, blank=True)
+    email_sent_at = models.DateTimeField("Имэйл илгээсэн", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Тасалбар"
+        verbose_name_plural = "Тасалбарууд"
+
+    def save(self, *args, **kwargs):
+        if not self.number:
+            self.number = unique_code(Ticket, "number", TICKET_NUMBER_LENGTH)
+        super().save(*args, **kwargs)
+
+    @property
+    def qr_token(self) -> str:
+        from .qr import make_qr_token
+
+        return make_qr_token(self.number)
+
+    def __str__(self):
+        return f"{self.number} ({self.ticket_type.name} × {self.quantity})"

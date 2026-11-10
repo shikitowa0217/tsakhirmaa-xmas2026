@@ -1,0 +1,20 @@
+from django.conf import settings
+from django.contrib import admin
+from django.urls import include, path
+
+from apps.events.views import CurrentEventView
+
+admin.site.site_header = "Xmas 2026 — Удирдлага"
+admin.site.site_title = "Xmas 2026"
+
+p = settings.URL_PREFIX
+
+urlpatterns = [
+    # Next.js /admin-тай давхцахгүйн тулд Django admin нөөц зам дээр.
+    path(f"{p}django-admin/", admin.site.urls),
+    path(f"{p}api/admin/", include("apps.staff.urls")),
+    path(f"{p}api/event/", CurrentEventView.as_view()),
+    path(f"{p}api/auth/", include("apps.accounts.urls")),
+    path(f"{p}api/tickets/", include("apps.tickets.urls")),
+    path(f"{p}api/contest/", include("apps.contest.urls")),
+]

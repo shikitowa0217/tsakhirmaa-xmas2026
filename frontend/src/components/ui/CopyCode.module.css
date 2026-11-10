@@ -1,0 +1,39 @@
+.code {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px dashed rgba(244, 197, 66, 0.6);
+  background: rgba(244, 197, 66, 0.08);
+  color: var(--text);
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.code > span[aria-hidden] {
+  color: var(--btn);
+}
+
+.small {
+  padding: 1px 6px;
+  font-size: 0.9em;
+}
+
+.large {
+  padding: 8px 14px;
+  font-size: 1.3rem;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

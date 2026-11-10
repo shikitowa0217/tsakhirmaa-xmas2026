@@ -1,0 +1,107 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/lib/auth";
+import HashLink from "./HashLink";
+import { EVENT, NAV, img } from "@/lib/event";
+import styles from "./Header.module.css";
+
+export default function Header() {
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const { user, ready, openAuth, logout } = useAuth();
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return (
+    <header className={`${styles.header} ${scrolled ? styles.scrolled : ""} ${open ? styles.open : ""}`}>
+      <div className={styles.bar}>
+        <Link href="/" className={styles.brand} onClick={() => setOpen(false)} aria-label={EVENT.name}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img("cosplay-xmas-text.png")} alt={EVENT.name} className={styles.logo} width={1912} height={515} />
+          <span className={styles.divider} aria-hidden="true" />
+          <span className={styles.meta}>
+            <span>
+              {EVENT.dateLabel} <span className={styles.dim}>· {EVENT.timeLabel}</span>
+            </span>
+            <span className={styles.venue}>{EVENT.venue}</span>
+          </span>
+        </Link>
+
+        <nav className={styles.nav} aria-label="Үндсэн цэс">
+          {NAV.map((item) => (
+            <HashLink key={item.href} href={item.href} onClick={() => setOpen(false)}>
+              {item.label}
+            </HashLink>
+          ))}
+          {ready && !user && (
+            <button
+              type="button"
+              className={`btn btn-primary ${styles.cta}`}
+              onClick={() => {
+                setOpen(false);
+                openAuth("login");
+              }}
+            >
+              Нэвтрэх
+            </button>
+          )}
+          {user && (
+            <div className={styles.user}>
+              <button
+                type="button"
+                className={`btn btn-ghost ${styles.cta}`}
+                aria-expanded={menu}
+                onClick={() => setMenu((v) => !v)}
+              >
+                <span className={styles.avatar}>{(user.full_name || user.email)[0].toUpperCase()}</span>
+                {user.full_name || user.email}
+              </button>
+              {menu && (
+                <div className={styles.menu}>
+                  <span className={styles.menuEmail}>{user.email}</span>
+                  <span className={styles.menuEmail}>{user.phone}</span>
+                  <Link href="/tickets/my" className={styles.menuLink} onClick={() => { setMenu(false); setOpen(false); }}>
+                    Миний тасалбар
+                  </Link>
+                  <Link href="/contest/cosplay/registration" className={styles.menuLink} onClick={() => { setMenu(false); setOpen(false); }}>
+                    Тэмцээний бүртгэл
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout();
+                      setMenu(false);
+                      setOpen(false);
+                    }}
+                  >
+                    Гарах
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </nav>
+
+        <button
+          type="button"
+          className={styles.burger}
+          aria-label="Цэс"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+      </div>
+    </header>
+  );
+}

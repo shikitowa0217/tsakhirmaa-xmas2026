@@ -1,0 +1,168 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, errorText, type ApiErrors } from "@/lib/api";
+import { useAuth, type AuthMode } from "@/lib/auth";
+import Field, { FormError } from "../ui/Field";
+import styles from "./AuthModal.module.css";
+
+const CLOSE_MS = 220;
+
+export default function AuthModal() {
+  const { modal, openAuth, closeAuth } = useAuth();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (modal && !dialog.open) dialog.showModal();
+    if (!modal && dialog.open) dialog.close();
+  }, [modal]);
+
+  /** Гарах animation дуусахыг хүлээгээд хаана. */
+  const requestClose = () => {
+    if (closing) return;
+    setClosing(true);
+    setTimeout(() => {
+      setClosing(false);
+      closeAuth();
+    }, CLOSE_MS);
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      className={styles.dialog}
+      data-closing={closing ? "" : undefined}
+      onCancel={(e) => {
+        e.preventDefault(); // Esc дарахад ч animation-тай хаана
+        requestClose();
+      }}
+      onClose={closeAuth}
+      onClick={(e) => e.target === ref.current && requestClose()}
+      aria-labelledby="auth-title"
+    >
+      {modal && (
+        <div className={styles.panel}>
+          <div className={styles.tabs} role="tablist">
+            {(["login", "register"] as AuthMode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={modal === m}
+                className={modal === m ? styles.tabActive : ""}
+                onClick={() => openAuth(m)}
+              >
+                {m === "login" ? "Нэвтрэх" : "Бүртгүүлэх"}
+              </button>
+            ))}
+          </div>
+          {modal === "login" ? <LoginForm key="login" /> : <RegisterForm key="register" />}
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+function useSubmit() {
+  const [errors, setErrors] = useState<ApiErrors>({});
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setErrors({});
+    try {
+      await fn();
+    } catch (e) {
+      setErrors(e instanceof ApiError ? e.errors : { detail: "Алдаа гарлаа." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const general = errorText(errors.non_field_errors) ?? errorText(errors.detail);
+  return { errors, setErrors, busy, run, general };
+}
+
+function LoginForm() {
+  const { login, openAuth } = useAuth();
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const { errors, busy, run, general } = useSubmit();
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    run(() => login(identifier, password));
+  };
+
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate>
+      <h2 id="auth-title">Тавтай морил!</h2>
+      <Field label="Имэйл эсвэл утасны дугаар" error={errorText(errors.identifier)}>
+        <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" autoFocus />
+      </Field>
+      <Field label="Нууц үг" error={errorText(errors.password)}>
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+      </Field>
+      <FormError>{general}</FormError>
+      <button type="submit" className="btn btn-primary" disabled={busy}>
+        {busy ? "Түр хүлээнэ үү..." : "Нэвтрэх"}
+      </button>
+      <p className={styles.switch}>
+        Бүртгэлгүй юу?{" "}
+        <button type="button" onClick={() => openAuth("register")}>
+          Бүртгүүлэх
+        </button>
+      </p>
+    </form>
+  );
+}
+
+function RegisterForm() {
+  const { register, openAuth } = useAuth();
+  const [form, setForm] = useState({ full_name: "", email: "", phone: "", password: "", password2: "" });
+  const { errors, setErrors, busy, run, general } = useSubmit();
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (form.password !== form.password2) {
+      setErrors({ password2: "Нууц үг таарахгүй байна." });
+      return;
+    }
+    const { password2: _, ...input } = form;
+    void _;
+    run(() => register(input));
+  };
+
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate>
+      <h2 id="auth-title">Бүртгэл үүсгэх</h2>
+      <Field label="Нэр" error={errorText(errors.full_name)}>
+        <input value={form.full_name} onChange={set("full_name")} autoComplete="name" autoFocus />
+      </Field>
+      <Field label="Имэйл" error={errorText(errors.email)}>
+        <input type="email" value={form.email} onChange={set("email")} autoComplete="email" />
+      </Field>
+      <Field label="Утасны дугаар" error={errorText(errors.phone)}>
+        <input type="tel" inputMode="numeric" value={form.phone} onChange={set("phone")} placeholder="99112233" autoComplete="tel" />
+      </Field>
+      <Field label="Нууц үг" error={errorText(errors.password)}>
+        <input type="password" value={form.password} onChange={set("password")} autoComplete="new-password" />
+      </Field>
+      <Field label="Нууц үг давтах" error={errorText(errors.password2)}>
+        <input type="password" value={form.password2} onChange={set("password2")} autoComplete="new-password" />
+      </Field>
+      <FormError>{general}</FormError>
+      <button type="submit" className="btn btn-primary" disabled={busy}>
+        {busy ? "Түр хүлээнэ үү..." : "Бүртгүүлэх"}
+      </button>
+      <p className={styles.switch}>
+        Бүртгэлтэй юу?{" "}
+        <button type="button" onClick={() => openAuth("login")}>
+          Нэвтрэх
+        </button>
+      </p>
+    </form>
+  );
+}
