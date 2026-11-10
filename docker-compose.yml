@@ -4,36 +4,22 @@
 
 name: xmas2026
 
+# PostgreSQL нь серверийн (host) өөр дээр суусан. Контейнер дотроос "localhost" нь контейнер өөрөө тул
+# host-руу host.docker.internal-аар холбогдоно (DEPLOY.md → «PostgreSQL бэлдэх»).
 x-backend: &backend
   build: ./backend
   image: xmas2026-backend
   env_file: deploy/.env
   environment:
-    DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}
     MEDIA_ROOT: /app/media
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   volumes:
     - media:/app/media
-  depends_on:
-    db:
-      condition: service_healthy
   restart: unless-stopped
 
 services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
-
   backend:
     <<: *backend
     volumes:
@@ -85,6 +71,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  pgdata:
   media:
   static:

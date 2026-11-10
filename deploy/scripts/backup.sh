@@ -14,8 +14,9 @@ COMPOSE=(docker compose --env-file "$ENV_FILE")
 dest="backups/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$dest"
 
-echo "### PostgreSQL dump..."
-"${COMPOSE[@]}" exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner | gzip > "$dest/db.sql.gz"
+echo "### PostgreSQL dump (серверийн PostgreSQL)..."
+PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h localhost -p "${POSTGRES_PORT:-5432}" -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  --no-owner | gzip > "$dest/db.sql.gz"
 
 echo "### Media (ая, зохиол)..."
 "${COMPOSE[@]}" exec -T backend tar -czf - -C /app media > "$dest/media.tar.gz"

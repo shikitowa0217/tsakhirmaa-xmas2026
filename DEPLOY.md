@@ -9,9 +9,11 @@ Docker дээр бүх зүйл ажиллана:
 | `frontend` | Next.js (standalone) |
 | `backend` | Django + gunicorn (асахдаа migration, collectstatic автоматаар) |
 | `scheduler` | 15 минут тутам 2 хоногийн дотор төлөгдөөгүй захиалгыг устгана |
-| `db` | PostgreSQL 17 |
 
-Өгөгдөл Docker volume-д хадгалагдана: `pgdata` (DB), `media` (ая, зохиолын файл), `static`.
+**PostgreSQL нь Docker-т биш, серверийн өөр дээр суусан** (2б алхам). Контейнер дотроос `localhost` нь
+контейнер өөрөө тул backend серверийн PostgreSQL руу `host.docker.internal`-аар холбогдоно.
+
+Бусад өгөгдөл Docker volume-д: `media` (ая, зохиолын файл), `static`.
 
 ---
 
@@ -46,6 +48,29 @@ rsync -av --exclude node_modules --exclude .next --exclude .venv --exclude '.env
 cd /opt/xmas2026
 ```
 
+## 2б. PostgreSQL бэлдэх (серверийн)
+
+1. Суулгах (байхгүй бол): `sudo apt install -y postgresql`
+2. Хэрэглэгч, DB үүсгэх (нууц үгийг `deploy/.env`-ийн `POSTGRES_PASSWORD`-тэй ижил болгоно):
+   ```bash
+   sudo -u postgres psql -c "CREATE ROLE xmas2026 LOGIN PASSWORD 'НУУЦ_ҮГ';"
+   sudo -u postgres psql -c "CREATE DATABASE xmas2026 OWNER xmas2026;"
+   ```
+3. Docker контейнерээс холбогдох эрх. Тохиргооны замыг олох:
+   ```bash
+   sudo -u postgres psql -tAc "SHOW config_file; SHOW hba_file;"
+   ```
+   - `postgresql.conf`: `listen_addresses = '*'` (анхдагч нь зөвхөн `localhost` — контейнер хүрэхгүй)
+   - `pg_hba.conf`-ийн төгсгөлд (зөвхөн Docker-ийн сүлжээнээс):
+     ```
+     host  xmas2026  xmas2026  172.16.0.0/12  scram-sha-256
+     ```
+   ```bash
+   sudo systemctl restart postgresql
+   sudo ufw allow from 172.16.0.0/12 to any port 5432 proto tcp   # ufw идэвхтэй бол
+   ```
+   > 5432 портыг гаднаас **бүү** нээ — `ufw` зөвхөн 22/80/443-ийг нээлттэй байлгана.
+
 ## 3. Тохиргоо (`deploy/.env`)
 
 ```bash
@@ -53,7 +78,7 @@ cd /opt/xmas2026
 nano deploy/.env
 ```
 
-`setup-env.sh` нь `SECRET_KEY`, DB нууц үг, **`TICKET_QR_KEY`** (тасалбарын QR шифрлэх түлхүүр)-ийг автоматаар үүсгэнэ.
+`setup-env.sh` нь `SECRET_KEY`, DB нууц үг (`POSTGRES_PASSWORD` — 2б-д үүсгэсэн хэрэглэгчийнхтэй ижил байх ёстой), **`TICKET_QR_KEY`** (тасалбарын QR шифрлэх түлхүүр)-ийг автоматаар үүсгэнэ.
 Дараахыг өөрөө бөглөнө:
 
 | Хувьсагч | Утга |
@@ -161,9 +186,11 @@ Migration болон static файл backend асахдаа автоматаар
 ```
 14 хоногоос хуучин нөөц автоматаар устна. `backups/`-ийг өөр сервер/диск рүү хуулж байх нь зүйтэй.
 
+`backup.sh` серверийн `pg_dump`-ийг ашиглана (`postgresql-client` суусан байх).
+
 **Сэргээх:**
 ```bash
-gunzip -c backups/<огноо>/db.sql.gz | docker compose --env-file deploy/.env exec -T db psql -U xmas2026 -d xmas2026
+gunzip -c backups/<огноо>/db.sql.gz | PGPASSWORD='НУУЦ_ҮГ' psql -h localhost -U xmas2026 -d xmas2026
 docker compose --env-file deploy/.env exec -T backend tar -xzf - -C /app < backups/<огноо>/media.tar.gz
 ```
 
@@ -187,12 +214,29 @@ $C down                       # зогсоох (өгөгдөл volume-д үлд�
 | Файл байршуулахад 413 | nginx `client_max_body_size` (120m) |
 | Имэйл явахгүй | `send_test_email`, App password, `$C logs backend` дахь алдаа |
 | Тасалбарын QR хүчингүй | `TICKET_QR_KEY` солигдсон эсэх |
-| DB-д холбогдохгүй | `deploy/.env`-ийн `POSTGRES_*` утга анх үүсгэснээс өөрчлөгдсөн эсэх (volume-д хуучин нууц үг хадгалагдана) |
+| DB-д холбогдохгүй (`connection refused` / `timeout`) | `listen_addresses`, `pg_hba.conf`-ийн `172.16.0.0/12` мөр, `ufw` 5432 дүрэм; `POSTGRES_PASSWORD` таарч байгаа эсэх |
 
 ## Тэмдэглэл
 
 - Local-ийн өгөгдөл (туршилтын захиалга г.м.) production руу шилжихгүй. Арга хэмжээ, тэмцээний удирдамж,
   FAQ зэрэг анхны өгөгдөл migration-оор автоматаар үүснэ.
 - Ая, зохиолын файлууд (`media`) нийтэд нээлттэй биш — зөвхөн эзэмшигч болон админ API-аар татна.
+- Хуучин `db` контейнерээс шилжих: доорх «Docker DB → серверийн PostgreSQL» хэсгийг харна уу.
 - Домэйны үндэс (`https://tsahirmaa-haru.com/`) `/xmas2026/` руу шилжинэ. Өөр сайт байршуулах бол
   `deploy/nginx/templates/xmas2026.conf.template`-ийн `location = /`-ийг өөрчилнө.
+
+## Docker DB → серверийн PostgreSQL (нэг удаа)
+
+Өмнө нь `db` контейнер ашиглаж байсан бол (**шинэ кодыг `git pull` хийхээс өмнө**):
+```bash
+cd /opt/xmas2026
+docker compose --env-file deploy/.env exec -T db pg_dump -U xmas2026 -d xmas2026 --no-owner > ~/xmas2026-docker.sql
+docker compose --env-file deploy/.env down
+git pull
+```
+2б алхмаар серверийн PostgreSQL-ийг бэлдээд:
+```bash
+PGPASSWORD='НУУЦ_ҮГ' psql -h localhost -U xmas2026 -d xmas2026 < ~/xmas2026-docker.sql
+docker compose --env-file deploy/.env up -d --build --remove-orphans
+docker volume rm xmas2026_pgdata      # бүгд зөв ажиллаж байгааг шалгасны дараа
+```
