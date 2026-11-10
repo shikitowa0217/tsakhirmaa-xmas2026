@@ -25,7 +25,7 @@ export default function Hero() {
   });
 
   return (
-    <section className={`container ${styles.hero}`}>
+    <section className={styles.hero}>
       <div className={styles.poster}>
         <picture>
           <source media="(min-width: 768px)" srcSet={desktop} />

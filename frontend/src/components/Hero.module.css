@@ -1,5 +1,6 @@
 .hero {
-  width: min(1400px, calc(100% - 28px));
+  width: var(--landing-w);
+  margin: 0 auto;
   /* Хөвөгч header-ийн доороос эхэлнэ */
   padding-top: 96px;
 }

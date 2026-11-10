@@ -65,6 +65,11 @@ img {
   max-width: 100%;
 }
 
+/* Landing-ийн бүх хэсэг (hero, мэдээлэл, хөтөлбөр, байршил, FAQ) ижил өргөнтэй */
+:root {
+  --landing-w: min(1400px, calc(100% - 28px));
+}
+
 .container {
   width: min(1600px, calc(100% - 28px));
   margin: 0 auto;

@@ -11,7 +11,7 @@ export default function ProgramSection() {
   const items = data?.program ?? [];
 
   return (
-    <section id="program" className={`container ${s.section}`} aria-labelledby="program-title">
+    <section id="program" className={s.section} aria-labelledby="program-title">
       <div className={s.head}>
         <span className={s.eyebrow}>Хөтөлбөр</span>
         <h2 id="program-title" className={s.title}>

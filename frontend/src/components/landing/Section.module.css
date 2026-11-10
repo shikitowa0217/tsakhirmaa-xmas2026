@@ -1,6 +1,7 @@
 .section {
-  /* Постерээс (1600px) бусад landing хэсэг 1200px */
-  width: min(1200px, calc(100% - 28px));
+  /* Hero-той ижил өргөн (globals.css --landing-w) */
+  width: var(--landing-w);
+  margin: 0 auto;
   scroll-margin-top: 100px;
 }
 

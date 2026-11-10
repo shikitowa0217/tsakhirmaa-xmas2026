@@ -12,7 +12,7 @@ const Pin = () => (
 
 export default function VenueSection() {
   return (
-    <section id="venue" className={`container ${s.section} ${v.section}`} aria-labelledby="venue-title">
+    <section id="venue" className={`${s.section} ${v.section}`} aria-labelledby="venue-title">
       <span className={s.eyebrow}>Байршил</span>
       <h2 id="venue-title" className={`${s.title} ${v.title}`}>
         {EVENT.venue}

@@ -55,7 +55,7 @@ const DETAILS: { label: string; value: string; extra?: string; icon: ReactNode }
 
 export default function EventIntro() {
   return (
-    <section className={`container ${styles.wrap}`} id="info" aria-label="Өдөрлөгийн мэдээлэл">
+    <section className={styles.wrap} id="info" aria-label="Өдөрлөгийн мэдээлэл">
       <div className={styles.intro}>
         <div className={styles.brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}

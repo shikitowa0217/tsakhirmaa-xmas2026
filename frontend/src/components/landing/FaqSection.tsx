@@ -9,7 +9,7 @@ export default function FaqSection() {
   const items = data?.faq ?? [];
 
   return (
-    <section id="faq" className={`container ${s.section}`} aria-labelledby="faq-title">
+    <section id="faq" className={s.section} aria-labelledby="faq-title">
       <div className={s.head}>
         <span className={s.eyebrow}>FAQ</span>
         <h2 id="faq-title" className={s.title}>
