@@ -80,6 +80,51 @@ Script:
 > Анх туршихдаа `deploy/.env`-д `LETSENCRYPT_STAGING=1` тавьж ажиллуулбал Let's Encrypt-ийн хязгаарт
 > (долоо хоногт 5 удаа) орохгүй. Ажилласны дараа `0` болгоод дахин ажиллуулна.
 
+## 4б. Серверт nginx аль хэдийн байвал (`NGINX_MODE=behind-proxy`)
+
+`init-letsencrypt.sh` ажиллуулахад **«failed to bind host port 0.0.0.0:80 … address already in use»** гарвал серверт
+өөр веб сервер (ихэвчлэн nginx) 80 портыг эзэлсэн байна. Шалгах:
+
+```bash
+sudo ss -ltnp 'sport = :80'                       # аль програм
+ls /etc/nginx/sites-enabled/                      # host nginx-д ямар сайтууд байгааг
+sudo nginx -T 2>/dev/null | grep -E "server_name|listen"
+```
+
+- **Host nginx хэрэггүй** (зөвхөн default хуудас) бол зогсоогоод 4-р алхмыг дахин ажиллуулна:
+  `sudo systemctl disable --now nginx`
+- **Host nginx өөр сайт ажиллуулж байгаа** бол түүнийг үлдээгээд бидний stack-ийг ард нь ажиллуулна:
+
+1. `deploy/.env`-д:
+   ```
+   NGINX_MODE=behind-proxy
+   NGINX_HTTP_BIND=127.0.0.1:8080
+   NGINX_HTTPS_BIND=127.0.0.1:8443
+   ```
+2. Stack-ийг асаана (`init-letsencrypt.sh` хэрэггүй):
+   ```bash
+   docker compose --env-file deploy/.env up -d --build
+   curl -I http://127.0.0.1:8080/xmas2026/      # 200 гарах ёстой
+   ```
+3. Host nginx-д `/xmas2026`-ийг дамжуулах тохиргоо нэмнэ:
+   ```bash
+   sudo cp deploy/nginx/host/xmas2026-locations.conf /etc/nginx/snippets/
+   ```
+   - `tsahirmaa-haru.com`-ийн server блок **байгаа** бол түүн дотор (HTTPS блокт) `include snippets/xmas2026-locations.conf;` нэмнэ.
+   - **Байхгүй** бол бэлэн файлыг ашиглана:
+     ```bash
+     sudo cp deploy/nginx/host/tsahirmaa-haru.com.conf /etc/nginx/sites-available/tsahirmaa-haru.com
+     sudo ln -s /etc/nginx/sites-available/tsahirmaa-haru.com /etc/nginx/sites-enabled/
+     ```
+   ```bash
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+4. HTTPS (Let's Encrypt) — host nginx дээр:
+   ```bash
+   sudo apt install -y certbot python3-certbot-nginx
+   sudo certbot --nginx -d tsahirmaa-haru.com     # 443 блок нэмж, автоматаар шинэчилнэ
+   ```
+
 ## 5. Админ хэрэглэгч үүсгэх
 
 ```bash

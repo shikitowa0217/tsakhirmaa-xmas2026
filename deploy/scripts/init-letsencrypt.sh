@@ -21,6 +21,12 @@ load_env "$ENV_FILE"
 : "${LETSENCRYPT_EMAIL:?LETSENCRYPT_EMAIL тохируулна уу}"
 STAGING="${LETSENCRYPT_STAGING:-0}"
 
+if [[ "${NGINX_MODE:-standalone}" != "standalone" ]]; then
+  echo "NGINX_MODE=${NGINX_MODE} — SSL-ийг серверийн (host) nginx хариуцна. Энэ script хэрэггүй."
+  echo "Асаах: docker compose --env-file deploy/.env up -d --build   (дэлгэрэнгүй: DEPLOY.md → «Серверт nginx аль хэдийн байвал»)"
+  exit 0
+fi
+
 COMPOSE=(docker compose --env-file "$ENV_FILE")
 CERT_DIR="deploy/certbot/conf/live/${DOMAIN}"
 

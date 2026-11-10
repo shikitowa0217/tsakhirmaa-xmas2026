@@ -12,7 +12,7 @@ source deploy/scripts/lib.sh
 load_env "$ENV_FILE"
 COMPOSE=(docker compose --env-file "$ENV_FILE")
 
-if [[ ! -f "deploy/certbot/conf/live/${DOMAIN}/fullchain.pem" ]]; then
+if [[ "${NGINX_MODE:-standalone}" == "standalone" && ! -f "deploy/certbot/conf/live/${DOMAIN}/fullchain.pem" ]]; then
   echo "SSL сертификат алга. Эхлээд ./deploy/scripts/init-letsencrypt.sh ажиллуулна уу."
   exit 1
 fi

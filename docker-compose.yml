@@ -55,15 +55,16 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
+    # standalone: 80/443-ийг өөрөө эзэмшинэ. behind-proxy: NGINX_HTTP_BIND=127.0.0.1:8080 (host nginx-ийн ард).
     ports:
-      - "80:80"
-      - "443:443"
+      - "${NGINX_HTTP_BIND:-80}:80"
+      - "${NGINX_HTTPS_BIND:-443}:443"
     environment:
       DOMAIN: ${DOMAIN}
       # Зөвхөн DOMAIN-ийг орлуулна ($host г.м. nginx-ийн хувьсагчдыг хөндөхгүй).
       NGINX_ENVSUBST_FILTER: DOMAIN
     volumes:
-      - ./deploy/nginx/templates:/etc/nginx/templates:ro
+      - ./deploy/nginx/${NGINX_MODE:-standalone}:/etc/nginx/templates:ro
       - ./deploy/certbot/conf:/etc/letsencrypt:ro
       - ./deploy/certbot/www:/var/www/certbot:ro
       - static:/var/www/static:ro
