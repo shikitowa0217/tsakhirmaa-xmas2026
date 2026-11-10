@@ -272,3 +272,22 @@
     grid-template-columns: 1fr;
   }
 }
+
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.share input {
+  flex: 1 1 280px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: rgba(1, 20, 51, 0.6);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}

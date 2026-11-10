@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
-import { ApiError, errorText, type ContestRegistration } from "@/lib/api";
+import { ApiError, errorText, type ContestRegistration, type SharedRegistration } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money } from "@/lib/format";
 import CopyCode from "../ui/CopyCode";
@@ -67,13 +67,58 @@ export default function RegistrationDetail({ slug }: { slug: string }) {
         </div>
       </div>
 
+      <ShareLink slug={slug} token={reg.share_token} />
       <Payment reg={reg} />
       <Materials reg={reg} onUpdated={setRegistration} />
     </>
   );
 }
 
-function Payment({ reg }: { reg: ContestRegistration }) {
+/** Багийн гишүүдэд илгээх холбоос — нээсэн хүн нэвтрэхгүйгээр бүртгэл, төлбөрийн мэдээллийг харна. */
+function ShareLink({ slug, token }: { slug: string; token: string }) {
+  const [copied, setCopied] = useState(false);
+  const [canShare] = useState(() => typeof navigator !== "undefined" && typeof navigator.share === "function");
+  const url = typeof window === "undefined" ? "" : `${window.location.origin}/xmas2026/contest/${slug}/team?t=${token}`;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* хуулах эрхгүй бол хэрэглэгч гараар хуулна */
+    }
+  };
+
+  return (
+    <section className={styles.card} aria-labelledby="share-title">
+      <h2 id="share-title" className={styles.h2}>
+        Багийн холбоос
+      </h2>
+      <p className={styles.muted}>
+        Энэ холбоосыг багийн гишүүддээ илгээгээрэй. Нээсэн хүн нэвтрэхгүйгээр багийн бүртгэл, төлбөрийн мэдээлэл, кодыг
+        харж хураамжаа шилжүүлж болно.
+      </p>
+      <div className={d.share}>
+        <input readOnly value={url} aria-label="Багийн холбоос" onFocus={(e) => e.currentTarget.select()} />
+        <button type="button" className="btn btn-primary" onClick={copy}>
+          {copied ? "Хуулагдлаа ✓" : "Хуулах"}
+        </button>
+        {canShare && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => navigator.share({ title: "Багийн косплей тэмцээний бүртгэл", url }).catch(() => {})}
+          >
+            Илгээх
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function Payment({ reg }: { reg: ContestRegistration | SharedRegistration }) {
   const percent = reg.amount_due ? Math.min(100, (reg.paid_amount / reg.amount_due) * 100) : 100;
 
   return (
@@ -123,7 +168,7 @@ function Payment({ reg }: { reg: ContestRegistration }) {
               дүнгүүд нэмэгдэж тооцогдоно.
             </li>
             <li>
-              Код бичих боломжгүй бол <strong>утасны дугаараа</strong> бичээрэй — зохион байгуулагч тухайн дугаараар
+              Код бичих боломжгүй бол <strong>утасны дугаараа</strong> бичээрэй — хариуцсан ажилтан тухайн дугаараар
               холбогдож аль багийн төлбөр болохыг тодруулаад баталгаажуулна.
             </li>
             <li>Төлбөрийг зохион байгуулагч дансны хуулгаас шалгаж баталгаажуулна.</li>

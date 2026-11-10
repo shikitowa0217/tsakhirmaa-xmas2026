@@ -103,6 +103,13 @@ def materials_path(instance, filename):
     return f"contest/{instance.pk}/{filename}"
 
 
+def new_share_token() -> str:
+    """Багийн бүртгэлийг гишүүддээ хуваалцах холбоосын таамаглашгүй токен."""
+    import secrets
+
+    return secrets.token_urlsafe(16)
+
+
 class ContestRegistration(models.Model):
     contest = models.ForeignKey(Contest, on_delete=models.PROTECT, related_name="registrations")
     user = models.ForeignKey(
@@ -115,6 +122,8 @@ class ContestRegistration(models.Model):
     member_count = models.PositiveSmallIntegerField("Гишүүдийн тоо", choices=MemberCount.choices)
     fee_per_member = models.PositiveIntegerField("Нэг гишүүний хураамж (₮)", default=0)
     payment_code = models.CharField("Төлбөрийн код", max_length=10, unique=True, editable=False)
+    # Холбоос эзэмшсэн хүн нэвтрэхгүйгээр бүртгэл, төлбөрийн мэдээллийг харна.
+    share_token = models.CharField("Хуваалцах токен", max_length=32, unique=True, editable=False, default=new_share_token)
     amount_due = models.PositiveIntegerField("Нийт төлөх дүн (₮)", help_text="Нэг гишүүний хураамж × гишүүдийн тоо")
     status = models.CharField("Төлөв", max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     paid_at = models.DateTimeField("Төлсөн огноо", null=True, blank=True)

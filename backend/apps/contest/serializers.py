@@ -89,8 +89,9 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
             "id", "contest", "contest_slug", "team_name", "contact_email", "contact_phone", "member_count", "members",
             "performance_seconds", "performance_label", "payment_code", "fee_per_member", "amount_due",
             "paid_amount", "remaining_amount", "covered_members", "status", "status_label", "bank", "materials", "created_at",
+            "share_token",
         ]
-        read_only_fields = ["id", "payment_code", "fee_per_member", "amount_due", "status", "created_at"]
+        read_only_fields = ["id", "payment_code", "fee_per_member", "amount_due", "status", "created_at", "share_token"]
 
     def get_bank(self, obj):
         return bank_info()
@@ -154,6 +155,19 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
             registration.paid_at = timezone.now()
             registration.save(update_fields=["status", "paid_at"])
         return registration
+
+
+def shared_registration_data(reg) -> dict:
+    """Хуваалцах холбоосоор (нэвтрэхгүйгээр) харах мэдээлэл.
+
+    Багийн гишүүд, төлбөр, данс харагдана. Ахлагчийн холбоо барих мэдээлэл, файлын нэр, токен харагдахгүй.
+    """
+    data = FORM_SERIALIZERS[reg.contest.form_type](reg).data
+    for key in ("id", "contact_email", "contact_phone", "share_token"):
+        data.pop(key, None)
+    m = data["materials"]
+    data["materials"] = {"status": m["status"], "status_label": m["status_label"], "deadline": m["deadline"]}
+    return data
 
 
 # Маягтын төрөл → serializer. Шинэ тэмцээний маягт нэмэхэд энд бүртгэнэ.

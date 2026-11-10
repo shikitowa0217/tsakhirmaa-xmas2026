@@ -103,6 +103,13 @@ export type ContestRegistration = {
   bank: BankInfo;
   materials: MaterialsInfo;
   created_at: string;
+  /** Багийн гишүүдэд хуваалцах холбоосын токен (зөвхөн эзэмшигчид) */
+  share_token: string;
+};
+
+/** Хуваалцах холбоосоор (нэвтрэхгүйгээр) харах бүртгэл — холбоо барих мэдээлэл, файлын нэргүй. */
+export type SharedRegistration = Omit<ContestRegistration, "id" | "contact_email" | "contact_phone" | "share_token" | "materials"> & {
+  materials: Pick<MaterialsInfo, "status" | "status_label" | "deadline">;
 };
 
 export type TicketType = {

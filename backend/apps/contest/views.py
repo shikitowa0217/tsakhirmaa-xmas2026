@@ -17,7 +17,7 @@ from .models import (
     Contest, ContestRegistration,
     MaterialsStatus,
 )
-from .serializers import FORM_SERIALIZERS, ContestSerializer
+from .serializers import FORM_SERIALIZERS, ContestSerializer, shared_registration_data
 
 
 def _contest(slug) -> Contest:
@@ -62,6 +62,17 @@ class MyContestRegistrationsView(APIView):
     def get(self, request):
         regs = _registrations().filter(user=request.user)
         return Response([FORM_SERIALIZERS[r.contest.form_type](r).data for r in regs])
+
+
+class SharedRegistrationView(APIView):
+    """Багийн ахлагчийн хуваалцсан холбоосоор бүртгэл, төлбөрийн мэдээллийг нэвтрэхгүйгээр харна."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def get(self, request, token):
+        reg = get_object_or_404(_registrations(), share_token=token, contest__is_published=True)
+        return Response(shared_registration_data(reg))
 
 
 def _check_file(f, extensions, max_bytes, label):

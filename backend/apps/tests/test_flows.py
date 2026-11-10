@@ -211,6 +211,23 @@ class ContestTests(BaseCase):
         }, format="json")
         self.assertEqual(r.status_code, 400)
 
+    def test_share_link_shows_team_and_payment_without_login(self):
+        reg = self.contest(3).json()
+        token = reg["share_token"]
+        self.assertGreaterEqual(len(token), 20)
+        r = APIClient().get(f"{API}/contest/team/{token}/")
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["team_name"], "Snow Team")
+        self.assertEqual(data["payment_code"], reg["payment_code"])
+        self.assertEqual(len(data["members"]), 3)
+        self.assertIn("account_number", data["bank"])
+        # Ахлагчийн холбоо барих мэдээлэл, файлын нэр, токен ил гарахгүй.
+        for key in ("contact_email", "contact_phone", "share_token", "id"):
+            self.assertNotIn(key, data)
+        self.assertNotIn("audio", data["materials"])
+        self.assertEqual(APIClient().get(f"{API}/contest/team/wrong-token/").status_code, 404)
+
 
 @override_settings(PAYMENT_ACCOUNT_NUMBER=ACCOUNT)
 class StatementImportTests(BaseCase):
