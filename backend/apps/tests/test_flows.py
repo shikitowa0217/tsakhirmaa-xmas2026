@@ -357,7 +357,12 @@ class StatementImportTests(BaseCase):
         self.client.force_authenticate(user)
         order = self.client.post(f"{API}/tickets/orders/", {"ticket_type": self.ticket_type.id, "quantity": 1}, format="json").json()
         self.assertEqual(self.client.get(f"{API}/tickets/my/").json(), [])  # pending харагдахгүй
-        import_statement(parse_statement(make_statement([("2026-12-01 10:00:00", 30000, 0, "", order["payment_code"])]), ACCOUNT), file_name="u.xlsx")
+        from django.core import mail
+
+        with self.captureOnCommitCallbacks(execute=True):
+            import_statement(parse_statement(make_statement([("2026-12-01 10:00:00", 30000, 0, "", order["payment_code"])]), ACCOUNT), file_name="u.xlsx")
+        # Бүртгэлтэй хэрэглэгчийн имэйл рүү QR тасалбар явна.
+        self.assertEqual([m.to for m in mail.outbox], [["buyer@gmail.com"]])
         mine = self.client.get(f"{API}/tickets/my/").json()[0]
         self.assertEqual(mine["status"], "paid")
         self.assertEqual(mine["ticket"]["quantity"], 1)
