@@ -7,7 +7,9 @@ cd "$(dirname "$0")/../.."
 ENV_FILE=deploy/.env
 [[ -f "$ENV_FILE" ]] || { echo "$ENV_FILE алга. Эхлээд ./deploy/scripts/setup-env.sh ажиллуулна уу."; exit 1; }
 
-set -a; source "$ENV_FILE"; set +a
+# shellcheck source=lib.sh
+source deploy/scripts/lib.sh
+load_env "$ENV_FILE"
 COMPOSE=(docker compose --env-file "$ENV_FILE")
 
 if [[ ! -f "deploy/certbot/conf/live/${DOMAIN}/fullchain.pem" ]]; then

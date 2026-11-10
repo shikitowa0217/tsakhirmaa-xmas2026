@@ -14,8 +14,9 @@ cd "$(dirname "$0")/../.."
 ENV_FILE=deploy/.env
 [[ -f "$ENV_FILE" ]] || { echo "$ENV_FILE алга. Эхлээд ./deploy/scripts/setup-env.sh ажиллуулна уу."; exit 1; }
 
-# shellcheck disable=SC1090
-set -a; source "$ENV_FILE"; set +a
+# shellcheck source=lib.sh
+source deploy/scripts/lib.sh
+load_env "$ENV_FILE"
 : "${DOMAIN:?DOMAIN тохируулна уу}"
 : "${LETSENCRYPT_EMAIL:?LETSENCRYPT_EMAIL тохируулна уу}"
 STAGING="${LETSENCRYPT_STAGING:-0}"

@@ -6,7 +6,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 ENV_FILE=deploy/.env
-set -a; source "$ENV_FILE"; set +a
+# shellcheck source=lib.sh
+source deploy/scripts/lib.sh
+load_env "$ENV_FILE"
 COMPOSE=(docker compose --env-file "$ENV_FILE")
 
 dest="backups/$(date +%Y%m%d-%H%M%S)"
