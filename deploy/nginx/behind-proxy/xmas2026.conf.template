@@ -3,7 +3,9 @@
 # Энэ nginx зөвхөн HTTP; X-Forwarded-Proto-г host nginx-ээс дамжуулна.
 
 server {
-    listen 80;
+    # default_server: nginx image-ийн анхдагч default.conf-оос түрүүлж бүх хүсэлтийг энд хүлээн авна
+    # (host nginx-ээс ирэх Host: tsahirmaa-haru.com, мөн curl 127.0.0.1 г.м.).
+    listen 80 default_server;
     server_name _;
 
     client_max_body_size 120m;
