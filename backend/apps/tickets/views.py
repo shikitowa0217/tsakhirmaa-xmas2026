@@ -1,10 +1,13 @@
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
-from .models import OrderStatus, TicketOrder
+from .emails import qr_png
+from .models import OrderStatus, Ticket, TicketOrder
+from .qr import read_qr_token
 from .serializers import CreateOrderSerializer, TicketOrderSerializer
 from .services import CheckInError, check_in, create_order, delete_expired_orders
 
@@ -76,3 +79,23 @@ class CheckInView(APIView):
             "ticket_type": ticket.ticket_type.name,
             "message": f"{ticket.quantity} хүн нэвтрүүлнэ.",
         })
+
+
+class TicketQrImageView(APIView):
+    """Имэйл доторх <img>-д зориулсан QR зураг (PNG).
+
+    URL-д тасалбарын дугаар биш, шифрлэгдсэн токен байна. Хуурамч эсвэл байхгүй тасалбарт 404.
+    """
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = []
+
+    def get(self, request, token):
+        number = read_qr_token(token)
+        if not number or not Ticket.objects.filter(number=number).exists():
+            raise Http404
+        response = HttpResponse(qr_png(token), content_type="image/png")
+        # Токен өөрчлөгддөггүй тул удаан cache-лэнэ.
+        response["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response

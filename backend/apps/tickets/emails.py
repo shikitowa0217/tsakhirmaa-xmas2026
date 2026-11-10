@@ -2,7 +2,6 @@
 
 import io
 import logging
-from email.mime.image import MIMEImage
 
 import qrcode
 from django.conf import settings
@@ -22,6 +21,11 @@ def qr_png(data: str) -> bytes:
     return buf.getvalue()
 
 
+def qr_image_url(token: str) -> str:
+    """Имэйлд харуулах QR зургийн бүтэн холбоос (TicketQrImageView)."""
+    return f"{settings.SITE_URL}/{settings.URL_PREFIX}api/tickets/qr/{token}/"
+
+
 def send_ticket_email(order_id: int) -> bool:
     """Амжилттай илгээвэл True. Алдаа гарвал log-д бичээд False (хуулга импортыг унагахгүй)."""
     order = TicketOrder.objects.select_related("ticket_type__event").filter(pk=order_id).first()
@@ -32,12 +36,14 @@ def send_ticket_email(order_id: int) -> bool:
     number = ticket.number
     subject = f"{event.name} — таны тасалбар ({number})"
     when = f"{event.date:%Y.%m.%d} · {event.start_time:%H:%M}–{event.end_time:%H:%M} · {event.venue}"
+    qr_url = qr_image_url(ticket.qr_token)
     text = (
         f"Сайн байна уу,\n\n"
         f"Таны төлбөр баталгаажлаа.\n"
         f"Тасалбарын дугаар: {number}\n"
         f"{order.ticket_type.name} — {ticket.quantity} хүн\n{when}\n\n"
-        f"Үүдэнд энэ имэйлийн QR кодыг уншуулж нэвтэрнэ. Нэг QR {ticket.quantity} хүнд хүчинтэй.\n\n"
+        f"Үүдэнд QR кодоо уншуулж нэвтэрнэ. Нэг QR {ticket.quantity} хүнд хүчинтэй.\n"
+        f"QR код: {qr_url}\n\n"
         f"{settings.EVENT_ORGANIZER}"
     )
     html = f"""
@@ -46,22 +52,20 @@ def send_ticket_email(order_id: int) -> bool:
   <p style="margin:0 0 16px;color:#416b96">{escape(when)}</p>
   <p>Таны төлбөр баталгаажлаа. Үүдэнд доорх QR кодыг уншуулж нэвтэрнэ.</p>
   <div style="text-align:center;padding:16px;border:1px solid #b7c3d4;border-radius:12px">
-    <img src="cid:ticket-qr" alt="QR" width="260" height="260" style="display:block;margin:auto">
+    <img src="{escape(qr_url)}" alt="Тасалбарын QR код" width="260" height="260" style="display:block;margin:auto">
     <p style="font-size:24px;letter-spacing:4px;font-weight:bold;margin:12px 0 4px">{escape(number)}</p>
     <p style="margin:0">{escape(order.ticket_type.name)} — {ticket.quantity} хүн</p>
   </div>
-  <p style="color:#416b96;font-size:13px">QR кодоо бусдад бүү дамжуулаарай — нэг удаа уншуулмагц хүчингүй болно.<br>
+  <p style="color:#416b96;font-size:13px">QR харагдахгүй бол <a href="{escape(qr_url)}">энд дарж</a> нээнэ үү (хавсралтад ч бий).<br>
+  QR кодоо бусдад бүү дамжуулаарай — нэг удаа уншуулмагц хүчингүй болно.<br>
   {escape(settings.EVENT_ORGANIZER)}</p>
 </div>"""
     try:
         png = qr_png(ticket.qr_token)
         msg = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [ticket.email])
         msg.attach_alternative(html, "text/html")
-        msg.mixed_subtype = "related"
-        image = MIMEImage(png, "png")
-        image.add_header("Content-ID", "<ticket-qr>")
-        image.add_header("Content-Disposition", "inline", filename=f"ticket-{number}.png")
-        msg.attach(image)
+        # HTML дотор холбоосоор харуулна; гаднын зураг хаадаг програмд зориулж файл болгон ч хавсаргана.
+        msg.attach(f"ticket-{number}.png", png, "image/png")
         msg.send()
     except Exception:  # SMTP алдаа импортыг зогсоохгүй — админ дахин илгээж болно.
         log.exception("Тасалбарын имэйл илгээж чадсангүй: order=%s", order_id)

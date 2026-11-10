@@ -334,8 +334,23 @@ class StatementImportTests(BaseCase):
         msg = mail.outbox[0]
         self.assertEqual(msg.to, ["guest@gmail.com"])
         self.assertIn(ticket.number, msg.body)
-        self.assertTrue(any(getattr(a, "get_content_type", lambda: "")() == "image/png" for a in msg.attachments))
+        # HTML дотор QR холбоосоор (cid биш), мөн PNG хавсралттай.
+        import re
+
+        html = msg.alternatives[0][0]
+        self.assertNotIn("cid:", html)
+        m = re.search(r'<img src="https://tsahirmaa-haru\.com(/xmas2026/api/tickets/qr/(XMT1\.[^"/]+)/)"', html)
+        self.assertIsNotNone(m)
+        # Шифрлэх бүрт токен өөр гардаг ч бүгд ижил дугаар руу тайлагдана.
+        self.assertEqual(read_qr_token(m.group(2)), ticket.number)
+        self.assertTrue(any(att[2] == "image/png" for att in msg.attachments))
         self.assertIsNotNone(Ticket.objects.get().email_sent_at)
+
+        # QR зургийн API: имэйл дэх холбоос → PNG, хуурамч → 404.
+        r = self.client.get(m.group(1))
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+        self.assertTrue(r.content.startswith(b"\x89PNG"))
+        self.assertEqual(self.client.get(f"{API}/tickets/qr/XMT1.fake/").status_code, 404)
 
         # QR дотор дугаар ил биш, шифрлэгдсэн; тайлахад дугаар гарна; хуурамч токен хүчингүй.
         token = ticket.qr_token

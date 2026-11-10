@@ -161,6 +161,9 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="") or (
 EMAIL_TIMEOUT = 15
 EVENT_ORGANIZER = env("EVENT_ORGANIZER", default="Цахирмаа Хавар НҮТББ")
 
+# Имэйл доторх холбоосын үндсэн хаяг (QR зургийн холбоос г.м.)
+SITE_URL = env("SITE_URL", default="https://tsahirmaa-haru.com").rstrip("/")
+
 # Тасалбарын QR-ийг шифрлэх түлхүүр (Fernet, 32 byte base64). Хоосон бол SECRET_KEY-ээс гаргана.
 # Production-д тусад нь тогтмол утга өгвөл SECRET_KEY солигдсон ч QR хүчинтэй хэвээр үлдэнэ.
 TICKET_QR_KEY = env("TICKET_QR_KEY", default="")

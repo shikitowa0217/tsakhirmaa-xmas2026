@@ -8,4 +8,5 @@ urlpatterns = [
     path("my/", views.MyOrdersView.as_view()),
     path("check-in/", views.CheckInView.as_view()),
     path("scan/", views.CheckInView.as_view()),  # дараа хийгдэх уншигч апп-д
+    path("qr/<str:token>/", views.TicketQrImageView.as_view()),  # имэйл доторх QR зураг
 ]
