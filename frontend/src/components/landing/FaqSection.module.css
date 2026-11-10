@@ -38,9 +38,25 @@
   transform: rotate(45deg);
 }
 
-.item p {
+.answer {
+  display: grid;
+  gap: 8px;
   padding: 0 20px 18px;
   color: var(--text-dim);
   line-height: 1.65;
-  white-space: pre-line;
+}
+
+.answer p,
+.answer ul {
+  margin: 0;
+}
+
+.answer ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+}
+
+.answer li::marker {
+  color: var(--gold);
 }

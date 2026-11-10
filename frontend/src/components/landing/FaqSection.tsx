@@ -22,11 +22,39 @@ export default function FaqSection() {
           {items.map((q) => (
             <details key={q.id} className={f.item}>
               <summary>{q.question}</summary>
-              <p>{q.answer}</p>
+              <FaqAnswer text={q.answer} />
             </details>
           ))}
         </div>
       )}
     </section>
+  );
+}
+
+/** "- " эхэлсэн дараалсан мөрүүдийг жагсаалт, бусдыг догол мөр болгож харуулна. */
+function FaqAnswer({ text }: { text: string }) {
+  const blocks: { list: boolean; lines: string[] }[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const isItem = line.startsWith("- ");
+    const last = blocks[blocks.length - 1];
+    if (isItem && last?.list) last.lines.push(line.slice(2));
+    else blocks.push({ list: isItem, lines: [isItem ? line.slice(2) : line] });
+  }
+  return (
+    <div className={f.answer}>
+      {blocks.map((b, i) =>
+        b.list ? (
+          <ul key={i}>
+            {b.lines.map((l, j) => (
+              <li key={j}>{l}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i}>{b.lines[0]}</p>
+        ),
+      )}
+    </div>
   );
 }
