@@ -67,6 +67,13 @@ class TicketOrder(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField("Төлөх хугацаа")
     paid_at = models.DateTimeField("Төлсөн огноо", null=True, blank=True)
+    # Админы олгосон үнэгүй (бэлэг, урилга) тасалбар — төлбөргүй, шууд баталгаажна.
+    is_gift = models.BooleanField("Үнэгүй тасалбар", default=False)
+    gift_note = models.CharField("Тайлбар (хэнд, яагаад)", max_length=200, blank=True)
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name="Олгосон админ",
+    )
 
     class Meta:
         ordering = ["-created_at"]

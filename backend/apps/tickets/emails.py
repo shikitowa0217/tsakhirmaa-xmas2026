@@ -37,9 +37,10 @@ def send_ticket_email(order_id: int) -> bool:
     subject = f"{event.name} — таны тасалбар ({number})"
     when = f"{event.date:%Y.%m.%d} · {event.start_time:%H:%M}–{event.end_time:%H:%M} · {event.venue}"
     qr_url = qr_image_url(ticket.qr_token)
+    intro = "Танд үнэгүй тасалбар олголоо." if order.is_gift else "Таны төлбөр баталгаажлаа."
     text = (
         f"Сайн байна уу,\n\n"
-        f"Таны төлбөр баталгаажлаа.\n"
+        f"{intro}\n"
         f"Тасалбарын дугаар: {number}\n"
         f"{order.ticket_type.name} — {ticket.quantity} хүн\n{when}\n\n"
         f"Үүдэнд QR кодоо уншуулж нэвтэрнэ. Нэг QR {ticket.quantity} хүнд хүчинтэй.\n"
@@ -50,7 +51,7 @@ def send_ticket_email(order_id: int) -> bool:
 <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#012554">
   <h2 style="margin:0 0 4px">{escape(event.name)}</h2>
   <p style="margin:0 0 16px;color:#416b96">{escape(when)}</p>
-  <p>Таны төлбөр баталгаажлаа. Үүдэнд доорх QR кодыг уншуулж нэвтэрнэ.</p>
+  <p>{intro} Үүдэнд доорх QR кодыг уншуулж нэвтэрнэ.</p>
   <div style="text-align:center;padding:16px;border:1px solid #b7c3d4;border-radius:12px">
     <img src="{escape(qr_url)}" alt="Тасалбарын QR код" width="260" height="260" style="display:block;margin:auto">
     <p style="font-size:24px;letter-spacing:4px;font-weight:bold;margin:12px 0 4px">{escape(number)}</p>

@@ -55,6 +55,42 @@ def create_order(*, ticket_type_id, quantity, user=None, phone="", email="") -> 
     return order
 
 
+GIFT_MAX_QUANTITY = 20
+
+
+@transaction.atomic
+def create_gift_order(*, ticket_type, quantity, user, note="", issued_by=None) -> TicketOrder:
+    """Админ бүртгэлтэй хэрэглэгчид үнэгүй тасалбар олгоно.
+
+    Төлбөргүй, шууд баталгаажина. Тасалбар хэрэглэгчийн «Миний тасалбар»-т нэмэгдэж, QR нь имэйлээр очно.
+    Борлуулалтын хугацаа, идэвхтэй эсэхийг үл харгалзана. Харин танхимын багтаамжийн тул төрлийн хязгаарт тооцогдоно.
+    """
+    ticket_type = TicketType.objects.select_for_update().get(pk=ticket_type.pk)
+    if not 1 <= quantity <= GIFT_MAX_QUANTITY:
+        raise ValidationError({"quantity": f"1-{GIFT_MAX_QUANTITY} хүн байна."})
+    if quantity > ticket_type.remaining:
+        raise ValidationError({
+            "quantity": f"«{ticket_type.name}» төрөлд {ticket_type.remaining} л үлдсэн. "
+            "Хязгаарыг нэмэх эсвэл өөр төрөл сонгоно уу."
+        })
+    now = timezone.now()
+    order = TicketOrder.objects.create(
+        ticket_type=ticket_type,
+        user=user,
+        phone=user.phone,
+        email=user.email,
+        quantity=quantity,
+        unit_price=0,
+        amount_due=0,
+        expires_at=now,
+        is_gift=True,
+        gift_note=note,
+        issued_by=issued_by,
+    )
+    mark_order_paid(order)
+    return order
+
+
 def mark_order_paid(order: TicketOrder) -> Ticket:
     """Төлбөр баталгаажмагц тасалбар (8 оронтой дугаартай) үүсгэж, имэйлээр илгээнэ."""
     order.status = OrderStatus.PAID
@@ -90,6 +126,12 @@ def reactivate_order(order: TicketOrder) -> None:
         return
     if ticket_type.remaining < order.quantity:
         raise ValidationError(f"Үлдэгдэл хүрэлцэхгүй (үлдсэн {ticket_type.remaining}).")
+    if order.is_gift:
+        # Үнэгүй тасалбар төлбөр хүлээхгүй — шууд хүчинтэй болно.
+        order.status = OrderStatus.PAID
+        order.save(update_fields=["status"])
+        Ticket.objects.filter(order=order, status=Ticket.Status.CANCELLED).update(status=Ticket.Status.ACTIVE)
+        return
     order.status = OrderStatus.PENDING
     order.expires_at = timezone.now() + timedelta(hours=settings.UNPAID_ORDER_TTL_HOURS)
     order.save(update_fields=["status", "expires_at"])

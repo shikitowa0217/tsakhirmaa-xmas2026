@@ -112,12 +112,13 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     reserved = serializers.IntegerField(read_only=True)
     paid = serializers.IntegerField(read_only=True)
     used = serializers.IntegerField(read_only=True)
+    gift = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = TicketType
         fields = [
             "id", "name", "description", "price", "sales_limit", "sales_end", "max_per_order",
-            "is_active", "reserved", "paid", "used",
+            "is_active", "reserved", "paid", "used", "gift",
         ]
 
 
@@ -130,6 +131,7 @@ class IssuedTicketSerializer(serializers.ModelSerializer):
 
 
 class TicketOrderSerializer(serializers.ModelSerializer):
+    issued_by = serializers.CharField(source="issued_by.email", read_only=True, default="")
     ticket_type_name = serializers.CharField(source="ticket_type.name", read_only=True)
     user_email = serializers.CharField(source="user.email", read_only=True, default="")
     status_label = serializers.CharField(source="get_status_display", read_only=True)
@@ -143,10 +145,47 @@ class TicketOrderSerializer(serializers.ModelSerializer):
             "id", "payment_code", "ticket",
             "ticket_type_name", "quantity", "amount_due", "paid_amount", "phone", "email",
             "user_email", "status", "status_label", "created_at", "expires_at", "paid_at", "payments",
+            "is_gift", "gift_note", "issued_by",
         ]
 
     def get_payments(self, obj):
         return _payments(obj)
+
+
+class GiftTicketSerializer(serializers.Serializer):
+    """Админ үнэгүй тасалбар олгох маягт — зөвхөн бүртгэлтэй хэрэглэгчид (имэйл эсвэл утсаар нь олно)."""
+
+    ticket_type = serializers.PrimaryKeyRelatedField(queryset=TicketType.objects.all())
+    quantity = serializers.IntegerField(min_value=1)
+    user = serializers.CharField(max_length=254)
+    note = serializers.CharField(max_length=200, allow_blank=True, required=False, default="")
+
+    def validate_user(self, value):
+        user = find_user(value)
+        if user is None:
+            raise serializers.ValidationError("Ийм имэйл эсвэл утастай бүртгэлтэй хэрэглэгч олдсонгүй.")
+        return user
+
+
+def find_user(value: str):
+    """Имэйл эсвэл утасны дугаараар бүртгэлтэй, идэвхтэй хэрэглэгчийг олно."""
+    from apps.accounts.models import User
+    from apps.accounts.validators import normalize_phone
+
+    value = (value or "").strip()
+    if not value:
+        return None
+    users = User.objects.filter(is_active=True)
+    if "@" in value:
+        return users.filter(email__iexact=value).first()
+    return users.filter(phone=normalize_phone(value)).first()
+
+
+class GiftRecipientSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    email = serializers.EmailField()
+    phone = serializers.CharField()
+    full_name = serializers.CharField()
 
 
 class StatementSerializer(serializers.ModelSerializer):

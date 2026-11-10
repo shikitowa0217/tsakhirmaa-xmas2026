@@ -38,7 +38,7 @@ class TicketOrderSerializer(serializers.ModelSerializer):
         model = TicketOrder
         fields = [
             "payment_code", "ticket_type_name", "quantity", "unit_price", "amount_due", "phone", "email",
-            "status", "status_label", "expires_at", "paid_at", "created_at", "payment", "ticket",
+            "status", "status_label", "expires_at", "paid_at", "created_at", "payment", "ticket", "is_gift",
         ]
 
     def get_payment(self, obj):

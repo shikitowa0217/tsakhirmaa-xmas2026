@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { a, Badge, Empty, PageHead, Pager } from "@/components/admin/ui";
 import { apiMessage, qs, useAdmin, type Page } from "@/components/admin/useAdmin";
 import { ApiError, errorText } from "@/lib/api";
@@ -19,6 +19,8 @@ type TicketType = {
   reserved: number;
   paid: number;
   used: number;
+  /** paid-д багтсан үнэгүй олгосон тоо */
+  gift: number;
 };
 
 type Order = {
@@ -45,21 +47,42 @@ type Order = {
     email_sent_at: string | null;
   } | null;
   payments: { amount: number; posted_at: string; method: string; description: string }[];
+  is_gift: boolean;
+  gift_note: string;
+  issued_by: string;
 };
+
+type Recipient = { id: number; email: string; phone: string; full_name: string };
 
 export default function TicketsAdminPage() {
   const types = useAdmin<TicketType[]>("/admin/ticket-types/");
   const [editing, setEditing] = useState<TicketType | "new" | null>(null);
+  const [gifting, setGifting] = useState(false);
+  const [ordersVersion, setOrdersVersion] = useState(0);
 
   return (
     <>
       <PageHead title="Тасалбар" sub="Тасалбарын төрөл, захиалга болон үүдний шалгалт">
+        <button type="button" className="btn btn-ghost" onClick={() => setGifting(true)} disabled={!types.data?.length}>
+          🎁 Үнэгүй тасалбар олгох
+        </button>
         <button type="button" className="btn btn-primary" onClick={() => setEditing("new")}>
           + Тасалбарын төрөл
         </button>
       </PageHead>
 
       <CheckIn />
+
+      {gifting && types.data && (
+        <GiftForm
+          types={types.data}
+          onIssued={() => {
+            types.reload();
+            setOrdersVersion((v) => v + 1);
+          }}
+          onClose={() => setGifting(false)}
+        />
+      )}
 
       {editing && (
         <TypeForm
@@ -96,7 +119,10 @@ export default function TicketsAdminPage() {
                     {t.description && <div className={a.muted}>{t.description}</div>}
                   </td>
                   <td className={a.num}>{money(t.price)}</td>
-                  <td className={a.num}>{t.paid}</td>
+                  <td className={a.num}>
+                    {t.paid}
+                    {t.gift > 0 && <div className={a.muted}>үүнээс 🎁 {t.gift}</div>}
+                  </td>
                   <td className={a.num}>
                     {t.reserved} / {t.sales_limit}
                   </td>
@@ -118,7 +144,7 @@ export default function TicketsAdminPage() {
         </div>
       </section>
 
-      <Orders types={types.data ?? []} />
+      <Orders types={types.data ?? []} version={ordersVersion} />
     </>
   );
 }
@@ -249,13 +275,144 @@ function CheckIn() {
   );
 }
 
-function Orders({ types }: { types: TicketType[] }) {
+/** Бүртгэлтэй хэрэглэгчид үнэгүй тасалбар олгох: тасалбар нь «Миний тасалбар»-т нэмэгдэж, QR имэйлээр очно. */
+function GiftForm({ types, onIssued, onClose }: { types: TicketType[]; onIssued: () => void; onClose: () => void }) {
+  const { authApi } = useAuth();
+  const [form, setForm] = useState({ ticket_type: String(types[0]?.id ?? ""), quantity: "1", user: "", note: "" });
+  const [recipient, setRecipient] = useState<Recipient | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+
+  const message = (e: unknown) =>
+    e instanceof ApiError
+      ? Object.values(e.errors).map((v) => errorText(v)).filter(Boolean).join(" · ") || "Алдаа гарлаа."
+      : "Алдаа гарлаа.";
+
+  const lookup = async () => {
+    setError("");
+    setDone("");
+    setRecipient(null);
+    if (!form.user.trim()) return;
+    try {
+      setRecipient(await authApi<Recipient>(`/admin/orders/gift-recipient/${qs({ q: form.user.trim() })}`));
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!recipient) return;
+    const type = types.find((t) => String(t.id) === form.ticket_type);
+    const who = recipient.full_name || recipient.email;
+    if (!confirm(`${who}-д «${type?.name}» ${form.quantity} хүний үнэгүй тасалбар олгох уу?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const o = await authApi<Order>("/admin/orders/gift/", {
+        method: "POST",
+        body: JSON.stringify({ ticket_type: Number(form.ticket_type), quantity: Number(form.quantity), user: recipient.email, note: form.note }),
+      });
+      setDone(`✓ ${who}-д олголоо. Тасалбар ${o.ticket?.number ?? ""} — «Миний тасалбар»-т нэмэгдэж, ${o.email} хаяг руу QR илгээгдэнэ.`);
+      setForm({ ...form, quantity: "1", user: "", note: "" });
+      setRecipient(null);
+      onIssued();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className={`${a.card} ${a.section}`} onSubmit={submit}>
+      <h2 className={a.statLabel} style={{ marginBottom: 6 }}>
+        🎁 Үнэгүй тасалбар олгох
+      </h2>
+      <p className={a.muted} style={{ fontSize: "0.85rem", marginBottom: 12 }}>
+        Зөвхөн сайтад бүртгэлтэй хэрэглэгчид олгоно. Тасалбар нь хэрэглэгчийн «Миний тасалбар» хэсэгт нэмэгдэж, QR код
+        бүртгэлийн имэйл рүү нь очно. Төрлийн хязгаарт тооцогдоно.
+      </p>
+      <div className={a.form}>
+        <label className={a.wide}>
+          Хэрэглэгчийн имэйл эсвэл утас
+          <div className={a.toolbar} style={{ marginBottom: 0 }}>
+            <input
+              className={a.input}
+              value={form.user}
+              onChange={(e) => {
+                setForm({ ...form, user: e.target.value });
+                setRecipient(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void lookup();
+                }
+              }}
+              placeholder="name@gmail.com эсвэл 99112233"
+              style={{ flex: "1 1 240px" }}
+            />
+            <button type="button" className={`btn btn-ghost ${a.small}`} onClick={lookup} disabled={!form.user.trim()}>
+              Шалгах
+            </button>
+          </div>
+          {recipient && (
+            <span className={a.ok}>
+              ✓ {recipient.full_name ? `${recipient.full_name} · ` : ""}
+              {recipient.email} · {recipient.phone}
+            </span>
+          )}
+        </label>
+        <label>
+          Тасалбарын төрөл
+          <select className={a.select} value={form.ticket_type} onChange={(e) => setForm({ ...form, ticket_type: e.target.value })}>
+            {types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} (үлдсэн {Math.max(t.sales_limit - t.reserved, 0)})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Хүний тоо
+          <input className={a.input} type="number" min={1} max={20} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
+        </label>
+        <label className={a.wide}>
+          Тайлбар (хэнд, яагаад — зөвхөн админд харагдана)
+          <input className={a.input} value={form.note} maxLength={200} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Ивээн тэтгэгч, шүүгч, хөтлөгч..." />
+        </label>
+        <div className={`${a.actions} ${a.wide}`}>
+          <button type="submit" className="btn btn-primary" disabled={!recipient || busy}>
+            {busy ? "Олгож байна..." : "Олгох"}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Хаах
+          </button>
+          {error && <span className={a.error}>{error}</span>}
+          {done && <span className={a.ok}>{done}</span>}
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function Orders({ types, version }: { types: TicketType[]; version: number }) {
   const { authApi } = useAuth();
   const [filters, setFilters] = useState({ status: "", ticket_type: "", q: "" });
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const list = useAdmin<Page<Order>>(`/admin/orders/${qs({ ...filters, page })}`);
+  // status="gift" нь API-д gift=1 шүүлтүүр болно.
+  const { status: statusFilter, ...rest } = filters;
+  const list = useAdmin<Page<Order>>(
+    `/admin/orders/${qs({ ...rest, ...(statusFilter === "gift" ? { gift: 1 } : { status: statusFilter }), page })}`,
+  );
+  const { reload } = list;
+  useEffect(() => {
+    if (version) reload();
+  }, [version, reload]);
 
   const setFilter = (k: keyof typeof filters, v: string) => {
     setFilters({ ...filters, [k]: v });
@@ -297,6 +454,7 @@ function Orders({ types }: { types: TicketType[] }) {
           <option value="pending">Төлбөр баталгаажаагүй</option>
           <option value="paid">Төлбөр баталгаажсан</option>
           <option value="cancelled">Цуцлагдсан</option>
+          <option value="gift">🎁 Үнэгүй олгосон</option>
         </select>
       </div>
       {error && <p className={a.error}>{error}</p>}
@@ -317,7 +475,10 @@ function Orders({ types }: { types: TicketType[] }) {
             {list.data?.results.map((o) => (
               <Fragment key={o.id}>
                 <tr className={`${a.clickable} ${open === o.id ? a.expanded : ""}`} onClick={() => setOpen(open === o.id ? null : o.id)}>
-                  <td className={a.mono}>{o.payment_code}</td>
+                  <td className={a.mono}>
+                    {o.payment_code}
+                    {o.is_gift && <div className={a.muted}>🎁 Үнэгүй</div>}
+                  </td>
                   <td>{o.ticket_type_name}</td>
                   <td className={a.num}>{o.quantity}</td>
                   <td className={a.num}>
@@ -364,7 +525,9 @@ function Orders({ types }: { types: TicketType[] }) {
                         </div>
                         <div>
                           <h3>Төлбөр</h3>
-                          {o.payments.length === 0 ? (
+                          {o.is_gift ? (
+                            <p className={a.muted}>Төлбөргүй — үнэгүй олгосон тасалбар.</p>
+                          ) : o.payments.length === 0 ? (
                             <p className={a.muted}>Төлбөр ороогүй. Төлөх хугацаа: {dateTime(o.expires_at)}</p>
                           ) : (
                             <ul className={a.list}>
@@ -377,12 +540,19 @@ function Orders({ types }: { types: TicketType[] }) {
                           )}
                           <p className={a.muted} style={{ marginTop: 10, fontSize: "0.82rem" }}>
                             Хэрэглэгч: {o.user_email || "Бүртгэлгүй"}
+                            {o.is_gift && (
+                              <>
+                                <br />
+                                🎁 Үнэгүй олгосон{o.issued_by ? `: ${o.issued_by}` : ""}
+                                {o.gift_note && ` — ${o.gift_note}`}
+                              </>
+                            )}
                           </p>
                         </div>
                         <div>
                           <h3>Үйлдэл</h3>
                           <div className={a.actions}>
-                            {o.status === "pending" && (
+                            {(o.status === "pending" || (o.is_gift && o.status === "paid" && o.ticket?.status !== "used")) && (
                               <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => act(o, "cancel")}>
                                 Цуцлах
                               </button>

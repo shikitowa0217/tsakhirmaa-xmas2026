@@ -168,6 +168,8 @@ export type TicketOrder = {
   } | null;
   expires_at: string;
   paid_at: string | null;
+  /** Админы олгосон үнэгүй тасалбар */
+  is_gift: boolean;
   created_at: string;
   payment: BankInfo & { description: string; amount: number };
 };

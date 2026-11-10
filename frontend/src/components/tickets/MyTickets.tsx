@@ -63,7 +63,7 @@ export default function MyTickets() {
                 {o.ticket_type_name} × {o.quantity}
               </h2>
               <p className={t.muted}>
-                {money(o.amount_due)} · Баталгаажсан {dateTime(o.paid_at)}
+                {o.is_gift ? "🎁 Үнэгүй тасалбар" : `${money(o.amount_due)} · Баталгаажсан ${dateTime(o.paid_at)}`}
               </p>
 
               {o.ticket && (

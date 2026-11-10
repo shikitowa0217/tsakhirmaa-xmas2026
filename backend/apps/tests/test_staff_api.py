@@ -81,3 +81,55 @@ class StaffApiTests(TestCase):
         self.client.force_authenticate(None)
         faq = self.client.get("/xmas2026/api/event/").json()["faq"]
         self.assertEqual(faq[0]["question"], "Хүүхэд орох уу?")
+
+    def test_gift_ticket_only_to_registered_user(self):
+        from django.core import mail
+
+        self.client.force_authenticate(self.staff)
+        # Борлуулалт дууссан, идэвхгүй төрөл ч олгож болно.
+        tt = TicketType.objects.create(
+            event=self.event, name="Урилга", price=30000, sales_limit=2,
+            sales_end=timezone.now() - timedelta(days=1), is_active=False,
+        )
+        guest = User.objects.create_user("guest@example.com", "88776655", "Str0ng-pass!")
+
+        r = self.client.get(f"{API}/orders/gift-recipient/", {"q": "+976 8877 6655"})
+        self.assertEqual(r.json()["email"], "guest@example.com")
+        r = self.client.get(f"{API}/orders/gift-recipient/", {"q": "nobody@example.com"})
+        self.assertEqual(r.status_code, 400)
+
+        r = self.client.post(f"{API}/orders/gift/", {
+            "ticket_type": tt.id, "quantity": 1, "user": "nobody@example.com",
+        }, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("олдсонгүй", str(r.json()))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post(f"{API}/orders/gift/", {
+                "ticket_type": tt.id, "quantity": 2, "user": "GUEST@example.com", "note": "Ивээн тэтгэгч",
+            }, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        o = r.json()
+        self.assertTrue(o["is_gift"])
+        self.assertEqual((o["status"], o["amount_due"], o["email"], o["issued_by"]), ("paid", 0, "guest@example.com", "staff@gmail.com"))
+        self.assertEqual(len(o["ticket"]["number"]), 8)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("үнэгүй тасалбар олголоо", mail.outbox[0].body)
+
+        # Хэрэглэгчийн «Миний тасалбар»-т харагдана.
+        me = APIClient()
+        me.force_authenticate(guest)
+        mine = me.get("/xmas2026/api/tickets/my/").json()
+        self.assertEqual(len(mine), 1)
+
+        # Хязгаар (2) дүүрсэн.
+        r = self.client.post(f"{API}/orders/gift/", {"ticket_type": tt.id, "quantity": 1, "user": "guest@example.com"}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+        # Үнэгүй тасалбарыг цуцалж, сэргээж болно.
+        r = self.client.post(f"{API}/orders/{o['id']}/cancel/")
+        self.assertEqual((r.json()["status"], r.json()["ticket"]["status"]), ("cancelled", "cancelled"))
+        r = self.client.post(f"{API}/orders/{o['id']}/reactivate/")
+        self.assertEqual((r.json()["status"], r.json()["ticket"]["status"]), ("paid", "active"))
+        types = {t["id"]: t for t in self.client.get(f"{API}/ticket-types/").json()}
+        self.assertEqual((types[tt.id]["paid"], types[tt.id]["gift"]), (2, 2))

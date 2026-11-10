@@ -21,7 +21,7 @@ from apps.payments.models import BankStatement, BankTransaction, Expense, Expens
 from apps.payments.services import auto_match, import_statement, manual_match
 from apps.payments.statement_parser import StatementError, parse_statement
 from apps.tickets.models import OrderStatus, Ticket, TicketOrder, TicketType
-from apps.tickets.services import cancel_order, delete_expired_orders, reactivate_order
+from apps.tickets.services import cancel_order, create_gift_order, delete_expired_orders, reactivate_order
 
 from . import serializers as s
 
@@ -31,6 +31,8 @@ def ticket_type_counts():
     return {
         "reserved": Coalesce(Sum("orders__quantity", filter=~Q(orders__status=OrderStatus.CANCELLED)), 0),
         "paid": Coalesce(Sum("orders__quantity", filter=Q(orders__status=OrderStatus.PAID)), 0),
+        # "paid"-д багтана; үүнээс хэд нь үнэгүй олгосон.
+        "gift": Coalesce(Sum("orders__quantity", filter=Q(orders__status=OrderStatus.PAID, orders__is_gift=True)), 0),
         "used": Coalesce(Sum("orders__ticket__quantity", filter=Q(orders__ticket__status=Ticket.Status.USED)), 0),
     }
 
@@ -258,15 +260,42 @@ class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
         delete_expired_orders()
         qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket").prefetch_related("payments__transaction")
         qs = _filter(qs, self.request, "status", "ticket_type")
+        if self.request.query_params.get("gift") in ("1", "true"):
+            qs = qs.filter(is_gift=True)
         return _search(qs, self.request, "payment_code", "ticket__number", "phone", "email")
+
+    @action(detail=False, methods=["get"], url_path="gift-recipient")
+    def gift_recipient(self, request):
+        """Үнэгүй тасалбар олгохоос өмнө хэрэглэгчийг имэйл/утсаар шалгана."""
+        user = s.find_user(request.query_params.get("q", ""))
+        if user is None:
+            raise ValidationError({"user": "Ийм имэйл эсвэл утастай бүртгэлтэй хэрэглэгч олдсонгүй."})
+        return Response(s.GiftRecipientSerializer(user).data)
+
+    @action(detail=False, methods=["post"])
+    def gift(self, request):
+        """Үнэгүй тасалбар олгоно — шууд тасалбар үүсч QR имэйл илгээгдэнэ."""
+        ser = s.GiftTicketSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        d = ser.validated_data
+        if d["ticket_type"].event_id != current_event().id:
+            raise ValidationError({"ticket_type": "Энэ арга хэмжээний тасалбар биш."})
+        order = create_gift_order(
+            ticket_type=d["ticket_type"], quantity=d["quantity"], user=d["user"], note=d["note"],
+            issued_by=request.user,
+        )
+        order = self.get_queryset().get(pk=order.pk)
+        return Response(self.get_serializer(order).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         order = self.get_object()
-        if order.status == OrderStatus.PAID:
+        if order.status == OrderStatus.PAID and not order.is_gift:
             raise ValidationError("Төлбөр нь баталгаажсан захиалгыг цуцлах боломжгүй.")
+        if hasattr(order, "ticket") and order.ticket.status == Ticket.Status.USED:
+            raise ValidationError("Үүдэнд ашигласан тасалбарыг цуцлах боломжгүй.")
         cancel_order(order)
-        return Response(self.get_serializer(order).data)
+        return Response(self.get_serializer(self.get_queryset().get(pk=order.pk)).data)
 
     @action(detail=True, methods=["post"], url_path="resend-email")
     def resend_email(self, request, pk=None):
@@ -284,8 +313,7 @@ class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     def reactivate(self, request, pk=None):
         order = self.get_object()
         reactivate_order(order)
-        order.refresh_from_db()
-        return Response(self.get_serializer(order).data)
+        return Response(self.get_serializer(self.get_queryset().get(pk=order.pk)).data)
 
 
 # ---------- Төлбөр, хуулга ----------
