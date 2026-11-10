@@ -116,11 +116,7 @@ function OrderForm({ type, onOrdered }: { type: TicketType; onOrdered: (o: Ticke
         </div>
       </div>
 
-      {user ? (
-        <p className={t.who}>
-          Захиалга таны бүртгэлд холбогдоно: {user.email} · {user.phone}
-        </p>
-      ) : (
+      {!user && (
         <>
           <div className={t.fields}>
             <Field label="Утасны дугаар" error={errorText(errors.phone)}>
