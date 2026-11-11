@@ -24,13 +24,8 @@
   margin-bottom: 6px;
 }
 
-.badge {
-  width: 96px;
-  height: auto;
-}
-
 .text {
-  width: min(320px, 55vw);
+  width: min(360px, 60vw);
   height: auto;
 }
 
@@ -110,10 +105,6 @@
 }
 
 @media (max-width: 480px) {
-  .badge {
-    width: 72px;
-  }
-
   .actions {
     width: 100%;
   }

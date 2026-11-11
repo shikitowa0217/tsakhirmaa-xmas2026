@@ -59,9 +59,7 @@ export default function EventIntro() {
       <div className={styles.intro}>
         <div className={styles.brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("badge.svg")} alt="" width={96} height={96} className={styles.badge} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("cosplay-xmas-text.png")} alt={EVENT.name} width={1912} height={515} className={styles.text} />
+          <img src={img("cosplay-xmas-logo.svg")} alt={EVENT.name} width={1756} height={895} className={styles.text} />
         </div>
         <p className={styles.soon}>Тун удахгүй...</p>
         <div className={styles.actions}>

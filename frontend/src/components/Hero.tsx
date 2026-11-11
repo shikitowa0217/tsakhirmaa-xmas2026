@@ -35,9 +35,9 @@ export default function Hero() {
         <div className={styles.overlay}>
           <h1 className={styles.title}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img("badge.svg")} alt="" className={styles.badge} width={200} height={200} />
+            <img src={img("badge.svg")} alt="" className={styles.badge} width={270} height={270} />
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img("cosplay-xmas-text.png")} alt={EVENT.name} className={styles.text} width={1912} height={515} />
+            <img src={img("cosplay-xmas-logo.svg")} alt={EVENT.name} className={styles.text} width={1756} height={895} />
           </h1>
         </div>
 

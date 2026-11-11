@@ -41,7 +41,7 @@
 
 .logo {
   display: block;
-  height: 40px;
+  height: 56px;
   width: auto;
 }
 
@@ -256,7 +256,7 @@
   }
 
   .logo {
-    height: 28px;
+    height: 42px;
     flex-shrink: 0;
   }
 
@@ -279,7 +279,7 @@
   }
 
   .logo {
-    height: 24px;
+    height: 36px;
   }
 
   .meta {

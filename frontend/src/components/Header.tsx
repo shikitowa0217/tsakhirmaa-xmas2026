@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import HashLink from "./HashLink";
 import { EVENT, NAV, img } from "@/lib/event";
@@ -12,6 +12,24 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
   const { user, ready, openAuth, logout } = useAuth();
+  const barRef = useRef<HTMLDivElement>(null);
+
+  // Header-ийн эзэлдэг өндрийг --header-h болгож, Hero үлдсэн зайнд голлоно.
+  // Цэс нээгдэхэд үсрэхгүйн тулд зөвхөн дээд мөрийг (bar) хэмжинэ.
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const update = () => root.style.setProperty("--header-h", `${Math.ceil(bar.getBoundingClientRect().bottom)}px`);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(bar);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -22,10 +40,10 @@ export default function Header() {
 
   return (
     <header className={`${styles.header} ${scrolled ? styles.scrolled : ""} ${open ? styles.open : ""}`}>
-      <div className={styles.bar}>
+      <div className={styles.bar} ref={barRef}>
         <Link href="/" className={styles.brand} onClick={() => setOpen(false)} aria-label={EVENT.name}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("cosplay-xmas-text.png")} alt={EVENT.name} className={styles.logo} width={1912} height={515} />
+          <img src={img("cosplay-xmas-logo-header.svg")} alt={EVENT.name} className={styles.logo} width={1496} height={576} />
           <span className={styles.divider} aria-hidden="true" />
           <span className={styles.meta}>
             <span>
