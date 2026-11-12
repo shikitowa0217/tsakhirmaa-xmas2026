@@ -36,10 +36,9 @@
   line-height: 1.65;
 }
 
-.soon {
-  font-size: 1.1rem !important;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+.lead {
+  max-width: 460px !important;
+  text-wrap: pretty;
 }
 
 .actions {

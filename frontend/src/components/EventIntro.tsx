@@ -61,7 +61,10 @@ export default function EventIntro() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={img("cosplay-xmas-logo.svg")} alt={EVENT.name} width={1756} height={895} className={styles.text} />
         </div>
-        <p className={styles.soon}>Тун удахгүй...</p>
+        <p className={styles.lead}>
+          Цахирмаа Хавар НҮТББ-ийн зүгээс энэ жилийн зул сарын баярыг анимэ, поп соёл сонирхогч, косплэйр
+          хүүхэд залуустайгаа хамт тэмдэглэхээр боллоо! Дуртай дүрдээ хувираад, найзуудаа дагуулаад хүрээд ирээрэй.
+        </p>
         <div className={styles.actions}>
           <Link href="/tickets" className="btn btn-primary">Тасалбар захиалах</Link>
           <Link href="/contest/cosplay" className="btn btn-ghost">Тэмцээнд бүртгүүлэх</Link>
