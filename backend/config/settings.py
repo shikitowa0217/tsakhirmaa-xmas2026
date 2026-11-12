@@ -156,10 +156,12 @@ EMAIL_BACKEND = env(
 # Gmail SMTP илгээгчийг өөрийн хаягаар солидог тул анхдагчаар EMAIL_HOST_USER-ийг ашиглана.
 # Хоосон бол Gmail хаягаар (Gmail илгээгчийг өөрийн хаягаар сольдог).
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="") or (
-    f"Cosplay X-Mas <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "Cosplay X-Mas <no-reply@tsahirmaa-haru.com>"
+    f"Cosplay X-Mas with Tsakhirmaa <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "Cosplay X-Mas with Tsakhirmaa <no-reply@tsahirmaa-haru.com>"
 )
 EMAIL_TIMEOUT = 15
 EVENT_ORGANIZER = env("EVENT_ORGANIZER", default="Цахирмаа Хавар НҮТББ")
+# Огноо, байршил зарлагдаагүй үед имэйлд «тун удахгүй» гэж бичнэ (frontend: DETAILS_TBA).
+EVENT_DETAILS_TBA = env.bool("EVENT_DETAILS_TBA", default=True)
 
 # Имэйл доторх холбоосын үндсэн хаяг (QR зургийн холбоос г.м.)
 SITE_URL = env("SITE_URL", default="https://tsahirmaa-haru.com").rstrip("/")

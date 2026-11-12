@@ -3,7 +3,7 @@ import ContestOverview from "@/components/contest/ContestOverview";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
-  title: "Багийн косплей тэмцээн | Cosplay X-Mas",
+  title: "Багийн косплей тэмцээн | Cosplay X-Mas with Tsakhirmaa",
 };
 
 export default function CosplayContestPage() {

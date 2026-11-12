@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ABOUT_ENABLED, CONTACT, EVENT, MAP, ORGANIZER, img } from "@/lib/event";
+import { ABOUT_ENABLED, CONTACT, DETAILS_TBA, EVENT, MAP, ORGANIZER, img } from "@/lib/event";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
-  title: "Бидний тухай | Cosplay X-Mas",
+  title: "Бидний тухай | Cosplay X-Mas with Tsakhirmaa",
 };
 
 export default function AboutPage() {
@@ -27,15 +27,19 @@ export default function AboutPage() {
           <div>
             <dt>Огноо</dt>
             <dd>
-              {EVENT.dateLabel} · {EVENT.timeLabel}
+              {EVENT.when}
             </dd>
           </div>
           <div>
             <dt>Байршил</dt>
             <dd>
-              <a href={MAP.link} target="_blank" rel="noopener noreferrer">
-                {EVENT.address}
-              </a>
+              {DETAILS_TBA ? (
+                EVENT.address
+              ) : (
+                <a href={MAP.link} target="_blank" rel="noopener noreferrer">
+                  {EVENT.address}
+                </a>
+              )}
             </dd>
           </div>
           <div>

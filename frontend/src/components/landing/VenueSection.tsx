@@ -1,4 +1,4 @@
-import { EVENT, MAP } from "@/lib/event";
+import { DETAILS_TBA, EVENT, MAP } from "@/lib/event";
 import s from "./Section.module.css";
 import v from "./VenueSection.module.css";
 
@@ -17,27 +17,34 @@ export default function VenueSection() {
       <h2 id="venue-title" className={`${s.title} ${v.title}`}>
         {EVENT.venue}
       </h2>
-      <p className={v.address}>
-        <Pin />
-        {EVENT.address}
-      </p>
 
-      {/* Газрын зураг зөвхөн харагдана (хөдөлгөх/томруулах боломжгүй); дарахад Google Maps нээгдэнэ. */}
-      <a href={MAP.link} target="_blank" rel="noopener noreferrer" className={v.map} aria-label={`${EVENT.venue} — Google Maps-д нээх`}>
-        <iframe
-          src={MAP.embed}
-          title={`${EVENT.venue} газрын зураг`}
-          loading="lazy"
-          referrerPolicy="strict-origin-when-cross-origin"
-          tabIndex={-1}
-          aria-hidden="true"
-        />
-      </a>
+      {DETAILS_TBA ? (
+        <p className={v.address}>Өдөрлөг болох газрыг удахгүй зарлана.</p>
+      ) : (
+        <>
+          <p className={v.address}>
+            <Pin />
+            {EVENT.address}
+          </p>
 
-      <a href={MAP.link} target="_blank" rel="noopener noreferrer" className={`btn btn-ghost ${v.button}`}>
-        <Pin />
-        Google Maps-д нээх
-      </a>
+          {/* Газрын зураг зөвхөн харагдана (хөдөлгөх/томруулах боломжгүй); дарахад Google Maps нээгдэнэ. */}
+          <a href={MAP.link} target="_blank" rel="noopener noreferrer" className={v.map} aria-label={`${EVENT.venue} — Google Maps-д нээх`}>
+            <iframe
+              src={MAP.embed}
+              title={`${EVENT.venue} газрын зураг`}
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              tabIndex={-1}
+              aria-hidden="true"
+            />
+          </a>
+
+          <a href={MAP.link} target="_blank" rel="noopener noreferrer" className={`btn btn-ghost ${v.button}`}>
+            <Pin />
+            Google Maps-д нээх
+          </a>
+        </>
+      )}
     </section>
   );
 }

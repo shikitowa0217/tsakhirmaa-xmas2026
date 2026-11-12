@@ -15,7 +15,7 @@ class Command(BaseCommand):
         self.stdout.write(f"From: {settings.DEFAULT_FROM_EMAIL}")
         try:
             send_mail(
-                "Cosplay X-Mas — тест имэйл",
+                "Cosplay X-Mas with Tsakhirmaa — тест имэйл",
                 "SMTP тохиргоо зөв байна. Тасалбарын QR имэйл энэ хаягаас илгээгдэнэ.",
                 settings.DEFAULT_FROM_EMAIL,
                 [to],

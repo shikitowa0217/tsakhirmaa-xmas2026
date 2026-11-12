@@ -4,8 +4,8 @@ from django.urls import include, path
 
 from apps.events.views import CurrentEventView
 
-admin.site.site_header = "Xmas 2026 — Удирдлага"
-admin.site.site_title = "Xmas 2026"
+admin.site.site_header = "Cosplay X-Mas with Tsakhirmaa — Удирдлага"
+admin.site.site_title = "Cosplay X-Mas with Tsakhirmaa"
 
 p = settings.URL_PREFIX
 

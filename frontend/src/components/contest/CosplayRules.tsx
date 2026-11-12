@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { Contest } from "@/lib/api";
-import { EVENT } from "@/lib/event";
+import { DETAILS_TBA, EVENT, SOON } from "@/lib/event";
 import { dateOnly, money } from "@/lib/format";
 import r from "./CosplayRules.module.css";
 
@@ -74,8 +74,13 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
       title: "Ая, зохиол",
       text: "Үзүүлбэрийн аяа болон зохиолоо сайтын «Бүртгэл» хэсэгт байршуулна.",
     },
-    { date: "2026-12-19T12:00:00+08:00", title: "Тэмцээн", text: `${EVENT.venue} · тайзны үзүүлбэр` },
-  ].filter((t) => t.date);
+    {
+      date: DETAILS_TBA ? null : "2026-12-20T12:00:00+08:00",
+      title: "Тэмцээн",
+      text: DETAILS_TBA ? "Тайзны үзүүлбэр" : `${EVENT.venue} · тайзны үзүүлбэр`,
+      always: true,
+    },
+  ].filter((t) => t.date || t.always);
 
   return (
     <div className={r.wrap}>
@@ -94,7 +99,7 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
           <span className={r.factIcon}>{ICONS.calendar}</span>
           <span className={r.factLabel}>Хэзээ, хаана</span>
           <strong>{EVENT.dateLabel}</strong>
-          <small>{EVENT.venue}</small>
+          {!DETAILS_TBA && <small>{EVENT.venue}</small>}
         </div>
         <div className={r.fact}>
           <span className={r.factIcon}>{ICONS.team}</span>
@@ -123,7 +128,7 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
             return (
               <li key={t.title} className={past ? r.past : ""}>
                 <span className={r.dot} aria-hidden="true" />
-                <span className={r.when}>{dateOnly(t.date)}</span>
+                <span className={r.when}>{t.date ? dateOnly(t.date) : SOON}</span>
                 <strong>{t.title}</strong>
                 <span className={r.muted}>{t.text}</span>
                 {past && <span className={r.pastTag}>Өнгөрсөн</span>}

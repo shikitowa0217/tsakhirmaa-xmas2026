@@ -5,7 +5,7 @@ import cs from "@/components/contest/Contest.module.css";
 import styles from "../page.module.css";
 
 export const metadata: Metadata = {
-  title: "Багийн бүртгэл — Багийн косплей тэмцээн | Cosplay X-Mas",
+  title: "Багийн бүртгэл — Багийн косплей тэмцээн | Cosplay X-Mas with Tsakhirmaa",
   // Хувийн холбоос — хайлтын системд бүү оруул.
   robots: { index: false, follow: false },
 };

@@ -11,8 +11,8 @@ const font = Montserrat({
 });
 
 export const metadata: Metadata = {
-  title: "Cosplay X-Mas with Tsakhirmaa — 2026.12.19 · Evento Ballroom",
-  description: "Cosplay X-Mas 2026 өдөрлөг. 2026 оны 12 сарын 19, 12:00–18:00, Evento Ballroom.",
+  title: "Cosplay X-Mas with Tsakhirmaa",
+  description: "Cosplay X-Mas with Tsakhirmaa — анимэ, поп соёл, косплэйн зул сарын өдөрлөг. Огноо, байршил тун удахгүй.",
 };
 
 export const viewport: Viewport = {

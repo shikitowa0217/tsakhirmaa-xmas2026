@@ -1,5 +1,6 @@
 "use client";
 
+import { EVENT } from "@/lib/event";
 import { useEvent } from "@/lib/useEvent";
 import s from "./Section.module.css";
 import p from "./ProgramSection.module.css";
@@ -17,7 +18,7 @@ export default function ProgramSection() {
         <h2 id="program-title" className={s.title}>
           Өдөрлөгийн хөтөлбөр
         </h2>
-        <p className={s.lead}>2026.12.19 · 12:00 – 18:00</p>
+        <p className={s.lead}>{EVENT.when}</p>
       </div>
       {data && items.length === 0 && <div className={`${s.card} ${s.soon}`}>Хөтөлбөр тун удахгүй.</div>}
       {items.length > 0 && (

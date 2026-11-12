@@ -156,7 +156,7 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
     description: initial?.description ?? "",
     price: String(initial?.price ?? ""),
     sales_limit: String(initial?.sales_limit ?? ""),
-    sales_end: toLocalInput(initial?.sales_end) || "2026-12-19T12:00",
+    sales_end: toLocalInput(initial?.sales_end) || "2026-12-20T12:00",
     max_per_order: String(initial?.max_per_order ?? 10),
     is_active: initial?.is_active ?? true,
   });

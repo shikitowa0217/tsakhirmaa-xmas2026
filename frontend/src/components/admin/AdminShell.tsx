@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
-import { img } from "@/lib/event";
+import { EVENT, img } from "@/lib/event";
 import styles from "./admin.module.css";
 
 const NAV = [
@@ -57,7 +57,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={img("badge.svg")} alt="" width={36} height={36} />
           <span>
-            Cosplay X-Mas
+            {EVENT.name}
             <small>Удирдлага</small>
           </span>
         </Link>

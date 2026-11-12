@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import HashLink from "./HashLink";
-import { EVENT, NAV, img } from "@/lib/event";
+import { DETAILS_TBA, EVENT, NAV, SOON, img } from "@/lib/event";
 import styles from "./Header.module.css";
 
 export default function Header() {
@@ -46,10 +46,16 @@ export default function Header() {
           <img src={img("cosplay-xmas-logo-header.svg")} alt={EVENT.name} className={styles.logo} width={1496} height={576} />
           <span className={styles.divider} aria-hidden="true" />
           <span className={styles.meta}>
-            <span>
-              {EVENT.dateLabel} <span className={styles.dim}>· {EVENT.timeLabel}</span>
-            </span>
-            <span className={styles.venue}>{EVENT.venue}</span>
+            {DETAILS_TBA ? (
+              <span>{SOON}</span>
+            ) : (
+              <>
+                <span>
+                  {EVENT.dateLabel} <span className={styles.dim}>· {EVENT.timeLabel}</span>
+                </span>
+                <span className={styles.venue}>{EVENT.venue}</span>
+              </>
+            )}
           </span>
         </Link>
 

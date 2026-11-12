@@ -5,14 +5,34 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? `${BASE_PATH}/api`;
 
 export const img = (name: string) => `${BASE_PATH}/images/${name}`;
 
-export const EVENT = {
-  name: "Cosplay X-Mas with Tsakhirmaa",
-  dateLabel: "2026.12.19",
-  dateLong: "2026 оны 12 сарын 19",
-  weekday: "Бямба",
-  timeLabel: "12:00 – 18:00",
+export const SOON = "Тун удахгүй";
+
+/**
+ * Огноо, байршил тодорхой болтол сайт даяар «Тун удахгүй» гэж харагдана.
+ * Зарлахдаа доорх утгуудыг шинэчлээд false болгоно.
+ */
+export const DETAILS_TBA = true;
+
+const ANNOUNCED = {
+  dateLabel: "2026.12.20",
+  dateLong: "2026 оны 12 сарын 20",
+  weekday: "Ням",
   venue: "Evento Ballroom",
   address: "БГД, 25-р эмийн сангаас дээш өгсөөд Evento Ballroom",
+};
+
+const TIME_LABEL = "12:00 – 18:00";
+
+export const EVENT = {
+  name: "Cosplay X-Mas with Tsakhirmaa",
+  dateLabel: DETAILS_TBA ? SOON : ANNOUNCED.dateLabel,
+  dateLong: DETAILS_TBA ? SOON : ANNOUNCED.dateLong,
+  weekday: DETAILS_TBA ? undefined : ANNOUNCED.weekday,
+  timeLabel: TIME_LABEL,
+  /** Огноо · цаг — зарлагдаагүй үед зөвхөн «Тун удахгүй». */
+  when: DETAILS_TBA ? SOON : `${ANNOUNCED.dateLabel} · ${TIME_LABEL}`,
+  venue: DETAILS_TBA ? SOON : ANNOUNCED.venue,
+  address: DETAILS_TBA ? SOON : ANNOUNCED.address,
 } as const;
 
 // Evento Ballroom — Google Maps (embed болон дарахад нээгдэх холбоос).
