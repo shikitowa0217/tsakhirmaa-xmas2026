@@ -37,7 +37,7 @@ export default function Hero() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={img("badge.svg")} alt="" className={styles.badge} width={270} height={270} />
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img("cosplay-xmas-logo-v5.svg")} alt={EVENT.name} className={styles.text} width={1556} height={576} />
+            <img src={img("cosplay-xmas-full-logo.svg")} alt={EVENT.name} className={styles.text} width={1510} height={456} />
           </h1>
         </div>
 

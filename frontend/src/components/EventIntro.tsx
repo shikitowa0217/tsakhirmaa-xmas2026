@@ -59,7 +59,7 @@ export default function EventIntro() {
       <div className={styles.intro}>
         <div className={styles.brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("cosplay-xmas-logo-v5.svg")} alt={EVENT.name} width={1556} height={576} className={styles.text} />
+          <img src={img("cosplay-xmas-full-logo.svg")} alt={EVENT.name} width={1510} height={456} className={styles.text} />
         </div>
         <p className={styles.lead}>
           Цахирмаа Хавар НҮТББ-ийн зүгээс энэ жилийн зул сарын баярыг анимэ, поп соёл сонирхогч, косплэйр
