@@ -12,6 +12,8 @@ export type User = {
   is_staff: boolean;
   /** Тэмцээний бүртгэлийн самбарт (/desk) хандах эрх */
   is_contest_manager: boolean;
+  /** QR уншигч апп-д нэвтрэх үүдний ажилтан */
+  is_gate_staff: boolean;
 };
 type Tokens = { access: string; refresh: string };
 type AuthResponse = Tokens & { user: User };
@@ -20,6 +22,8 @@ export type AuthMode = "login" | "register" | "reset";
 export type RegisterInput = { full_name: string; email: string; phone: string; password: string };
 export type ResetChannel = "email" | "sms";
 export type ResetRequest = { channel: ResetChannel; expires_in: number; resend_in: number };
+/** Бүртгэлийн 1-р алхмын хариу: имэйл, утас руу код илгээгдсэн. */
+export type RegisterStart = { token: string; email: string; phone: string; expires_in: number; resend_in: number };
 
 type AuthContextValue = {
   user: User | null;
@@ -28,7 +32,11 @@ type AuthContextValue = {
   openAuth: (mode?: AuthMode) => void;
   closeAuth: () => void;
   login: (identifier: string, password: string) => Promise<void>;
-  register: (input: RegisterInput) => Promise<void>;
+  /** Бүртгэл 1: мэдээллийг шалгаад имэйл, утас руу тус бүр 6 оронтой код илгээнэ. */
+  startRegister: (input: RegisterInput) => Promise<RegisterStart>;
+  resendRegisterCode: (token: string, channel: "email" | "phone") => Promise<{ resend_in: number }>;
+  /** Бүртгэл 2: хоёр код зөв бол бүртгэл үүсч нэвтэрнэ. */
+  verifyRegister: (token: string, emailCode: string, phoneCode: string) => Promise<void>;
   /** Имэйл эсвэл утас руу нууц үг сэргээх 6 оронтой код илгээнэ. */
   requestPasswordReset: (identifier: string) => Promise<ResetRequest>;
   /** Код зөв бол шинэ нууц үгийг тавьж нэвтэрнэ (бусад төхөөрөмж дээрх нэвтрэлт хүчингүй болно). */
@@ -141,9 +149,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [setSession],
   );
 
-  const register = useCallback(
-    async (input: RegisterInput) => {
-      const res = await api<AuthResponse>("/auth/register/", { method: "POST", body: JSON.stringify(input) });
+  const startRegister = useCallback(
+    (input: RegisterInput) =>
+      api<RegisterStart>("/auth/register/start/", { method: "POST", body: JSON.stringify(input) }),
+    [],
+  );
+
+  const resendRegisterCode = useCallback(
+    (token: string, channel: "email" | "phone") =>
+      api<{ resend_in: number }>("/auth/register/resend/", { method: "POST", body: JSON.stringify({ token, channel }) }),
+    [],
+  );
+
+  const verifyRegister = useCallback(
+    async (token: string, emailCode: string, phoneCode: string) => {
+      const res = await api<AuthResponse>("/auth/register/verify/", {
+        method: "POST",
+        body: JSON.stringify({ token, email_code: emailCode, phone_code: phoneCode }),
+      });
       setSession({ access: res.access, refresh: res.refresh }, res.user);
       setModal(null);
     },
@@ -175,14 +198,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openAuth: (mode = "login") => setModal(mode),
       closeAuth: () => setModal(null),
       login,
-      register,
+      startRegister,
+      resendRegisterCode,
+      verifyRegister,
       requestPasswordReset,
       confirmPasswordReset,
       logout: () => setConfirmLogout(true),
       authApi: (path, init) => authApi(path, init),
       authFetch: (path, init) => authFetch(path, init),
     }),
-    [user, ready, modal, login, register, requestPasswordReset, confirmPasswordReset, authApi, authFetch],
+    [user, ready, modal, login, startRegister, resendRegisterCode, verifyRegister, requestPasswordReset, confirmPasswordReset, authApi, authFetch],
   );
 
   return (

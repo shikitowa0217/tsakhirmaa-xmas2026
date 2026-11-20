@@ -48,7 +48,7 @@ class OrderStatus(models.TextChoices):
 
 
 class TicketOrder(models.Model):
-    """Тасалбарын захиалга. Төлбөр баталгаажих хүртэл pending; 2 хоногт төлөгдөхгүй бол устгагдана.
+    """Тасалбарын захиалга. Төлбөр баталгаажих хүртэл pending; 12 цагт төлөгдөхгүй бол цуцлагдана.
 
     payment_code — гүйлгээний утгад бичих 6 оронтой код. Хуулгаас энэ кодоор захиалгыг олно.
     """
@@ -117,6 +117,9 @@ class Ticket(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     used_at = models.DateTimeField("Ашигласан огноо", null=True, blank=True)
     email_sent_at = models.DateTimeField("Имэйл илгээсэн", null=True, blank=True)
+    # Worker (`manage.py run_worker`) email_sent_at хоосон тасалбарын имэйлийг илгээнэ; алдаа гарвал хойшлуулж дахин оролдоно.
+    email_attempts = models.PositiveSmallIntegerField("Имэйл илгээх оролдлого", default=0)
+    email_next_try_at = models.DateTimeField("Дахин оролдох", null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

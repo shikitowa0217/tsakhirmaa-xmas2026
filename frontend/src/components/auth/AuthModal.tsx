@@ -82,7 +82,11 @@ function useSubmit() {
       await fn();
     } catch (e) {
       if (e instanceof ApiError && e.status === 429) {
-        setErrors({ detail: "Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу." });
+        // Серверийн монгол тайлбар (түгжээ, хэт олон код) байвал түүнийг, үгүй бол ерөнхий мессеж.
+        const detail = errorText(e.errors.detail);
+        setErrors({
+          detail: detail && /[А-Яа-яӨөҮү]/.test(detail) ? detail : "Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу.",
+        });
       } else {
         setErrors(e instanceof ApiError ? e.errors : { detail: "Алдаа гарлаа." });
       }
@@ -134,10 +138,17 @@ function LoginForm() {
 }
 
 function RegisterForm() {
-  const { register, openAuth } = useAuth();
+  const { startRegister, resendRegisterCode, verifyRegister, openAuth } = useAuth();
   const [form, setForm] = useState({ full_name: "", email: "", phone: "", password: "", password2: "" });
+  const [pending, setPending] = useState<{ token: string; email: string; phone: string; ttl: number } | null>(null);
+  const [codes, setCodes] = useState({ email: "", phone: "" });
+  const [notice, setNotice] = useState("");
   const { errors, setErrors, busy, run, general } = useSubmit();
+  const emailTimer = useCountdown();
+  const phoneTimer = useCountdown();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  const setCode = (k: "email" | "phone") => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setCodes({ ...codes, [k]: e.target.value.replace(/\D/g, "").slice(0, 6) });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -147,8 +158,93 @@ function RegisterForm() {
     }
     const { password2: _, ...input } = form;
     void _;
-    run(() => register(input));
+    run(async () => {
+      const res = await startRegister(input);
+      setPending({ token: res.token, email: res.email, phone: res.phone, ttl: Math.round(res.expires_in / 60) });
+      emailTimer.start(res.resend_in);
+      phoneTimer.start(res.resend_in);
+    });
   };
+
+  const resend = (channel: "email" | "phone") =>
+    pending &&
+    run(async () => {
+      setNotice("");
+      const res = await resendRegisterCode(pending.token, channel);
+      (channel === "email" ? emailTimer : phoneTimer).start(res.resend_in);
+      setNotice(channel === "email" ? "Имэйл рүү шинэ код илгээлээ." : "Утас руу шинэ код илгээлээ.");
+    });
+
+  const verify = (e: FormEvent) => {
+    e.preventDefault();
+    if (!pending) return;
+    run(async () => {
+      try {
+        await verifyRegister(pending.token, codes.email, codes.phone);
+      } catch (err) {
+        // Хугацаа дууссан / олон удаа буруу бол эхний алхам руу буцна (бөглөсөн мэдээлэл хадгалагдана).
+        if (err instanceof ApiError && !err.errors.email_code && !err.errors.phone_code && /Дахин бүртгүүлнэ/.test(String(err.errors.detail))) {
+          setPending(null);
+          setCodes({ email: "", phone: "" });
+        }
+        throw err;
+      }
+    });
+  };
+
+  if (pending) {
+    // DRF талбарын утгыг текст болгож буцаадаг ("3").
+    const leftText = errorText(errors.attempts_left);
+    const left = leftText ? Number(leftText) : null;
+    return (
+      <form className={styles.form} onSubmit={verify} noValidate>
+        <h2 id="auth-title">Баталгаажуулах</h2>
+        <p className={styles.hint}>
+          <strong>{pending.email}</strong> имэйл болон <strong>{pending.phone}</strong> дугаар руу тус бүр 6 оронтой код
+          илгээлээ. Код {pending.ttl} минут хүчинтэй.
+        </p>
+        <Field label="Имэйлд ирсэн код" error={errorText(errors.email_code)}>
+          <input
+            className={styles.code}
+            value={codes.email}
+            onChange={setCode("email")}
+            inputMode="numeric"
+            placeholder="••••••"
+            maxLength={6}
+            autoFocus
+          />
+        </Field>
+        <button type="button" className={styles.resend} onClick={() => resend("email")} disabled={busy || emailTimer.left > 0}>
+          {emailTimer.left > 0 ? `Имэйл рүү дахин илгээх (${emailTimer.left}с)` : "Имэйл рүү дахин илгээх"}
+        </button>
+        <Field label="Утсанд (SMS) ирсэн код" error={errorText(errors.phone_code)}>
+          <input
+            className={styles.code}
+            value={codes.phone}
+            onChange={setCode("phone")}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="••••••"
+            maxLength={6}
+          />
+        </Field>
+        <button type="button" className={styles.resend} onClick={() => resend("phone")} disabled={busy || phoneTimer.left > 0}>
+          {phoneTimer.left > 0 ? `Утас руу дахин илгээх (${phoneTimer.left}с)` : "Утас руу дахин илгээх"}
+        </button>
+        {notice && <p className={styles.hint}>{notice}</p>}
+        {left !== null && left > 0 && <p className={styles.hint}>Дахин {left} удаа оролдох боломжтой.</p>}
+        <FormError>{general}</FormError>
+        <button type="submit" className="btn btn-primary" disabled={busy || codes.email.length !== 6 || codes.phone.length !== 6}>
+          {busy ? "Түр хүлээнэ үү..." : "Бүртгэл үүсгэх"}
+        </button>
+        <p className={styles.switch}>
+          <button type="button" onClick={() => { setPending(null); setErrors({}); setNotice(""); }}>
+            ← Мэдээллээ засах
+          </button>
+        </p>
+      </form>
+    );
+  }
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
@@ -168,9 +264,10 @@ function RegisterForm() {
       <Field label="Нууц үг давтах" error={errorText(errors.password2)}>
         <input type="password" value={form.password2} onChange={set("password2")} autoComplete="new-password" />
       </Field>
+      <p className={styles.hint}>Имэйл болон утсаа баталгаажуулахын тулд тус бүр рүү нэг удаагийн код илгээнэ.</p>
       <FormError>{general}</FormError>
       <button type="submit" className="btn btn-primary" disabled={busy}>
-        {busy ? "Түр хүлээнэ үү..." : "Бүртгүүлэх"}
+        {busy ? "Түр хүлээнэ үү..." : "Үргэлжлүүлэх"}
       </button>
       <p className={styles.switch}>
         Бүртгэлтэй юу?{" "}

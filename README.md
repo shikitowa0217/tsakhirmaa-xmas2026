@@ -15,8 +15,10 @@ cd backend
 cp .env.example .env        # SECRET_KEY, DATABASE_URL, PAYMENT_ACCOUNT_NUMBER-ийг бөглөнө
 createdb xmas2026
 uv run python manage.py migrate
+uv run python manage.py createcachetable  # throttle-ийн тоолуур (DB cache)
 uv run python manage.py createsuperuser   # имэйл + утас + нууц үг
 uv run python manage.py runserver         # API: http://localhost:8000/xmas2026/api/
+uv run python manage.py run_worker        # өөр терминалд: OTP, тасалбарын имэйл (консол руу хэвлэнэ)
 uv run python manage.py test apps.tests
 
 # Frontend
@@ -25,11 +27,15 @@ npm install
 npm run dev                               # http://localhost:3000/xmas2026 (/xmas2026/api → localhost:8000 руу дамжина)
 ```
 
-Төлөх хугацаа нь дууссан захиалгыг цуцлах (cron, 15 минут тутам):
+`run_worker` нь байнга ажиллах арын процесс (Docker-т `scheduler` контейнер):
 
-```
-*/15 * * * * cd /path/backend && uv run python manage.py expire_unpaid_orders
-```
+* OTP (бүртгэл, нууц үг сэргээх) болон «нууц үг солигдлоо» мэдэгдлийг дарааллаас 2 секунд тутам илгээнэ.
+  Код дараалалд шифрлэгдсэн байдлаар хадгалагдаж, илгээгдмэгц устна. Алдаа гарвал 3 хүртэл дахин оролдоно.
+* Төлбөр баталгаажсан тасалбарын имэйлийг (`email_sent_at` хоосон) илгээнэ. Алдаа гарвал 2, 4, 8... минутын
+  дараа дахин оролдоно, 6 удаа бүтэлгүйтвэл админ гараар «дахин илгээх».
+* Төлөх хугацаа нь дууссан захиалгыг 15 минут тутам цуцална.
+
+Worker асаагүй бол OTP, тасалбарын имэйл явахгүй — `/xmas2026/api/health/` 503 буцаана.
 
 ## Production
 
@@ -50,13 +56,14 @@ location /xmas2026         { proxy_pass http://127.0.0.1:3000; proxy_set_header 
 
 1. Захиалахад **6 оронтой код** (үсэг + тоо) үүснэ. Хэрэглэгчид данс, дансны нэр, нийт дүн, гүйлгээний утгад
    бичих код болон «Таны төлбөр 2–3 цагийн дотор баталгаажна» гэсэн анхааруулга харагдана.
-2. Захиалга `pending` төлөвтэй (тасалбарын төрөл, тоо, код, утас, имэйл). **2 хоногт** төлөгдөхгүй бол устгагдана
-   (`UNPAID_ORDER_TTL_HOURS=48`; cron: `manage.py expire_unpaid_orders`).
+2. Захиалга `pending` төлөвтэй (тасалбарын төрөл, тоо, код, утас, имэйл). **12 цагт** төлөгдөхгүй бол цуцлагдана
+   (`UNPAID_ORDER_TTL_HOURS=12`; cron: `manage.py expire_unpaid_orders`). Зөвхөн нэвтэрсэн хэрэглэгч захиална,
+   нэг хүнд нэгээс илүү төлөгдөөгүй захиалга байхгүй.
 3. Хуулга оруулахад гүйлгээний утгаас 6 оронтой кодыг олж захиалгыг баталгаажуулна → **тасалбар** үүснэ:
    8 оронтой давтагдахгүй дугаар, хүний тоо. Нэвтэрсэн бол хэрэглэгч дээр, үгүй бол утас/имэйл дээр.
 4. Тасалбарын имэйл QR-тэй явна. QR дотор 8 оронтой дугаар **серверийн нууц түлхүүрээр шифрлэгдсэн**
    (Fernet; `TICKET_QR_KEY` эсвэл `SECRET_KEY`-ээс). `/xmas2026/tickets/my` хуудсанд ч QR харагдана.
-5. Уншуулах: `POST /xmas2026/api/tickets/scan/ {"qr": "..."}` (ажилтан) → 200 `{quantity}` нэвтрүүлнэ;
+5. Уншуулах: `POST /xmas2026/api/tickets/scan/ {"qr": "..."}` (админ эсвэл «Үүдний ажилтан» `is_gate_staff`) → 200 `{quantity}` нэвтрүүлнэ;
    409 — аль хэдийн ашиглагдсан; 404 — олдсонгүй/хуурамч QR. Админы «Үүдний шалгалт»-д 8 оронтой дугаараар ч болно.
 
 ## Удирдлага (админ)
@@ -71,14 +78,20 @@ location /xmas2026         { proxy_pass http://127.0.0.1:3000; proxy_set_header 
 | Method | URL | Тайлбар |
 |---|---|---|
 | GET | `/xmas2026/api/event/` | Өдөрлөгийн мэдээлэл, хөтөлбөр, тасалбарын төрлүүд, дансны мэдээлэл |
-| POST | `/xmas2026/api/auth/register/` | `email, phone, full_name, password` |
-| POST | `/xmas2026/api/auth/login/` | `identifier` (имэйл эсвэл утас), `password` → JWT |
+| GET | `/xmas2026/api/health/` | Uptime monitor: DB, worker, OTP дараалал, тасалбарын имэйл (200 / 503) |
+| POST | `/xmas2026/api/auth/register/start/` | `email, phone, full_name, password` → имэйл, утас руу тус бүр OTP; `token` |
+| POST | `/xmas2026/api/auth/register/resend/` | `token, channel` (`email` / `phone`) |
+| POST | `/xmas2026/api/auth/register/verify/` | `token, email_code, phone_code` → бүртгэл үүсч JWT |
+| POST | `/xmas2026/api/auth/login/` | `identifier` (имэйл эсвэл утас), `password` → JWT. Нэг IP-аас 15 минутад 10 удаа буруу бол тэр IP-д 15 минут түгжинэ (бүх IP-аас нийт 100 бол бүртгэлийг бүхэлд нь) |
+| POST | `/xmas2026/api/auth/password-reset/request/` | `identifier` → имэйл эсвэл SMS-ээр OTP |
+| POST | `/xmas2026/api/auth/password-reset/confirm/` | `identifier, code, password` → JWT |
 | POST | `/xmas2026/api/auth/refresh/` | JWT шинэчлэх |
 | GET/PATCH | `/xmas2026/api/auth/me/` | Өөрийн мэдээлэл |
-| POST | `/xmas2026/api/tickets/orders/` | `ticket_type, quantity` (+ нэвтрээгүй бол `phone, email`) |
+| POST | `/xmas2026/api/tickets/orders/` | `ticket_type, quantity` — зөвхөн нэвтэрсэн, нэг хүнд нэг төлөгдөөгүй захиалга |
 | GET | `/xmas2026/api/tickets/orders/<код>/?email=` | Нэвтрээгүй хэрэглэгч захиалгаа шалгах |
-| GET | `/xmas2026/api/tickets/my/` | Миний захиалгууд |
-| POST | `/xmas2026/api/tickets/check-in/` | Үүдэнд тасалбар ашиглах (ажилтан) |
+| GET | `/xmas2026/api/tickets/my/` | Миний захиалгууд (төлбөр хүлээгдэж буй, баталгаажсан, цуцлагдсан) |
+| POST | `/xmas2026/api/tickets/my/<код>/cancel/` | Өөрийн төлөгдөөгүй захиалгыг цуцлах |
+| POST | `/xmas2026/api/tickets/check-in/`, `/scan/` | Үүдэнд тасалбар ашиглах (админ эсвэл `is_gate_staff` — QR уншигч апп) |
 | GET | `/xmas2026/api/contest/` | Тэмцээнүүдийн жагсаалт (хураамж, бүртгэл нээлттэй эсэх) |
 | POST | `/xmas2026/api/contest/<slug>/registrations/` | Тэмцээнд бүртгүүлэх (маягт нь тэмцээний төрлөөс хамаарна, ж: `cosplay`) |
 | GET | `/xmas2026/api/contest/my/` | Миний бүртгэлүүд |

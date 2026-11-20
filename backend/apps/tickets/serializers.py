@@ -1,6 +1,5 @@
 from rest_framework import serializers
 
-from apps.accounts.validators import normalize_phone, validate_phone
 from apps.events.services import bank_info
 
 from .models import Ticket, TicketOrder, TicketType
@@ -33,13 +32,19 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     payment = serializers.SerializerMethodField()
     ticket = serializers.SerializerMethodField()
+    can_cancel = serializers.SerializerMethodField()
 
     class Meta:
         model = TicketOrder
         fields = [
             "payment_code", "ticket_type_name", "quantity", "unit_price", "amount_due", "phone", "email",
             "status", "status_label", "expires_at", "paid_at", "created_at", "payment", "ticket", "is_gift",
+            "can_cancel",
         ]
+
+    def get_can_cancel(self, obj):
+        """Хэрэглэгч өөрөө цуцалж болох эсэх: төлбөр хүлээгдэж буй, төлбөр огт ороогүй."""
+        return obj.status == "pending" and not obj.payments.exists()
 
     def get_payment(self, obj):
         return {**bank_info(), "description": obj.payment_code, "amount": obj.amount_due}
@@ -51,23 +56,7 @@ class TicketOrderSerializer(serializers.ModelSerializer):
 
 
 class CreateOrderSerializer(serializers.Serializer):
+    """Зөвхөн нэвтэрсэн хэрэглэгч — утас, имэйлийг бүртгэлээс нь авна."""
+
     ticket_type = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1)
-    phone = serializers.CharField(required=False, allow_blank=True)
-    email = serializers.EmailField(required=False, allow_blank=True)
-
-    def validate(self, attrs):
-        user = self.context["request"].user
-        if not user.is_authenticated:
-            # Нэвтрээгүй хэрэглэгчээс утас, имэйл заавал асууна.
-            errors = {}
-            if not attrs.get("phone"):
-                errors["phone"] = "Утасны дугаараа оруулна уу."
-            if not attrs.get("email"):
-                errors["email"] = "Имэйл хаягаа оруулна уу."
-            if errors:
-                raise serializers.ValidationError(errors)
-            validate_phone(attrs["phone"])
-            attrs["phone"] = normalize_phone(attrs["phone"])
-            attrs["email"] = attrs["email"].strip().lower()
-        return attrs

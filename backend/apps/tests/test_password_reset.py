@@ -8,20 +8,15 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.accounts import otp
-from apps.accounts.models import PasswordResetCode, User
+from apps.accounts import otp, outbox
+from apps.accounts.models import OtpDelivery, PasswordResetCode, User
 
 API = "/xmas2026/api/auth"
 OLD = "Str0ng-pass!"
 NEW = "Shine-nuuts-2026"
 
 
-def run_now(fn, *args):
-    fn(*args)
-
-
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", SMS_API_URL="")
-@patch("apps.accounts.otp.dispatch", run_now)
 class PasswordResetTests(TestCase):
     def setUp(self):
         cache.clear()  # IP throttle тестүүдийн хооронд хуримтлагдахгүй
@@ -33,16 +28,17 @@ class PasswordResetTests(TestCase):
         self.addCleanup(sms_patch.stop)
 
     def request(self, identifier):
-        with self.captureOnCommitCallbacks(execute=True):
-            r = self.client.post(f"{API}/password-reset/request/", {"identifier": identifier}, format="json")
+        r = self.client.post(f"{API}/password-reset/request/", {"identifier": identifier}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
+        outbox.process()  # worker-ийн нэг алхам
         return r.json()
 
     def confirm(self, identifier, code, password=NEW):
-        with self.captureOnCommitCallbacks(execute=True):
-            return self.client.post(
-                f"{API}/password-reset/confirm/", {"identifier": identifier, "code": code, "password": password}, format="json",
-            )
+        r = self.client.post(
+            f"{API}/password-reset/confirm/", {"identifier": identifier, "code": code, "password": password}, format="json",
+        )
+        outbox.process()
+        return r
 
     def email_code(self):
         return re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
@@ -130,6 +126,7 @@ class PasswordResetTests(TestCase):
         self.request("bat@gmail.com")
         self.assertEqual(len(mail.outbox), 1)
         PasswordResetCode.objects.update(created_at=timezone.now() - timedelta(seconds=61))
+        OtpDelivery.objects.update(created_at=timezone.now() - timedelta(seconds=61))
         self.request("bat@gmail.com")
         self.assertEqual(len(mail.outbox), 2)
         second = self.email_code()
@@ -146,7 +143,7 @@ class PasswordResetTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_ip_throttle(self):
-        for _ in range(10):
+        for _ in range(20):
             self.client.post(f"{API}/password-reset/request/", {"identifier": "x@gmail.com"}, format="json")
         r = self.client.post(f"{API}/password-reset/request/", {"identifier": "x@gmail.com"}, format="json")
         self.assertEqual(r.status_code, 429)

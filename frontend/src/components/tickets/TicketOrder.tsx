@@ -1,22 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
-import { api, ApiError, errorText, type ApiErrors, type TicketOrder, type TicketType } from "@/lib/api";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ApiError, errorText, type ApiErrors, type TicketOrder, type TicketType } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money } from "@/lib/format";
 import { useEvent } from "@/lib/useEvent";
 import s from "../landing/Section.module.css";
 import CopyCode from "../ui/CopyCode";
-import Field, { FormError } from "../ui/Field";
+import { FormError } from "../ui/Field";
 import t from "./TicketOrder.module.css";
 
-/** Тасалбар захиалах хуудас (/tickets). */
+/** Тасалбар захиалах хуудас (/tickets). Зөвхөн нэвтэрсэн хэрэглэгч, нэг хүнд нэг төлөгдөөгүй захиалга. */
 export default function TicketOrderPage() {
   const { data, error } = useEvent();
+  const { user, ready, authApi } = useAuth();
   const types = data?.ticket_types ?? [];
   const [selected, setSelected] = useState<TicketType | null>(null);
-  const [order, setOrder] = useState<TicketOrder | null>(null);
+  // undefined — ачаалж байна, null — төлөгдөөгүй захиалга алга.
+  const [pending, setPending] = useState<TicketOrder | null | undefined>(undefined);
+
+  const loadPending = useCallback(() => {
+    authApi<TicketOrder[]>("/tickets/my/")
+      .then((list) => setPending(list.find((o) => o.status === "pending") ?? null))
+      .catch(() => setPending(null));
+  }, [authApi]);
+
+  useEffect(() => {
+    if (user) loadPending();
+    // Зөвхөн хэрэглэгч солигдоход.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  const loading = !ready || (user && pending === undefined);
 
   return (
     <section id="tickets" className={`container ${t.page}`} aria-labelledby="tickets-title">
@@ -31,9 +47,12 @@ export default function TicketOrderPage() {
       {error && <div className={`${s.card} ${s.soon}`}>Мэдээлэл ачаалж чадсангүй.</div>}
       {data && types.length === 0 && <div className={`${s.card} ${s.soon}`}>Тасалбарын худалдаа тун удахгүй эхэлнэ.</div>}
 
-      {order ? (
-        <OrderResult order={order} onNew={() => setOrder(null)} />
+      {loading && types.length > 0 && <div className={`${s.card} ${s.soon}`}>Ачаалж байна...</div>}
+
+      {!loading && pending ? (
+        <OrderResult order={pending} onCancelled={() => setPending(null)} />
       ) : (
+        !loading &&
         types.length > 0 && (
           <>
             <div className={t.grid} role="radiogroup" aria-label="Тасалбарын төрөл">
@@ -59,7 +78,12 @@ export default function TicketOrderPage() {
                 );
               })}
             </div>
-            {selected && <OrderForm key={selected.id} type={selected} onOrdered={setOrder} />}
+            {selected &&
+              (user ? (
+                <OrderForm key={selected.id} type={selected} onOrdered={setPending} onPendingExists={loadPending} />
+              ) : (
+                <LoginPrompt />
+              ))}
           </>
         )
       )}
@@ -67,12 +91,39 @@ export default function TicketOrderPage() {
   );
 }
 
-function OrderForm({ type, onOrdered }: { type: TicketType; onOrdered: (o: TicketOrder) => void }) {
-  const { user, authApi, openAuth } = useAuth();
+function LoginPrompt() {
+  const { openAuth } = useAuth();
+  return (
+    <div className={`${s.card} ${t.form}`}>
+      <strong className={t.formTitle}>Захиалахын тулд нэвтэрнэ үү</strong>
+      <p className={t.who}>
+        Тасалбарыг зөвхөн бүртгэлтэй хэрэглэгч захиална. Бүртгүүлэхдээ имэйл, утсаа нэг удаагийн кодоор баталгаажуулна.
+        Тасалбар тань «Миний тасалбар» хэсэгт хадгалагдана.
+      </p>
+      <div className={t.resultActions}>
+        <button type="button" className="btn btn-primary" onClick={() => openAuth("login")}>
+          Нэвтрэх
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => openAuth("register")}>
+          Бүртгүүлэх
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function OrderForm({
+  type,
+  onOrdered,
+  onPendingExists,
+}: {
+  type: TicketType;
+  onOrdered: (o: TicketOrder) => void;
+  onPendingExists: () => void;
+}) {
+  const { user, authApi } = useAuth();
   const max = Math.max(1, type.max_per_order);
   const [qty, setQty] = useState(1);
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
   const [errors, setErrors] = useState<ApiErrors>({});
   const [busy, setBusy] = useState(false);
 
@@ -80,14 +131,19 @@ function OrderForm({ type, onOrdered }: { type: TicketType; onOrdered: (o: Ticke
     e.preventDefault();
     setBusy(true);
     setErrors({});
-    const body = JSON.stringify(user ? { ticket_type: type.id, quantity: qty } : { ticket_type: type.id, quantity: qty, phone, email });
     try {
-      const res = user
-        ? await authApi<TicketOrder>("/tickets/orders/", { method: "POST", body })
-        : await api<TicketOrder>("/tickets/orders/", { method: "POST", body });
+      const res = await authApi<TicketOrder>("/tickets/orders/", {
+        method: "POST",
+        body: JSON.stringify({ ticket_type: type.id, quantity: qty }),
+      });
       onOrdered(res);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
+      if (err instanceof ApiError && err.errors.pending_code) {
+        // Өөр таб/төхөөрөмжөөс захиалсан бол тэр захиалгыг харуулна.
+        onPendingExists();
+        return;
+      }
       setErrors(err instanceof ApiError ? err.errors : { detail: "Алдаа гарлаа." });
     } finally {
       setBusy(false);
@@ -116,25 +172,9 @@ function OrderForm({ type, onOrdered }: { type: TicketType; onOrdered: (o: Ticke
         </div>
       </div>
 
-      {!user && (
-        <>
-          <div className={t.fields}>
-            <Field label="Утасны дугаар" error={errorText(errors.phone)}>
-              <input type="tel" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="99112233" autoComplete="tel" />
-            </Field>
-            <Field label="Имэйл" error={errorText(errors.email)}>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-            </Field>
-          </div>
-          <p className={t.who}>
-            Бүртгэлтэй бол{" "}
-            <button type="button" className={t.link} onClick={() => openAuth("login")}>
-              нэвтэрч
-            </button>{" "}
-            захиалгаа бүртгэлдээ хадгалаарай.
-          </p>
-        </>
-      )}
+      <p className={t.who}>
+        Тасалбарын QR <strong>{user?.email}</strong> хаяг руу илгээгдэж, «Миний тасалбар» хэсэгт харагдана.
+      </p>
 
       <FormError>
         {errorText(errors.detail) ??
@@ -149,13 +189,30 @@ function OrderForm({ type, onOrdered }: { type: TicketType; onOrdered: (o: Ticke
   );
 }
 
-function OrderResult({ order, onNew }: { order: TicketOrder; onNew: () => void }) {
-  const { user } = useAuth();
+function OrderResult({ order, onCancelled }: { order: TicketOrder; onCancelled: () => void }) {
+  const { authApi } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const p = order.payment;
+
+  const cancel = async () => {
+    if (!confirm(`${order.payment_code} захиалгыг цуцлах уу?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await authApi(`/tickets/my/${order.payment_code}/cancel/`, { method: "POST" });
+      onCancelled();
+    } catch (e) {
+      setError(e instanceof ApiError ? (errorText(e.errors.detail) ?? "Алдаа гарлаа.") : "Алдаа гарлаа.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className={`${s.card} ${t.result}`}>
       <div>
-        <span className={s.eyebrow}>Захиалга үүслээ</span>
+        <span className={s.eyebrow}>Төлбөр хүлээгдэж байна</span>
         <h3 className={t.formTitle}>
           {order.ticket_type_name} × {order.quantity}
         </h3>
@@ -190,22 +247,24 @@ function OrderResult({ order, onNew }: { order: TicketOrder; onNew: () => void }
       </div>
 
       <div className={t.notice} role="status">
-        <strong>Таны төлбөр 2–3 цагийн дотор баталгаажна.</strong>
+        <strong>{dateTime(order.expires_at)}-с өмнө шилжүүлнэ үү.</strong>
         <span>
-          Баталгаажмагц тасалбарын QR код <b>{order.email}</b> хаяг руу илгээгдэнэ
-          {user ? " бөгөөд «Миний тасалбар» хэсэгт харагдана" : ""}. Нэг QR {order.quantity} хүнд хүчинтэй.
+          Энэ хугацаанд төлбөр орохгүй бол захиалга автоматаар цуцлагдана. Төлбөр 2–3 цагийн дотор баталгаажмагц
+          тасалбарын QR <b>{order.email}</b> хаяг руу илгээгдэж, «Миний тасалбар» хэсэгт харагдана. Нэг QR {order.quantity}{" "}
+          хүнд хүчинтэй.
         </span>
       </div>
 
+      {error && <FormError>{error}</FormError>}
       <div className={t.resultActions}>
-        {user && (
-          <Link href="/tickets/my" className="btn btn-primary">
-            Миний тасалбар
-          </Link>
+        <Link href="/tickets/my" className="btn btn-primary">
+          Миний тасалбар
+        </Link>
+        {order.can_cancel && (
+          <button type="button" className="btn btn-ghost" onClick={cancel} disabled={busy}>
+            Захиалга цуцлах
+          </button>
         )}
-        <button type="button" className="btn btn-ghost" onClick={onNew}>
-          Өөр тасалбар захиалах
-        </button>
       </div>
     </div>
   );

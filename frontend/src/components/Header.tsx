@@ -43,7 +43,7 @@ export default function Header() {
       <div className={styles.bar} ref={barRef}>
         <Link href="/" className={styles.brand} onClick={() => setOpen(false)} aria-label={EVENT.name}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("cosplay-xmas-full-logo-white.svg")} alt={EVENT.name} className={styles.logo} width={1510} height={456} />
+          <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT.name} className={styles.logo} width={1600} height={483} />
           <span className={styles.divider} aria-hidden="true" />
           <span className={styles.meta}>
             {DATE_TBA ? (

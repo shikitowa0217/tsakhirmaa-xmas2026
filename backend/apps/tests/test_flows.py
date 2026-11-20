@@ -11,6 +11,7 @@ from apps.events.models import Event
 from apps.payments.models import BankTransaction, Expense, ExpenseCategory, TxnStatus
 from apps.payments.services import import_statement, manual_match
 from apps.payments.statement_parser import StatementError, parse_statement
+from apps.tickets.emails import send_pending_ticket_emails
 from apps.tickets.models import Ticket, TicketOrder, TicketType
 
 from .statement_factory import ACCOUNT, make_statement
@@ -33,11 +34,15 @@ class BaseCase(TestCase):
             sales_end=timezone.now() + timedelta(days=30),
         )
 
-    def guest_order(self, quantity=1):
-        r = self.client.post(f"{API}/tickets/orders/", {
-            "ticket_type": self.ticket_type.id, "quantity": quantity,
-            "phone": "+976 9911-2233", "email": "Guest@Gmail.com",
-        }, format="json")
+    def buyer(self, email="guest@gmail.com", phone="99112233"):
+        user = User.objects.filter(email=email).first()
+        return user or User.objects.create_user(email, phone, "Str0ng-pass!")
+
+    def guest_order(self, quantity=1, email="guest@gmail.com", phone="99112233"):
+        """Нэвтэрсэн худалдан авагчийн захиалга (тасалбарыг зөвхөн нэвтэрсэн хэрэглэгч захиална)."""
+        client = APIClient()
+        client.force_authenticate(self.buyer(email, phone))
+        r = client.post(f"{API}/tickets/orders/", {"ticket_type": self.ticket_type.id, "quantity": quantity}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         return r.json()
 
@@ -53,11 +58,8 @@ class BaseCase(TestCase):
 
 
 class AuthTests(BaseCase):
-    def test_register_and_login_with_email_or_phone(self):
-        r = self.client.post(f"{API}/auth/register/", {
-            "email": "user@gmail.com", "phone": "99001122", "full_name": "Бат", "password": "Str0ng-pass!",
-        }, format="json")
-        self.assertEqual(r.status_code, 201, r.content)
+    def test_login_with_email_or_phone(self):
+        User.objects.create_user("user@gmail.com", "99001122", "Str0ng-pass!", full_name="Бат")
         for ident in ("user@gmail.com", "USER@gmail.com", "9900-1122"):
             r = self.client.post(f"{API}/auth/login/", {"identifier": ident, "password": "Str0ng-pass!"}, format="json")
             self.assertEqual(r.status_code, 200, ident)
@@ -86,11 +88,12 @@ class AuthTests(BaseCase):
 
 
 class TicketTests(BaseCase):
-    def test_guest_must_give_phone_and_email(self):
-        r = self.client.post(f"{API}/tickets/orders/", {"ticket_type": self.ticket_type.id, "quantity": 1}, format="json")
-        self.assertEqual(r.status_code, 400)
-        self.assertIn("phone", r.json())
-        self.assertIn("email", r.json())
+    def test_anonymous_cannot_order(self):
+        r = self.client.post(f"{API}/tickets/orders/", {
+            "ticket_type": self.ticket_type.id, "quantity": 1, "phone": "99112233", "email": "a@b.mn",
+        }, format="json")
+        self.assertEqual(r.status_code, 401)
+        self.assertFalse(TicketOrder.objects.exists())
 
     def test_guest_order_is_pending_with_six_char_payment_code(self):
         data = self.guest_order(2)
@@ -102,26 +105,48 @@ class TicketTests(BaseCase):
         self.assertIsNone(data["ticket"])  # тасалбар төлбөрийн дараа
         order = TicketOrder.objects.get()
         self.assertEqual((order.status, order.phone, order.email, order.quantity), ("pending", "99112233", "guest@gmail.com", 2))
+        self.assertEqual(order.user, self.buyer())
         self.assertFalse(Ticket.objects.exists())
 
     def test_sales_limit_and_end_date(self):
         self.guest_order(3)
-        r = self.client.post(f"{API}/tickets/orders/", {
-            "ticket_type": self.ticket_type.id, "quantity": 1, "phone": "99112233", "email": "a@b.mn",
-        }, format="json")
+        other = APIClient()
+        other.force_authenticate(self.buyer("other@gmail.com", "99113344"))
+        r = other.post(f"{API}/tickets/orders/", {"ticket_type": self.ticket_type.id, "quantity": 1}, format="json")
         self.assertEqual(r.status_code, 400)
         TicketType.objects.filter(pk=self.ticket_type.pk).update(sales_end=timezone.now() - timedelta(minutes=1), sales_limit=10)
-        r = self.client.post(f"{API}/tickets/orders/", {
-            "ticket_type": self.ticket_type.id, "quantity": 1, "phone": "99112233", "email": "a@b.mn",
-        }, format="json")
+        r = other.post(f"{API}/tickets/orders/", {"ticket_type": self.ticket_type.id, "quantity": 1}, format="json")
         self.assertEqual(r.status_code, 400)
 
-    def test_expired_pending_orders_are_deleted_and_release_stock(self):
-        self.guest_order(3)  # хязгаар 3 — дүүрсэн
+    def test_expired_pending_orders_are_cancelled_and_release_stock(self):
+        first = self.guest_order(3)  # хязгаар 3 — дүүрсэн
         TicketOrder.objects.update(expires_at=timezone.now() - timedelta(minutes=1))
-        self.guest_order(1)  # хугацаа дууссан захиалга устаж, зай гарна
-        self.assertEqual(TicketOrder.objects.count(), 1)
-        self.assertEqual(TicketOrder.objects.get().quantity, 1)
+        self.guest_order(1, "other@gmail.com", "99113344")  # хугацаа дууссан захиалга цуцлагдаж, зай гарна
+        self.assertEqual(TicketOrder.objects.get(payment_code=first["payment_code"]).status, "cancelled")
+        self.assertEqual(TicketOrder.objects.filter(status="pending").get().quantity, 1)
+
+    def test_one_pending_order_per_user_and_self_cancel(self):
+        first = self.guest_order(1)
+        me = APIClient()
+        me.force_authenticate(self.buyer())
+        r = me.post(f"{API}/tickets/orders/", {"ticket_type": self.ticket_type.id, "quantity": 1}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(first["payment_code"], str(r.json()))
+        # «Миний тасалбар»-т төлбөр хүлээгдэж буй захиалга харагдана, цуцалж болно.
+        mine = me.get(f"{API}/tickets/my/").json()
+        self.assertEqual([(o["status"], o["can_cancel"]) for o in mine], [("pending", True)])
+        r = me.post(f"{API}/tickets/my/{first['payment_code']}/cancel/")
+        self.assertEqual((r.status_code, r.json()["status"]), (200, "cancelled"))
+        # Бусдын захиалгыг цуцалж чадахгүй.
+        second = self.guest_order(1)
+        stranger = APIClient()
+        stranger.force_authenticate(self.buyer("x@gmail.com", "99117788"))
+        self.assertEqual(stranger.post(f"{API}/tickets/my/{second['payment_code']}/cancel/").status_code, 400)
+
+    def test_order_ttl_is_twelve_hours(self):
+        data = self.guest_order(1)
+        order = TicketOrder.objects.get(payment_code=data["payment_code"])
+        self.assertAlmostEqual((order.expires_at - order.created_at).total_seconds(), 12 * 3600, delta=5)
 
 
 class ContestTests(BaseCase):
@@ -324,7 +349,7 @@ class StatementImportTests(BaseCase):
         # Давхар төлбөр → шалгах; танигдахгүй код → тохироогүй орлого.
         self.assertEqual((res.matched, res.review, res.unmatched), (1, 1, 1))
 
-        order2 = self.guest_order(1)
+        order2 = self.guest_order(1, "second@gmail.com", "99114455")
         txn = BankTransaction.objects.get(description="TZZZZZZ")
         manual_match(txn, order2["payment_code"], user=None)
         txn.refresh_from_db()
@@ -340,11 +365,13 @@ class StatementImportTests(BaseCase):
         order = self.guest_order(2)
         staff = User.objects.create_user("staff@gmail.com", "99998888", "Str0ng-pass!", is_staff=True)
 
-        with self.captureOnCommitCallbacks(execute=True):
-            import_statement(parse_statement(make_statement([("2026-12-01 10:00:00", 60000, 0, "", f"{order['payment_code'].lower()} tasalbar")]), ACCOUNT), file_name="d.xlsx")
+        import_statement(parse_statement(make_statement([("2026-12-01 10:00:00", 60000, 0, "", f"{order['payment_code'].lower()} tasalbar")]), ACCOUNT), file_name="d.xlsx")
+        # Импорт имэйл хүлээхгүй — worker илгээнэ.
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(send_pending_ticket_emails(), 1)
         ticket = Ticket.objects.get()
         self.assertRegex(ticket.number, r"^[A-Z2-9]{8}$")
-        self.assertEqual((ticket.quantity, ticket.phone, ticket.email, ticket.user), (2, "99112233", "guest@gmail.com", None))
+        self.assertEqual((ticket.quantity, ticket.phone, ticket.email, ticket.user), (2, "99112233", "guest@gmail.com", self.buyer()))
 
         # Имэйл: 8 оронтой дугаар + QR (PNG) хавсралт.
         self.assertEqual(len(mail.outbox), 1)
@@ -388,11 +415,12 @@ class StatementImportTests(BaseCase):
         user = User.objects.create_user("buyer@gmail.com", "95550000", "Str0ng-pass!")
         self.client.force_authenticate(user)
         order = self.client.post(f"{API}/tickets/orders/", {"ticket_type": self.ticket_type.id, "quantity": 1}, format="json").json()
-        self.assertEqual(self.client.get(f"{API}/tickets/my/").json(), [])  # pending харагдахгүй
+        mine = self.client.get(f"{API}/tickets/my/").json()
+        self.assertEqual([(o["status"], o["ticket"]) for o in mine], [("pending", None)])  # QR төлбөрийн дараа
         from django.core import mail
 
-        with self.captureOnCommitCallbacks(execute=True):
-            import_statement(parse_statement(make_statement([("2026-12-01 10:00:00", 30000, 0, "", order["payment_code"])]), ACCOUNT), file_name="u.xlsx")
+        import_statement(parse_statement(make_statement([("2026-12-01 10:00:00", 30000, 0, "", order["payment_code"])]), ACCOUNT), file_name="u.xlsx")
+        send_pending_ticket_emails()
         # Бүртгэлтэй хэрэглэгчийн имэйл рүү QR тасалбар явна.
         self.assertEqual([m.to for m in mail.outbox], [["buyer@gmail.com"]])
         mine = self.client.get(f"{API}/tickets/my/").json()[0]
