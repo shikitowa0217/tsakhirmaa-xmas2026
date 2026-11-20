@@ -100,6 +100,17 @@ export default function Header() {
                   </Link>
                   <button
                     type="button"
+                    className={styles.menuLink}
+                    onClick={() => {
+                      openAuth("reset");
+                      setMenu(false);
+                      setOpen(false);
+                    }}
+                  >
+                    Нууц үг солих
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       logout();
                       setMenu(false);

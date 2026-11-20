@@ -7,9 +7,11 @@ import { api, ApiError, request } from "./api";
 export type User = { id: number; email: string; phone: string; full_name: string; is_staff: boolean };
 type Tokens = { access: string; refresh: string };
 type AuthResponse = Tokens & { user: User };
-export type AuthMode = "login" | "register";
+export type AuthMode = "login" | "register" | "reset";
 
 export type RegisterInput = { full_name: string; email: string; phone: string; password: string };
+export type ResetChannel = "email" | "sms";
+export type ResetRequest = { channel: ResetChannel; expires_in: number; resend_in: number };
 
 type AuthContextValue = {
   user: User | null;
@@ -19,6 +21,10 @@ type AuthContextValue = {
   closeAuth: () => void;
   login: (identifier: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  /** Имэйл эсвэл утас руу нууц үг сэргээх 6 оронтой код илгээнэ. */
+  requestPasswordReset: (identifier: string) => Promise<ResetRequest>;
+  /** Код зөв бол шинэ нууц үгийг тавьж нэвтэрнэ (бусад төхөөрөмж дээрх нэвтрэлт хүчингүй болно). */
+  confirmPasswordReset: (identifier: string, code: string, password: string) => Promise<void>;
   /** Баталгаажуулалт асууж, зөвшөөрвөл гараад хуудсыг refresh хийнэ. */
   logout: () => void;
   authApi: <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -136,6 +142,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [setSession],
   );
 
+  const requestPasswordReset = useCallback(
+    (identifier: string) =>
+      api<ResetRequest>("/auth/password-reset/request/", { method: "POST", body: JSON.stringify({ identifier }) }),
+    [],
+  );
+
+  const confirmPasswordReset = useCallback(
+    async (identifier: string, code: string, password: string) => {
+      const res = await api<AuthResponse>("/auth/password-reset/confirm/", {
+        method: "POST",
+        body: JSON.stringify({ identifier, code, password }),
+      });
+      setSession({ access: res.access, refresh: res.refresh }, res.user);
+    },
+    [setSession],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -145,11 +168,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       closeAuth: () => setModal(null),
       login,
       register,
+      requestPasswordReset,
+      confirmPasswordReset,
       logout: () => setConfirmLogout(true),
       authApi: (path, init) => authApi(path, init),
       authFetch: (path, init) => authFetch(path, init),
     }),
-    [user, ready, modal, login, register, authApi, authFetch],
+    [user, ready, modal, login, register, requestPasswordReset, confirmPasswordReset, authApi, authFetch],
   );
 
   return (

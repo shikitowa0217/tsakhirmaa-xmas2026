@@ -142,3 +142,75 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+.switch button:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.forgot {
+  margin-top: -6px;
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.forgot button {
+  border: 0;
+  background: none;
+  color: var(--btn);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hint {
+  color: var(--text-dim);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.hint strong {
+  color: var(--text);
+}
+
+.code {
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: 0.5em;
+  text-align: center;
+}
+
+.channels {
+  display: grid;
+  gap: 8px;
+}
+
+.channels button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: rgba(1, 14, 36, 0.55);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.channels button span {
+  font-weight: 800;
+}
+
+.channels button small {
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.channels .channelActive {
+  border-color: var(--btn);
+  background: rgba(244, 247, 251, 0.1);
+}

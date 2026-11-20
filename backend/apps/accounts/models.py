@@ -53,3 +53,29 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return f"{self.email} ({self.phone})"
+
+
+class PasswordResetCode(models.Model):
+    """Нууц үг сэргээх нэг удаагийн код (OTP). Кодыг өөрийг нь биш, зөвхөн HMAC-ийг хадгална."""
+
+    class Channel(models.TextChoices):
+        EMAIL = "email", "Имэйл"
+        SMS = "sms", "SMS"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_reset_codes")
+    channel = models.CharField(max_length=8, choices=Channel.choices)
+    salt = models.CharField(max_length=32)
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    request_ip = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Нууц үг сэргээх код"
+        verbose_name_plural = "Нууц үг сэргээх кодууд"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user_id} {self.channel} {self.created_at:%Y-%m-%d %H:%M}"

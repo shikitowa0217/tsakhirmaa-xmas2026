@@ -108,12 +108,19 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"anon": "120/hour"},
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "120/hour",
+        # Нууц үг сэргээх: IP тус бүрээр (хэрэглэгч тус бүрийн хязгаар apps/accounts/otp.py-д).
+        "otp_request": "10/hour",
+        "otp_confirm": "30/hour",
+    },
 }
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=14),
+    # Token дотор нууц үгийн hash-ийн хэсгийг хадгална: нууц үг солигдмогц хуучин бүх token хүчингүй болно.
+    "CHECK_REVOKE_TOKEN": True,
 }
 
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
@@ -170,6 +177,12 @@ SITE_URL = env("SITE_URL", default="https://tsahirmaa-haru.com").rstrip("/")
 # Тасалбарын QR-ийг шифрлэх түлхүүр (Fernet, 32 byte base64). Хоосон бол SECRET_KEY-ээс гаргана.
 # Production-д тусад нь тогтмол утга өгвөл SECRET_KEY солигдсон ч QR хүчинтэй хэвээр үлдэнэ.
 TICKET_QR_KEY = env("TICKET_QR_KEY", default="")
+
+# Нууц үг сэргээх OTP-ийн хүчинтэй хугацаа (минут).
+PASSWORD_RESET_OTP_TTL_MINUTES = env.int("PASSWORD_RESET_OTP_TTL_MINUTES", default=10)
+# SMS илгээх API. {phone}, {msg}-ийг URL-encode хийж орлуулна. Хоосон бол SMS-ийг консол руу хэвлэнэ (local).
+SMS_API_URL = env("SMS_API_URL", default="http://main.toozaa.mn:8010/auth1/getSms/{phone}/?sms={msg}&call_from=erp")
+SMS_TIMEOUT = env.int("SMS_TIMEOUT", default=10)
 
 # Төлөгдөөгүй захиалга 2 хоногийн дараа устгагдана.
 UNPAID_ORDER_TTL_HOURS = env.int("UNPAID_ORDER_TTL_HOURS", default=48)

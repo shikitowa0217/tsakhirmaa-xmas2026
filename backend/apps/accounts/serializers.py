@@ -58,3 +58,18 @@ class LoginSerializer(serializers.Serializer):
 def tokens_for(user):
     refresh = RefreshToken.for_user(user)
     return {"refresh": str(refresh), "access": str(refresh.access_token)}
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    identifier = serializers.CharField(max_length=254, help_text="Имэйл эсвэл утасны дугаар")
+
+    def validate_identifier(self, value):
+        value = value.strip()
+        if "@" not in value:
+            validate_phone(value)
+        return value
+
+
+class PasswordResetConfirmSerializer(PasswordResetRequestSerializer):
+    code = serializers.CharField(max_length=12)
+    password = serializers.CharField(write_only=True, min_length=8, max_length=128)
