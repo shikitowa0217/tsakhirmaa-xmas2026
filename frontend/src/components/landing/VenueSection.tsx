@@ -1,4 +1,4 @@
-import { DETAILS_TBA, EVENT, MAP } from "@/lib/event";
+import { EVENT, MAP, VENUE_TBA } from "@/lib/event";
 import s from "./Section.module.css";
 import v from "./VenueSection.module.css";
 
@@ -18,7 +18,7 @@ export default function VenueSection() {
         {EVENT.venue}
       </h2>
 
-      {DETAILS_TBA ? (
+      {VENUE_TBA ? (
         <p className={v.address}>Өдөрлөг болох газрыг удахгүй зарлана.</p>
       ) : (
         <>

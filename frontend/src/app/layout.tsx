@@ -12,7 +12,7 @@ const font = Montserrat({
 
 export const metadata: Metadata = {
   title: "Cosplay X-Mas with Tsakhirmaa",
-  description: "Cosplay X-Mas with Tsakhirmaa — анимэ, поп соёл, косплэйн зул сарын өдөрлөг. Огноо, байршил тун удахгүй.",
+  description: "Cosplay X-Mas with Tsakhirmaa — анимэ, поп соёл, косплэйн зул сарын өдөрлөг. 2027 оны 1 сарын 17. Байршил тун удахгүй.",
 };
 
 export const viewport: Viewport = {

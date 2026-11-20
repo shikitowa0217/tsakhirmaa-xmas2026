@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { Contest } from "@/lib/api";
-import { DETAILS_TBA, EVENT, SOON } from "@/lib/event";
+import { DATE_TBA, EVENT, SOON, VENUE_TBA } from "@/lib/event";
 import { dateOnly, money } from "@/lib/format";
 import r from "./CosplayRules.module.css";
 
@@ -75,9 +75,9 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
       text: "Үзүүлбэрийн аяа болон зохиолоо сайтын «Бүртгэл» хэсэгт байршуулна.",
     },
     {
-      date: DETAILS_TBA ? null : "2026-12-20T12:00:00+08:00",
+      date: DATE_TBA ? null : "2027-01-17T12:00:00+08:00",
       title: "Тэмцээн",
-      text: DETAILS_TBA ? "Тайзны үзүүлбэр" : `${EVENT.venue} · тайзны үзүүлбэр`,
+      text: VENUE_TBA ? "Тайзны үзүүлбэр" : `${EVENT.venue} · тайзны үзүүлбэр`,
       always: true,
     },
   ].filter((t) => t.date || t.always);
@@ -99,7 +99,7 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
           <span className={r.factIcon}>{ICONS.calendar}</span>
           <span className={r.factLabel}>Хэзээ, хаана</span>
           <strong>{EVENT.dateLabel}</strong>
-          {!DETAILS_TBA && <small>{EVENT.venue}</small>}
+          {!VENUE_TBA && <small>{EVENT.venue}</small>}
         </div>
         <div className={r.fact}>
           <span className={r.factIcon}>{ICONS.team}</span>

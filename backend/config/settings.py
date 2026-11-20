@@ -160,8 +160,9 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="") or (
 )
 EMAIL_TIMEOUT = 15
 EVENT_ORGANIZER = env("EVENT_ORGANIZER", default="Цахирмаа Хавар НҮТББ")
-# Огноо, байршил зарлагдаагүй үед имэйлд «тун удахгүй» гэж бичнэ (frontend: DETAILS_TBA).
-EVENT_DETAILS_TBA = env.bool("EVENT_DETAILS_TBA", default=True)
+# Огноо / байршил зарлагдаагүй үед имэйлд «тун удахгүй» гэж бичнэ (frontend: DATE_TBA, VENUE_TBA).
+EVENT_DATE_TBA = env.bool("EVENT_DATE_TBA", default=False)
+EVENT_VENUE_TBA = env.bool("EVENT_VENUE_TBA", default=True)
 
 # Имэйл доторх холбоосын үндсэн хаяг (QR зургийн холбоос г.м.)
 SITE_URL = env("SITE_URL", default="https://tsahirmaa-haru.com").rstrip("/")

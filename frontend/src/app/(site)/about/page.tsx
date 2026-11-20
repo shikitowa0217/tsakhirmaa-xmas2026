@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ABOUT_ENABLED, CONTACT, DETAILS_TBA, EVENT, MAP, ORGANIZER, img } from "@/lib/event";
+import { ABOUT_ENABLED, CONTACT, EVENT, MAP, VENUE_TBA, ORGANIZER, img } from "@/lib/event";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
@@ -33,7 +33,7 @@ export default function AboutPage() {
           <div>
             <dt>Байршил</dt>
             <dd>
-              {DETAILS_TBA ? (
+              {VENUE_TBA ? (
                 EVENT.address
               ) : (
                 <a href={MAP.link} target="_blank" rel="noopener noreferrer">

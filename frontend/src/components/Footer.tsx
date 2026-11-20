@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CONTACT, COPYRIGHT, DETAILS_TBA, EVENT, ORGANIZER, SOON, img } from "@/lib/event";
+import { CONTACT, COPYRIGHT, EVENT, VENUE_TBA, ORGANIZER, img } from "@/lib/event";
 import styles from "./Footer.module.css";
 
 const svg = (children: ReactNode) => (
@@ -45,7 +45,7 @@ export default function Footer() {
             <p className={styles.event}>
               {EVENT.name}
               <br />
-              {DETAILS_TBA ? SOON : `${EVENT.when} · ${EVENT.venue}`}
+              {VENUE_TBA ? EVENT.when : `${EVENT.when} · ${EVENT.venue}`}
             </p>
           </div>
         </div>
