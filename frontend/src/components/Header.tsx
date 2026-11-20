@@ -98,6 +98,11 @@ export default function Header() {
                   <Link href="/contest/cosplay/registration" className={styles.menuLink} onClick={() => { setMenu(false); setOpen(false); }}>
                     Тэмцээний бүртгэл
                   </Link>
+                  {(user.is_staff || user.is_contest_manager) && (
+                    <Link href="/desk" className={styles.menuLink} onClick={() => { setMenu(false); setOpen(false); }}>
+                      Бүртгэл хариуцах самбар
+                    </Link>
+                  )}
                   <button
                     type="button"
                     className={styles.menuLink}

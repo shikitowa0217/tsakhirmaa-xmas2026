@@ -24,12 +24,12 @@ class UserCreationForm(forms.ModelForm):
 class UserAdmin(BaseUserAdmin):
     add_form = UserCreationForm
     ordering = ["-date_joined"]
-    list_display = ["email", "phone", "full_name", "is_staff", "date_joined"]
+    list_display = ["email", "phone", "full_name", "is_staff", "is_contest_manager", "date_joined"]
     search_fields = ["email", "phone", "full_name"]
-    list_filter = ["is_staff", "is_active"]
+    list_filter = ["is_staff", "is_contest_manager", "is_active"]
     fieldsets = [
         (None, {"fields": ["email", "phone", "full_name", "password"]}),
-        ("Эрх", {"fields": ["is_active", "is_staff", "is_superuser", "groups", "user_permissions"]}),
+        ("Эрх", {"fields": ["is_active", "is_staff", "is_contest_manager", "is_superuser", "groups", "user_permissions"]}),
         ("Огноо", {"fields": ["last_login", "date_joined"]}),
     ]
     add_fieldsets = [(None, {"fields": ["email", "phone", "full_name", "password"]})]

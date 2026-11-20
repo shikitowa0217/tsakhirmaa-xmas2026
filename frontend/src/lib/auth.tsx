@@ -4,7 +4,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { api, ApiError, request } from "./api";
 
-export type User = { id: number; email: string; phone: string; full_name: string; is_staff: boolean };
+export type User = {
+  id: number;
+  email: string;
+  phone: string;
+  full_name: string;
+  is_staff: boolean;
+  /** Тэмцээний бүртгэлийн самбарт (/desk) хандах эрх */
+  is_contest_manager: boolean;
+};
 type Tokens = { access: string; refresh: string };
 type AuthResponse = Tokens & { user: User };
 export type AuthMode = "login" | "register" | "reset";

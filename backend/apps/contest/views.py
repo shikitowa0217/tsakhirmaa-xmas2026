@@ -17,6 +17,7 @@ from .models import (
     Contest, ContestRegistration,
     MaterialsStatus,
 )
+from .desk import can_manage_contests
 from .serializers import FORM_SERIALIZERS, ContestSerializer, shared_registration_data
 
 
@@ -126,13 +127,13 @@ class MaterialsUploadView(APIView):
 
 
 class MaterialsDownloadView(APIView):
-    """Ая/бичлэг, зохиол татах — бүртгэл эзэмшигч эсвэл админ."""
+    """Ая/бичлэг, зохиол татах — бүртгэл эзэмшигч, админ эсвэл тэмцээн хариуцагч."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk, kind):
         reg = get_object_or_404(ContestRegistration, pk=pk)
-        if reg.user_id != request.user.id and not request.user.is_staff:
+        if reg.user_id != request.user.id and not can_manage_contests(request.user):
             raise PermissionDenied()
         f = {"audio": reg.audio_file, "script": reg.script_file}.get(kind)
         if not f:

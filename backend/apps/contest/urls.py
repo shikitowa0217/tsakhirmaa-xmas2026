@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import desk, views
 
 urlpatterns = [
     path("", views.ContestListView.as_view()),
@@ -8,5 +8,9 @@ urlpatterns = [
     path("team/<str:token>/", views.SharedRegistrationView.as_view()),
     path("registrations/<int:pk>/materials/", views.MaterialsUploadView.as_view()),
     path("registrations/<int:pk>/materials/<str:kind>/", views.MaterialsDownloadView.as_view()),
+    # Тэмцээн хариуцагчийн самбар — "<slug>/registrations/"-аас өмнө байх ёстой.
+    path("desk/registrations/", desk.DeskRegistrationsView.as_view()),
+    path("desk/registrations/<int:pk>/review/", desk.DeskMaterialsReviewView.as_view()),
+    path("desk/export/", desk.DeskExportView.as_view()),
     path("<slug:slug>/registrations/", views.ContestRegistrationCreateView.as_view()),
 ]

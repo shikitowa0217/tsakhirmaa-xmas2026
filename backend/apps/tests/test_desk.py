@@ -1,0 +1,93 @@
+import io
+import shutil
+import tempfile
+
+from django.core.files.base import ContentFile
+from django.test import override_settings
+from openpyxl import load_workbook
+
+from apps.accounts.models import User
+from apps.contest.models import ContestRegistration
+
+from .test_flows import API, BaseCase
+
+DESK = f"{API}/contest/desk"
+
+
+class DeskTests(BaseCase):
+    def setUp(self):
+        super().setUp()
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        media = override_settings(MEDIA_ROOT=self.media)
+        media.enable()
+        self.addCleanup(media.disable)
+        r = self.contest(count=4)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.reg = ContestRegistration.objects.get()
+        self.manager = User.objects.create_user("desk@gmail.com", "88990011", "Str0ng-pass!", is_contest_manager=True)
+        self.client.force_authenticate(None)
+
+    def as_user(self, user):
+        self.client.force_authenticate(user)
+
+    def test_access(self):
+        self.assertEqual(self.client.get(f"{DESK}/registrations/").status_code, 401)
+        self.as_user(self.contestant)
+        self.assertEqual(self.client.get(f"{DESK}/registrations/").status_code, 403)
+        self.as_user(self.manager)
+        self.assertEqual(self.client.get(f"{DESK}/registrations/").status_code, 200)
+        # Хариуцагч бусад админ хэсэгт хандахгүй
+        self.assertEqual(self.client.get(f"{API}/admin/dashboard/").status_code, 403)
+        self.assertEqual(self.client.get(f"{API}/admin/registrations/").status_code, 403)
+        staff = User.objects.create_user("admin@gmail.com", "88990022", "Str0ng-pass!", is_staff=True)
+        self.as_user(staff)
+        self.assertEqual(self.client.get(f"{DESK}/registrations/").status_code, 200)
+
+    def test_list_and_summary(self):
+        self.as_user(self.manager)
+        d = self.client.get(f"{DESK}/registrations/").json()
+        self.assertEqual(d["summary"]["teams"], 1)
+        self.assertEqual(d["summary"]["members"], 4)
+        self.assertEqual(d["summary"]["materials_none"], 1)
+        row = d["results"][0]
+        self.assertEqual(row["team_name"], "Snow Team")
+        self.assertEqual(row["performance_label"], "3 мин")
+        self.assertEqual(len(row["members"]), 4)
+        self.assertNotIn("payments", row)  # гүйлгээний дэлгэрэнгүй харагдахгүй
+
+    def test_cancelled_registrations_are_hidden(self):
+        ContestRegistration.objects.update(status="cancelled")
+        self.as_user(self.manager)
+        self.assertEqual(self.client.get(f"{DESK}/registrations/").json()["summary"]["teams"], 0)
+
+    def test_review_and_download(self):
+        self.as_user(self.manager)
+        url = f"{DESK}/registrations/{self.reg.id}/review/"
+        self.assertEqual(self.client.post(url, {"status": "approved"}, format="json").status_code, 400)  # файлгүй
+        self.reg.audio_file.save("audio.mp3", ContentFile(b"ID3 test"), save=True)
+        self.assertEqual(self.client.post(url, {"status": "rejected"}, format="json").status_code, 400)  # тайлбаргүй
+        r = self.client.post(url, {"status": "rejected", "note": "Ая тасарч байна"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["materials_status"], "rejected")
+        r = self.client.post(url, {"status": "approved"}, format="json")
+        self.assertEqual(r.json()["materials_status"], "approved")
+        r = self.client.get(f"{API}/contest/registrations/{self.reg.id}/materials/audio/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(b"".join(r.streaming_content), b"ID3 test")
+
+    def test_export_xlsx(self):
+        self.as_user(self.manager)
+        r = self.client.get(f"{DESK}/export/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("attachment", r["Content-Disposition"])
+        wb = load_workbook(io.BytesIO(r.content))
+        self.assertEqual(wb.sheetnames, ["Багууд", "Гишүүд"])
+        self.assertEqual(wb["Багууд"]["B2"].value, "Snow Team")
+        self.assertEqual(wb["Гишүүд"].max_row, 5)  # толгой + 4 гишүүн
+
+    def test_cannot_grant_self_manager_role(self):
+        self.as_user(self.contestant)
+        self.client.patch(f"{API}/auth/me/", {"is_contest_manager": True}, format="json")
+        self.contestant.refresh_from_db()
+        self.assertFalse(self.contestant.is_contest_manager)

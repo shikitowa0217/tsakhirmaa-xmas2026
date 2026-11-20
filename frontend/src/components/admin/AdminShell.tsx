@@ -10,6 +10,7 @@ import styles from "./admin.module.css";
 const NAV = [
   { href: "/admin", label: "Хянах самбар" },
   { href: "/admin/contests", label: "Тэмцээн" },
+  { href: "/desk", label: "Бүртгэлийн самбар" },
   { href: "/admin/tickets", label: "Тасалбар" },
   { href: "/admin/program", label: "Хөтөлбөр" },
   { href: "/admin/faq", label: "Асуулт хариулт" },

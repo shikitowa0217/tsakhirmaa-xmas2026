@@ -34,6 +34,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     full_name = models.CharField("Нэр", max_length=150, blank=True)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
+    is_contest_manager = models.BooleanField(
+        "Тэмцээн хариуцагч", default=False,
+        help_text="Зөвхөн тэмцээний бүртгэлийн самбарт (/xmas2026/desk) хандана. Бусад админ хэсэгт хандахгүй.",
+    )
     date_joined = models.DateTimeField(default=timezone.now)
 
     objects = UserManager()

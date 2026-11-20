@@ -14,7 +14,8 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.contest.models import Contest, ContestRegistration, MaterialsStatus
+from apps.contest.desk import review_materials
+from apps.contest.models import Contest, ContestRegistration
 from apps.events.models import FaqItem, ProgramItem
 from apps.events.services import current_event
 from apps.payments.models import BankStatement, BankTransaction, Expense, ExpenseCategory, Payment, TxnStatus
@@ -223,17 +224,7 @@ class RegistrationViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     def materials_review(self, request, pk=None):
         """Ая, зохиолыг баталгаажуулах эсвэл засуулахаар буцаах."""
         reg = self.get_object()
-        decision = request.data.get("status")
-        if decision not in (MaterialsStatus.APPROVED, MaterialsStatus.REJECTED):
-            raise ValidationError({"status": "approved эсвэл rejected байна."})
-        if not (reg.audio_file or reg.script_file):
-            raise ValidationError("Илгээсэн файл алга.")
-        note = (request.data.get("note") or "").strip()
-        if decision == MaterialsStatus.REJECTED and not note:
-            raise ValidationError({"note": "Юуг засах шаардлагатайг бичнэ үү."})
-        reg.materials_status = decision
-        reg.materials_note = note
-        reg.save(update_fields=["materials_status", "materials_note"])
+        review_materials(reg, request.data.get("status"), request.data.get("note"))
         return Response(self.get_serializer(reg).data)
 
 
