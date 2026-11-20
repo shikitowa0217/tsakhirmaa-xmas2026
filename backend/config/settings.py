@@ -45,6 +45,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.middleware.RealIpMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -110,10 +111,21 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "120/hour",
-        # Нууц үг сэргээх: IP тус бүрээр (хэрэглэгч тус бүрийн хязгаар apps/accounts/otp.py-д).
-        "otp_request": "10/hour",
+        # OTP илгээх (бүртгэл, нууц үг сэргээх), шалгах — IP тус бүрээр.
+        # Хүлээн авагч (имэйл/утас) тус бүрийн хязгаар apps/accounts/otp.py-д.
+        "otp_request": "20/hour",
         "otp_confirm": "30/hour",
     },
+    # IP-г зөвхөн REMOTE_ADDR-ээс (RealIpMiddleware X-Real-IP-ээр тавьсан) авна. X-Forwarded-For-т итгэхгүй.
+    "NUM_PROXIES": 0,
+}
+
+# Throttle-ийн тоолуурыг gunicorn-ийн бүх worker хооронд хуваалцахын тулд DB cache (createcachetable).
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
 }
 
 SIMPLE_JWT = {
@@ -143,6 +155,22 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
 }
+
+# Алдааны мониторинг (Sentry). SENTRY_DSN хоосон бол идэвхгүй.
+# ERROR түвшний log (OTP/имэйл илгээж чадаагүй, worker-ийн алдаа) болон 500 алдаа Sentry-д очно.
+SENTRY_DSN = env("SENTRY_DSN", default="")
+if SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=env("SENTRY_ENVIRONMENT", default="production"),
+        traces_sample_rate=env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0),
+        # Хувийн мэдээлэл, нууц үг, OTP код Sentry-д очихгүй:
+        send_default_pii=False,  # IP, cookie, хэрэглэгчийн мэдээлэл
+        max_request_body_size="never",  # POST бие (нууц үг, код)
+        include_local_variables=False,  # stack trace доторх хувьсагчид (код, QR токен)
+    )
 
 # Төлбөр хүлээн авах данс (хэрэглэгчид харуулна, хуулга импортлоход шалгана).
 PAYMENT_BANK_NAME = env("PAYMENT_BANK_NAME", default="Худалдаа хөгжлийн банк")
@@ -178,11 +206,13 @@ SITE_URL = env("SITE_URL", default="https://tsahirmaa-haru.com").rstrip("/")
 # Production-д тусад нь тогтмол утга өгвөл SECRET_KEY солигдсон ч QR хүчинтэй хэвээр үлдэнэ.
 TICKET_QR_KEY = env("TICKET_QR_KEY", default="")
 
-# Нууц үг сэргээх OTP-ийн хүчинтэй хугацаа (минут).
-PASSWORD_RESET_OTP_TTL_MINUTES = env.int("PASSWORD_RESET_OTP_TTL_MINUTES", default=10)
-# SMS илгээх API. {phone}, {msg}-ийг URL-encode хийж орлуулна. Хоосон бол SMS-ийг консол руу хэвлэнэ (local).
-SMS_API_URL = env("SMS_API_URL", default="http://main.toozaa.mn:8010/auth1/getSms/{phone}/?sms={msg}&call_from=erp")
+# OTP (бүртгэл баталгаажуулах, нууц үг сэргээх)-ийн хүчинтэй хугацаа (минут).
+OTP_TTL_MINUTES = env.int("OTP_TTL_MINUTES", default=env.int("PASSWORD_RESET_OTP_TTL_MINUTES", default=10))
+# SMS илгээх API. {phone}, {msg}-ийг URL-encode хийж орлуулна. Хоосон бол SMS-ийг консол руу хэвлэнэ.
+# Local (DEBUG) үед анхдагчаар хоосон — туршилтын үеэр санамсаргүй дугаар руу жинхэнэ SMS явахгүй.
+SMS_GATEWAY_URL = "http://main.toozaa.mn:8010/auth1/getSms/{phone}/?sms={msg}&call_from=erp"
+SMS_API_URL = env("SMS_API_URL", default="" if DEBUG else SMS_GATEWAY_URL)
 SMS_TIMEOUT = env.int("SMS_TIMEOUT", default=10)
 
-# Төлөгдөөгүй захиалга 2 хоногийн дараа устгагдана.
-UNPAID_ORDER_TTL_HOURS = env.int("UNPAID_ORDER_TTL_HOURS", default=48)
+# Төлөгдөөгүй захиалга 12 цагийн дараа цуцлагдана.
+UNPAID_ORDER_TTL_HOURS = env.int("UNPAID_ORDER_TTL_HOURS", default=12)

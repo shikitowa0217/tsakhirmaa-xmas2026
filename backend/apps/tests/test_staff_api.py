@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import User
 from apps.events.models import Event
 from apps.payments.models import Expense
+from apps.tickets.emails import send_pending_ticket_emails
 from apps.tickets.models import TicketType
 from apps.tickets.services import create_order
 
@@ -36,7 +37,8 @@ class StaffApiTests(TestCase):
             "sales_end": (timezone.now() + timedelta(days=10)).isoformat(),
         }, format="json")
         self.assertEqual(r.status_code, 201, r.content)
-        order = create_order(ticket_type_id=r.json()["id"], quantity=2, phone="99112233", email="a@gmail.com")
+        buyer = User.objects.create_user("a@gmail.com", "99112233", "Str0ng-pass!")
+        order = create_order(ticket_type_id=r.json()["id"], quantity=2, user=buyer)
 
         contest = self.client.get(f"{API}/contests/").json()[0]
         r = self.client.patch(f"{API}/contests/{contest['id']}/", {"fee": 25000, "registration_open": True}, format="json")
@@ -104,11 +106,11 @@ class StaffApiTests(TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("олдсонгүй", str(r.json()))
 
-        with self.captureOnCommitCallbacks(execute=True):
-            r = self.client.post(f"{API}/orders/gift/", {
-                "ticket_type": tt.id, "quantity": 2, "user": "GUEST@example.com", "note": "Ивээн тэтгэгч",
-            }, format="json")
+        r = self.client.post(f"{API}/orders/gift/", {
+            "ticket_type": tt.id, "quantity": 2, "user": "GUEST@example.com", "note": "Ивээн тэтгэгч",
+        }, format="json")
         self.assertEqual(r.status_code, 201, r.content)
+        send_pending_ticket_emails()
         o = r.json()
         self.assertTrue(o["is_gift"])
         self.assertEqual((o["status"], o["amount_due"], o["email"], o["issued_by"]), ("paid", 0, "guest@example.com", "staff@gmail.com"))

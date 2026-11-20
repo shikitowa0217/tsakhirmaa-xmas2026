@@ -11,12 +11,17 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "email", "phone", "full_name", "is_staff", "is_contest_manager"]
-        read_only_fields = ["id", "is_staff", "is_contest_manager"]
+        fields = ["id", "email", "phone", "full_name", "is_staff", "is_contest_manager", "is_gate_staff"]
+        # Имэйл, утсыг OTP-оор баталгаажуулдаг тул энд баталгаажуулалтгүйгээр солихгүй.
+        read_only_fields = ["id", "email", "phone", "is_staff", "is_contest_manager", "is_gate_staff"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, min_length=8)
+    """Бүртгэлийн мэдээллийг шалгана. Хэрэглэгч OTP баталгаажсаны дараа registration.verify-д үүснэ."""
+
+    password = serializers.CharField(write_only=True, min_length=8, max_length=128)
+    # +976, зай, зураастай оруулж болно — validate_phone хэвийн болгоод 8 оронтой эсэхийг шалгана.
+    phone = serializers.CharField(max_length=20)
 
     class Meta:
         model = User
@@ -38,9 +43,6 @@ class RegisterSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         validate_password(attrs["password"], User(email=attrs["email"], phone=attrs["phone"]))
         return attrs
-
-    def create(self, validated_data):
-        return User.objects.create_user(**validated_data)
 
 
 class LoginSerializer(serializers.Serializer):

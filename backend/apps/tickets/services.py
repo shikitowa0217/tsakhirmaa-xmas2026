@@ -9,22 +9,43 @@ from .models import OrderStatus, Ticket, TicketOrder, TicketType
 from .qr import read_qr_token
 
 
-def delete_expired_orders() -> int:
-    """2 хоногийн дотор төлөгдөөгүй (pending) захиалгыг устгаж, хязгаарыг чөлөөлнө.
+def cancel_expired_orders() -> int:
+    """Төлөх хугацаа (UNPAID_ORDER_TTL_HOURS) дууссан pending захиалгыг цуцалж, хязгаарыг чөлөөлнө.
 
-    Хэсэгчлэн ч гэсэн төлбөр орсон захиалгыг устгахгүй (админ шийднэ).
+    Устгахгүй — хэрэглэгч «Миний тасалбар»-т «Цуцлагдсан» гэж харна. Хожим төлбөр орвол хуулга
+    импортлоход «цуцлагдсан захиалгад төлбөр орсон» гэж админд шалгуулна.
+    Хэсэгчлэн ч гэсэн төлбөр орсон захиалгыг цуцлахгүй (админ шийднэ).
     """
-    qs = TicketOrder.objects.filter(status=OrderStatus.PENDING, expires_at__lt=timezone.now(), payments__isnull=True)
-    count, _ = qs.delete()
-    return count
+    ids = list(
+        TicketOrder.objects.filter(status=OrderStatus.PENDING, expires_at__lt=timezone.now(), payments__isnull=True)
+        .values_list("pk", flat=True)
+    )
+    return TicketOrder.objects.filter(pk__in=ids).update(status=OrderStatus.CANCELLED)
 
 
 # Хуучин нэрийг (cron команд, дуудлагууд) хадгална.
-expire_unpaid_orders = delete_expired_orders
+expire_unpaid_orders = cancel_expired_orders
+
+
+def pending_order_for(user) -> TicketOrder | None:
+    return TicketOrder.objects.filter(user=user, status=OrderStatus.PENDING).first()
 
 
 @transaction.atomic
-def create_order(*, ticket_type_id, quantity, user=None, phone="", email="") -> TicketOrder:
+def create_order(*, ticket_type_id, quantity, user) -> TicketOrder:
+    """Зөвхөн нэвтэрсэн хэрэглэгч захиална. Нэг хүнд нэгээс илүү төлөгдөөгүй захиалга байхгүй."""
+    if user is None or not user.is_authenticated:
+        raise ValidationError({"detail": "Тасалбар захиалахын тулд нэвтэрнэ үү."})
+    # Нэг хэрэглэгчийн зэрэг ирсэн хүсэлтүүд хоёр захиалга үүсгэхгүйн тулд мөрийг түгжинэ.
+    type(user).objects.select_for_update().filter(pk=user.pk).first()
+    cancel_expired_orders()
+    pending = pending_order_for(user)
+    if pending is not None:
+        raise ValidationError({
+            "detail": f"Танд төлөгдөөгүй захиалга ({pending.payment_code}) байна. "
+            "Түүнийг төлөх эсвэл цуцалсны дараа шинээр захиална уу.",
+            "pending_code": pending.payment_code,
+        })
     # Нэг төрлийн тасалбарыг зэрэг зарахад хязгаар хэтрэхээс сэргийлж мөрийг түгжинэ.
     ticket_type = TicketType.objects.select_for_update().filter(pk=ticket_type_id).first()
     if ticket_type is None or not ticket_type.is_on_sale:
@@ -35,16 +56,11 @@ def create_order(*, ticket_type_id, quantity, user=None, phone="", email="") -> 
         # Үлдсэн тоог олон нийтэд ил гаргахгүй.
         raise ValidationError({"quantity": "Хүссэн тоогоор тасалбар үлдээгүй байна. Тоогоо багасгаж үзнэ үү."})
 
-    if user is not None and user.is_authenticated:
-        phone, email = user.phone, user.email
-    else:
-        user = None
-
     order = TicketOrder.objects.create(
         ticket_type=ticket_type,
         user=user,
-        phone=phone,
-        email=email,
+        phone=user.phone,
+        email=user.email,
         quantity=quantity,
         unit_price=ticket_type.price,
         amount_due=ticket_type.price * quantity,
@@ -92,7 +108,11 @@ def create_gift_order(*, ticket_type, quantity, user, note="", issued_by=None) -
 
 
 def mark_order_paid(order: TicketOrder) -> Ticket:
-    """Төлбөр баталгаажмагц тасалбар (8 оронтой дугаартай) үүсгэж, имэйлээр илгээнэ."""
+    """Төлбөр баталгаажмагц тасалбар (8 оронтой дугаартай) үүсгэнэ.
+
+    Имэйлийг энд илгээхгүй: worker (`manage.py run_worker`) email_sent_at хоосон тасалбарыг олж илгээнэ.
+    Тэгснээр олон төлбөртэй хуулга импортлоход HTTP хүсэлт SMTP-г хүлээж удаашрахгүй.
+    """
     order.status = OrderStatus.PAID
     order.paid_at = timezone.now()
     order.save(update_fields=["status", "paid_at"])
@@ -106,10 +126,25 @@ def mark_order_paid(order: TicketOrder) -> Ticket:
             "email": order.email,
         },
     )
-    from .emails import send_ticket_email
-
-    transaction.on_commit(lambda: send_ticket_email(order.pk))
     return ticket
+
+
+@transaction.atomic
+def cancel_own_order(user, payment_code: str) -> TicketOrder:
+    """Хэрэглэгч өөрийн төлөгдөөгүй захиалгыг цуцална (төлбөр огт ороогүй бол)."""
+    order = (
+        TicketOrder.objects.select_for_update()
+        .filter(user=user, payment_code=(payment_code or "").upper())
+        .first()
+    )
+    if order is None:
+        raise ValidationError({"detail": "Захиалга олдсонгүй."})
+    if order.status != OrderStatus.PENDING:
+        raise ValidationError({"detail": "Зөвхөн төлбөр хүлээгдэж буй захиалгыг цуцална."})
+    if order.payments.exists():
+        raise ValidationError({"detail": "Төлбөр орсон захиалгыг цуцлах боломжгүй. Зохион байгуулагчтай холбогдоно уу."})
+    cancel_order(order)
+    return order
 
 
 def cancel_order(order: TicketOrder) -> None:

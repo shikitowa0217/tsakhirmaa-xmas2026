@@ -214,3 +214,20 @@
   border-color: var(--btn);
   background: rgba(244, 247, 251, 0.1);
 }
+
+.resend {
+  align-self: flex-end;
+  margin-top: -8px;
+  border: 0;
+  background: none;
+  color: var(--btn);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.resend:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}

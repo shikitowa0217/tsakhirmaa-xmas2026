@@ -8,7 +8,7 @@ Docker дээр бүх зүйл ажиллана:
 | `certbot` | Let's Encrypt-ийн **үнэгүй** SSL сертификат, 12 цаг тутам автоматаар шинэчилнэ |
 | `frontend` | Next.js (standalone) |
 | `backend` | Django + gunicorn (асахдаа migration, collectstatic автоматаар) |
-| `scheduler` | 15 минут тутам 2 хоногийн дотор төлөгдөөгүй захиалгыг устгана |
+| `scheduler` | Арын worker (`run_worker`): OTP имэйл/SMS-ийн дараалал, тасалбарын QR имэйл, төлөх хугацаа дууссан захиалгыг 15 минут тутам цуцлах |
 
 **PostgreSQL нь Docker-т биш, серверийн өөр дээр суусан** (2б алхам). Контейнер дотроос `localhost` нь
 контейнер өөрөө тул backend серверийн PostgreSQL руу `host.docker.internal`-аар холбогдоно.
@@ -87,6 +87,7 @@ nano deploy/.env
 | `LETSENCRYPT_EMAIL` | Сертификатын мэдэгдэл очих имэйл |
 | `PAYMENT_ACCOUNT_HOLDER` | Дансны эзэмшигчийн нэр (сайтад харагдана) |
 | `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | Gmail хаяг / Google **App password** |
+| `SENTRY_DSN` | (Сонголттой) Алдааны мониторинг — §8б-г харна уу |
 
 > ⚠️ `TICKET_QR_KEY`-ийг тасалбар зарж эхэлсний дараа **бүү солиорой** — солибол өмнө илгээсэн бүх QR хүчингүй болно.
 > `deploy/.env`-ийн нөөцийг аюулгүй газар хадгална уу.
@@ -166,6 +167,10 @@ docker compose --env-file deploy/.env exec backend python manage.py createsuperu
 docker compose --env-file deploy/.env exec backend python manage.py send_test_email өөрийн_хаяг@gmail.com
 ```
 
+**Үүдний ажилтан (QR уншигч апп):** ердийн бүртгэлээр бүртгүүлсэн хэрэглэгчид Django admin → Хэрэглэгчид →
+«Үүдний ажилтан» (`is_gate_staff`)-ийг чагтална. Тэр зөвхөн `POST /xmas2026/api/tickets/scan/`-д хандана,
+бусад админ API (`/api/admin/...`) 403 буцаана. Үүдэнд ажиллах хүнд `is_staff` бүү өгөөрэй.
+
 ## 6. Шинэчлэл гаргах
 
 Код өөрчлөгдсөн бол:
@@ -203,7 +208,29 @@ $C logs -f backend            # backend log (nginx, frontend, scheduler, certbot
 $C restart backend            # дахин асаах
 $C exec backend python manage.py shell
 $C down                       # зогсоох (өгөгдөл volume-д үлдэнэ)
+$C logs -f scheduler          # OTP, тасалбарын имэйлийн worker
 ```
+
+## 8б. Мониторинг
+
+**Uptime / төлөв:** `https://tsahirmaa-haru.com/xmas2026/api/health/` — бүх зүйл хэвийн бол `200`, үгүй бол `503`:
+
+```json
+{"status": "ok", "checks": {"database": true, "worker": true, "otp_queue": true, "ticket_emails": true}}
+```
+
+| Шалгалт | `false` бол |
+|---|---|
+| `database` | PostgreSQL-д холбогдохгүй байна |
+| `worker` | `scheduler` контейнер 2 минутаас удаан чимээгүй — `$C logs scheduler`, `$C restart scheduler` |
+| `otp_queue` | OTP 1 минутаас удаан дараалалд хүлээгдэж байна (worker зогссон эсвэл SMTP/SMS удааширсан) |
+| `ticket_emails` | Тасалбарын имэйл 15 минутад очоогүй, эсвэл 6 оролдлого бүтэлгүйтсэн — SMTP-г шалгаад админаас «дахин илгээх» |
+
+UptimeRobot, Better Stack (үнэгүй) зэрэгт энэ URL-ийг 1-5 минут тутам шалгуулж, `200` биш бол имэйл/Telegram-аар мэдэгдүүлнэ.
+
+**Алдаа (Sentry):** https://sentry.io дээр Django төсөл үүсгээд DSN-ийг `deploy/.env`-д `SENTRY_DSN=`-д тавиад
+`./deploy/scripts/deploy.sh`. 500 алдаа, worker-ийн алдаа, OTP/тасалбарын имэйл эцэслэн бүтэлгүйтсэн тохиолдол очно.
+Нууц үг, OTP код, хүсэлтийн бие, IP Sentry-д илгээгдэхгүй (`config/settings.py`).
 
 ## 9. Асуудал гарвал
 
@@ -212,7 +239,7 @@ $C down                       # зогсоох (өгөгдөл volume-д үлд�
 | Сертификат авч чадахгүй | DNS серверийн IP руу заасан эсэх, 80 порт нээлттэй эсэх, `$C logs certbot` |
 | 502 Bad Gateway | `$C ps` — backend/frontend асаагүй байж магадгүй; `$C logs backend` |
 | Файл байршуулахад 413 | nginx `client_max_body_size` (120m) |
-| Имэйл явахгүй | `send_test_email`, App password, `$C logs backend` дахь алдаа |
+| Имэйл / OTP явахгүй | `/api/health/`, `$C logs scheduler` (worker асаалттай эсэх), `send_test_email`, App password |
 | Тасалбарын QR хүчингүй | `TICKET_QR_KEY` солигдсон эсэх |
 | DB-д холбогдохгүй (`connection refused` / `timeout`) | `listen_addresses`, `pg_hba.conf`-ийн `172.16.0.0/12` мөр, `ufw` 5432 дүрэм; `POSTGRES_PASSWORD` таарч байгаа эсэх |
 

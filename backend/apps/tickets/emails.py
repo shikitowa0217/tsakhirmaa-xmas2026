@@ -2,16 +2,22 @@
 
 import io
 import logging
+from datetime import timedelta
 
 import qrcode
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.html import escape
 
-from .models import Ticket, TicketOrder
+from .models import OrderStatus, Ticket, TicketOrder
 
 log = logging.getLogger(__name__)
+
+# Алдаа гарвал 2, 4, 8 ... минутын дараа дахин оролдоно. Үүнээс хойш админ гараар дахин илгээнэ.
+EMAIL_MAX_ATTEMPTS = 6
 
 
 def qr_png(data: str) -> bytes:
@@ -73,8 +79,59 @@ def send_ticket_email(order_id: int) -> bool:
         # HTML дотор холбоосоор харуулна; гаднын зураг хаадаг програмд зориулж файл болгон ч хавсаргана.
         msg.attach(f"ticket-{number}.png", png, "image/png")
         msg.send()
-    except Exception:  # SMTP алдаа импортыг зогсоохгүй — админ дахин илгээж болно.
-        log.exception("Тасалбарын имэйл илгээж чадсангүй: order=%s", order_id)
+    except Exception:  # SMTP алдаа — worker дахин оролдоно, эсвэл админ гараар дахин илгээнэ.
+        log.warning("Тасалбарын имэйл илгээж чадсангүй: order=%s", order_id, exc_info=True)
         return False
     Ticket.objects.filter(pk=ticket.pk).update(email_sent_at=timezone.now())
     return True
+
+
+def pending_ticket_emails():
+    """Имэйл нь хараахан очоогүй, илгээх цаг нь болсон хүчинтэй тасалбарууд."""
+    now = timezone.now()
+    return (
+        Ticket.objects.filter(
+            email_sent_at__isnull=True,
+            status=Ticket.Status.ACTIVE,
+            order__status=OrderStatus.PAID,
+            email_attempts__lt=EMAIL_MAX_ATTEMPTS,
+        )
+        .filter(Q(email_next_try_at__isnull=True) | Q(email_next_try_at__lte=now))
+        .exclude(email="")
+    )
+
+
+def failed_ticket_emails():
+    """Бүх оролдлого амжилтгүй болсон (админ гараар дахин илгээх шаардлагатай) тасалбарууд."""
+    return Ticket.objects.filter(
+        email_sent_at__isnull=True, status=Ticket.Status.ACTIVE, email_attempts__gte=EMAIL_MAX_ATTEMPTS,
+    ).exclude(email="")
+
+
+def send_pending_ticket_emails(limit: int = 3) -> int:
+    """Worker-ээс дуудна: email_sent_at хоосон тасалбарын имэйлийг илгээнэ. Илгээсэн тоог буцаана.
+
+    Нэг удаад цөөн (limit) илгээнэ — хооронд нь OTP дараалал хүлээлгүй явна.
+    """
+    sent = 0
+    for _ in range(limit):
+        with transaction.atomic():
+            ticket = (
+                pending_ticket_emails().select_for_update(skip_locked=True, of=("self",))
+                .order_by("created_at").first()
+            )
+            if ticket is None:
+                break
+            if send_ticket_email(ticket.order_id):
+                sent += 1
+                continue
+            attempts = ticket.email_attempts + 1
+            Ticket.objects.filter(pk=ticket.pk).update(
+                email_attempts=attempts, email_next_try_at=timezone.now() + timedelta(minutes=2 ** attempts),
+            )
+            if attempts >= EMAIL_MAX_ATTEMPTS:
+                log.error(
+                    "Тасалбарын имэйл %s удаа амжилтгүй: order=%s — админаас «дахин илгээх»-ийг ашиглана уу.",
+                    attempts, ticket.order_id,
+                )
+    return sent

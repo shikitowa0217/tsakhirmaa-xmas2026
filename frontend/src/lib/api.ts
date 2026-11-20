@@ -170,6 +170,8 @@ export type TicketOrder = {
   paid_at: string | null;
   /** Админы олгосон үнэгүй тасалбар */
   is_gift: boolean;
+  /** Хэрэглэгч өөрөө цуцалж болох эсэх (төлбөр хүлээгдэж буй, төлбөр ороогүй) */
+  can_cancel: boolean;
   created_at: string;
   payment: BankInfo & { description: string; amount: number };
 };

@@ -23,7 +23,8 @@ class AdminSmokeTests(TestCase):
         event = Event.objects.get(slug="xmas2026")
         tt = TicketType.objects.create(event=event, name="VIP", price=10000, sales_limit=5,
                                        sales_end=timezone.now() + timedelta(days=5))
-        self.order = create_order(ticket_type_id=tt.id, quantity=1, phone="99112233", email="a@gmail.com")
+        buyer = User.objects.create_user("a@gmail.com", "99112233", "Str0ng-pass!")
+        self.order = create_order(ticket_type_id=tt.id, quantity=1, user=buyer)
 
     def upload(self, data, name="s.xlsx"):
         return self.client.post(f"{ADMIN}/payments/bankstatement/add/",

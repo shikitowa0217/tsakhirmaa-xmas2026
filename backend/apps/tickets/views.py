@@ -1,3 +1,6 @@
+import hashlib
+
+from django.core.cache import cache
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
@@ -6,25 +9,25 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from .emails import qr_png
-from .models import OrderStatus, Ticket, TicketOrder
+from .models import Ticket, TicketOrder
 from .qr import read_qr_token
 from .serializers import CreateOrderSerializer, TicketOrderSerializer
-from .services import CheckInError, check_in, create_order, delete_expired_orders
+from .services import CheckInError, cancel_expired_orders, cancel_own_order, check_in, create_order
+
+
+QR_CACHE_SECONDS = 30 * 24 * 3600
 
 
 class OrderCreateView(APIView):
+    """Тасалбар захиалах — зөвхөн нэвтэрсэн хэрэглэгч, нэг хүнд нэг төлөгдөөгүй захиалга."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
     def post(self, request):
         serializer = CreateOrderSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        delete_expired_orders()
         d = serializer.validated_data
-        order = create_order(
-            ticket_type_id=d["ticket_type"],
-            quantity=d["quantity"],
-            user=request.user,
-            phone=d.get("phone", ""),
-            email=d.get("email", ""),
-        )
+        order = create_order(ticket_type_id=d["ticket_type"], quantity=d["quantity"], user=request.user)
         return Response(TicketOrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 
@@ -33,7 +36,7 @@ class LookupThrottle(AnonRateThrottle):
 
 
 class OrderLookupView(APIView):
-    """Нэвтрээгүй хэрэглэгч төлбөрийн код + имэйлээр захиалгаа шалгана."""
+    """Төлбөрийн код + имэйлээр захиалгаа шалгана (өмнө нь нэвтрэхгүйгээр хийсэн захиалгад)."""
 
     throttle_classes = [LookupThrottle]
 
@@ -47,21 +50,47 @@ class MyOrdersView(generics.ListAPIView):
     serializer_class = TicketOrderSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    pagination_class = None
+
     def get_queryset(self):
-        # Зөвхөн төлбөр баталгаажсан (тасалбар үүссэн) захиалгууд.
+        # Бүх захиалга: төлбөр хүлээгдэж буй, баталгаажсан (QR-тай), цуцлагдсан.
+        cancel_expired_orders()
         return (
-            TicketOrder.objects.filter(user=self.request.user, status=OrderStatus.PAID, ticket__isnull=False)
+            TicketOrder.objects.filter(user=self.request.user)
             .select_related("ticket_type", "ticket")
+            .prefetch_related("payments")
+            .order_by("-created_at")
         )
 
 
+class MyOrderCancelView(APIView):
+    """Өөрийн төлөгдөөгүй захиалгыг цуцлах."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, payment_code):
+        order = cancel_own_order(request.user, payment_code)
+        return Response(TicketOrderSerializer(order).data)
+
+
+def can_check_in(user) -> bool:
+    return bool(user and user.is_authenticated and user.is_active and (user.is_staff or user.is_gate_staff))
+
+
+class IsGateStaff(permissions.BasePermission):
+    """Админ эсвэл «Үүдний ажилтан» (QR уншигч апп). Үүдний ажилтан өөр админ API-д хандахгүй."""
+
+    def has_permission(self, request, view):
+        return can_check_in(request.user)
+
+
 class CheckInView(APIView):
-    """Үүдэнд QR (шифрлэгдсэн токен) эсвэл 8 оронтой дугаар уншуулна (зөвхөн ажилтан).
+    """Үүдэнд QR (шифрлэгдсэн токен) эсвэл 8 оронтой дугаар уншуулна (админ, үүдний ажилтан).
 
     200 → нэвтрүүлнэ (хэдэн хүн); 409 → аль хэдийн ашиглагдсан; 404 → олдсонгүй/хуурамч QR.
     """
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_classes = [IsGateStaff]
 
     def post(self, request):
         value = request.data.get("qr") or request.data.get("code") or ""
@@ -85,6 +114,10 @@ class TicketQrImageView(APIView):
     """Имэйл доторх <img>-д зориулсан QR зураг (PNG).
 
     URL-д тасалбарын дугаар биш, шифрлэгдсэн токен байна. Хуурамч эсвэл байхгүй тасалбарт 404.
+
+    Throttle тавихгүй: Gmail зэрэг имэйлийн proxy олон хэрэглэгчийн зургийг цөөн IP-аас татдаг.
+    Оронд нь cache-ээр хамгаална — nginx (proxy_cache) давхаргад, мөн энд PNG-г Django cache-д хадгална.
+    Хуурамч токен Fernet-ийн HMAC шалгалтаар (DB-д хүрэхээс өмнө) хямдхан унана.
     """
 
     authentication_classes = []
@@ -92,10 +125,15 @@ class TicketQrImageView(APIView):
     throttle_classes = []
 
     def get(self, request, token):
-        number = read_qr_token(token)
-        if not number or not Ticket.objects.filter(number=number).exists():
-            raise Http404
-        response = HttpResponse(qr_png(token), content_type="image/png")
+        key = "ticket-qr:" + hashlib.sha256(token.encode()).hexdigest()
+        png = cache.get(key)
+        if png is None:
+            number = read_qr_token(token)
+            if not number or not Ticket.objects.filter(number=number).exists():
+                raise Http404
+            png = qr_png(token)
+            cache.set(key, png, QR_CACHE_SECONDS)
+        response = HttpResponse(png, content_type="image/png")
         # Токен өөрчлөгддөггүй тул удаан cache-лэнэ.
         response["Cache-Control"] = "public, max-age=31536000, immutable"
         return response

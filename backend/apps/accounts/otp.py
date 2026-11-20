@@ -1,12 +1,13 @@
-"""Нууц үг сэргээх OTP: үүсгэх, илгээх (имэйл / SMS), шалгах.
+"""OTP: үүсгэх, илгээх (имэйл / SMS), шалгах. Нууц үг сэргээх урсгал энд; бүртгэлийнх registration.py-д.
 
 Хамгаалалт:
 * Код нь `secrets`-ээр үүсгэсэн 6 оронтой тоо. DB-д зөвхөн SECRET_KEY-тэй HMAC (давс бүхий) хадгална.
-* Хүчинтэй хугацаа богино (PASSWORD_RESET_OTP_TTL_MINUTES), нэг кодыг 5-аас олон удаа буруу оруулбал хүчингүй.
+  Илгээх дараалалд (outbox.py) шифрлэгдсэн байдлаар илгээгдэх хүртэл л (хэдэн секунд) байна.
+* Хүчинтэй хугацаа богино (OTP_TTL_MINUTES), нэг кодыг 5-аас олон удаа буруу оруулбал хүчингүй.
 * Шинэ код гармагц өмнөх кодууд хүчингүй болно. Ашигласан код дахин ажиллахгүй.
 * Нэг хэрэглэгчид 60 секундэд нэг, цагт 5, хоногт 10-аас ихгүй код илгээнэ (SMS bombing, brute force).
 * Бүртгэл байгаа эсэхийг хариунаас мэдэх боломжгүй (user enumeration): хүсэлт үргэлж ижил хариутай,
-  илгээлт арын thread-д явагдана.
+  илгээлт дараалалд (outbox.py) орж worker-ээр явагдана.
 * Код, SMS-ийн URL-ийг log-д хэзээ ч бичихгүй.
 """
 
@@ -14,7 +15,6 @@ import hmac
 import json
 import logging
 import secrets
-import threading
 from datetime import timedelta
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -28,7 +28,8 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.html import escape
 
-from .models import PasswordResetCode
+from . import outbox
+from .models import OtpDelivery, PasswordResetCode
 from .validators import normalize_phone
 
 log = logging.getLogger(__name__)
@@ -59,8 +60,40 @@ def _hash(salt: str, code: str) -> str:
     return salted_hmac(_HMAC_SALT, f"{salt}:{code}", algorithm="sha256").hexdigest()
 
 
-def _ttl() -> timedelta:
-    return timedelta(minutes=settings.PASSWORD_RESET_OTP_TTL_MINUTES)
+def new_code() -> tuple[str, str, str]:
+    """(код, давс, hash) буцаана. Кодыг өөрийг нь хэзээ ч DB-д хадгалахгүй."""
+    code = "".join(secrets.choice("0123456789") for _ in range(CODE_DIGITS))
+    salt = secrets.token_hex(16)
+    return code, salt, _hash(salt, code)
+
+
+def clean_code(code) -> str:
+    return "".join(ch for ch in str(code or "") if ch.isdigit())
+
+
+def code_matches(salt: str, code_hash: str, code) -> bool:
+    code = clean_code(code)
+    # Урт буруу байсан ч харьцуулалтыг хийнэ (хугацааны ялгаа гаргахгүй).
+    return hmac.compare_digest(code_hash, _hash(salt, code)) and len(code) == CODE_DIGITS
+
+
+def ttl() -> timedelta:
+    return timedelta(minutes=settings.OTP_TTL_MINUTES)
+
+
+def destination_allowed(destination: str, now) -> bool:
+    """Нэг имэйл/утас руу 60 секундэд нэг, цагт 5, хоногт 10-аас олон код илгээхгүй (бүх зорилгоор нийлж)."""
+    recent = OtpDelivery.objects.filter(destination=destination, created_at__gte=now - timedelta(days=1))
+    if recent.count() >= MAX_PER_DAY:
+        return False
+    if recent.filter(created_at__gte=now - timedelta(hours=1)).count() >= MAX_PER_HOUR:
+        return False
+    return not recent.filter(created_at__gte=now - RESEND_COOLDOWN).exists()
+
+
+def record_delivery(channel: str, destination: str, purpose: str, now, ip=None) -> None:
+    OtpDelivery.objects.filter(created_at__lt=now - timedelta(days=2)).delete()
+    OtpDelivery.objects.create(channel=channel, destination=destination, purpose=purpose, created_at=now, request_ip=ip)
 
 
 def _within_limits(user, now) -> bool:
@@ -82,33 +115,18 @@ def request_code(identifier: str, ip: str | None = None) -> None:
     with transaction.atomic():
         # Нэг хэрэглэгчийн зэрэг ирсэн хүсэлтүүд хязгаарыг давахгүйн тулд мөрийг түгжинэ.
         get_user_model().objects.select_for_update().filter(pk=user.pk).first()
-        if not _within_limits(user, now):
+        destination = user.email if channel == PasswordResetCode.Channel.EMAIL else user.phone
+        if not _within_limits(user, now) or not destination_allowed(destination, now):
             log.info("Нууц үг сэргээх код: хязгаарт хүрсэн user=%s", user.pk)
             return
         PasswordResetCode.objects.filter(user=user, used_at__isnull=True, expires_at__gt=now).update(expires_at=now)
-        code = "".join(secrets.choice("0123456789") for _ in range(CODE_DIGITS))
-        salt = secrets.token_hex(16)
+        code, salt, code_hash = new_code()
         PasswordResetCode.objects.create(
-            user=user, channel=channel, salt=salt, code_hash=_hash(salt, code),
-            created_at=now, expires_at=now + _ttl(), request_ip=ip,
+            user=user, channel=channel, salt=salt, code_hash=code_hash,
+            created_at=now, expires_at=now + ttl(), request_ip=ip,
         )
-        destination = user.email if channel == PasswordResetCode.Channel.EMAIL else user.phone
-        transaction.on_commit(lambda: dispatch(deliver, channel, destination, code))
-
-
-def dispatch(fn, *args) -> None:
-    """Илгээлтийг арын thread-д ажиллуулна: хариуны хугацаагаар бүртгэл байгаа эсэх мэдэгдэхгүй. Тестэд patch хийнэ."""
-    threading.Thread(target=fn, args=args, daemon=True).start()
-
-
-def deliver(channel: str, destination: str, code: str) -> None:
-    try:
-        if channel == PasswordResetCode.Channel.EMAIL:
-            send_code_email(destination, code)
-        else:
-            send_sms(destination, sms_text(code))
-    except Exception:  # Код, URL-ийг log-д оруулахгүй.
-        log.error("Нууц үг сэргээх код илгээж чадсангүй: channel=%s", channel)
+        record_delivery(channel, destination, "reset", now, ip)
+        outbox.enqueue(channel, destination, "reset", code)
 
 
 def sms_text(code: str) -> str:
@@ -137,19 +155,23 @@ def send_sms(phone: str, message: str) -> None:
         raise RuntimeError(f"SMS API status {result.get('status')!r}")
 
 
-def send_code_email(email: str, code: str) -> None:
-    minutes = settings.PASSWORD_RESET_OTP_TTL_MINUTES
-    subject = f"Нууц үг сэргээх код: {code}"
+_EMAIL_TITLES = {"reset": "Нууц үг сэргээх код", "register": "Бүртгэл баталгаажуулах код"}
+
+
+def send_code_email(email: str, code: str, purpose: str = "reset") -> None:
+    minutes = settings.OTP_TTL_MINUTES
+    title = _EMAIL_TITLES.get(purpose, _EMAIL_TITLES["reset"])
+    subject = f"{title}: {code}"
     text = (
         f"Сайн байна уу,\n\n"
-        f"Таны нууц үг сэргээх код: {code}\n"
+        f"Таны {title.lower()}: {code}\n"
         f"Код {minutes} минутын дотор хүчинтэй.\n\n"
         f"Хэрэв та хүсэлт илгээгээгүй бол энэ имэйлийг үл тоомсорлоно уу. Кодоо хэнд ч бүү хэлээрэй.\n\n"
         f"{settings.EVENT_ORGANIZER}"
     )
     html = f"""
 <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#012554">
-  <h2 style="margin:0 0 12px">Нууц үг сэргээх код</h2>
+  <h2 style="margin:0 0 12px">{escape(title)}</h2>
   <p>Доорх кодыг сайтад оруулна уу. Код {minutes} минутын дотор хүчинтэй.</p>
   <p style="font-size:32px;letter-spacing:8px;font-weight:bold;text-align:center;padding:16px;border:1px solid #b7c3d4;border-radius:12px">{escape(code)}</p>
   <p style="color:#416b96;font-size:13px">Хэрэв та хүсэлт илгээгээгүй бол энэ имэйлийг үл тоомсорлоно уу. Кодоо хэнд ч бүү хэлээрэй.<br>
@@ -172,20 +194,13 @@ def send_changed_notice(email: str) -> None:
     EmailMultiAlternatives("Нууц үг солигдлоо", text, settings.DEFAULT_FROM_EMAIL, [email]).send()
 
 
-def _deliver_notice(email: str) -> None:
-    try:
-        send_changed_notice(email)
-    except Exception:
-        log.error("Нууц үг солигдсон мэдэгдэл илгээж чадсангүй")
-
-
 def verify_and_reset(identifier: str, code: str, password: str):
     """Код зөв бол нууц үгийг сольж хэрэглэгчийг буцаана. Буруу бол None.
 
     Оролдлогыг кодыг харьцуулахаас өмнө тоолно — зэрэгцээ хүсэлтээр хязгаарыг тойрох боломжгүй.
     """
     user = find_user(identifier)
-    code = "".join(ch for ch in (code or "") if ch.isdigit())
+    code = clean_code(code)
     if user is None or len(code) != CODE_DIGITS:
         return None
     now = timezone.now()
@@ -199,10 +214,14 @@ def verify_and_reset(identifier: str, code: str, password: str):
         if otp is None:
             return None
         PasswordResetCode.objects.filter(pk=otp.pk).update(attempts=F("attempts") + 1)
-        if not hmac.compare_digest(otp.code_hash, _hash(otp.salt, code)):
+        if not code_matches(otp.salt, otp.code_hash, code):
             return None
         PasswordResetCode.objects.filter(user=user, used_at__isnull=True).update(used_at=now)
         user.set_password(password)
         user.save(update_fields=["password"])
-        transaction.on_commit(lambda: dispatch(_deliver_notice, user.email))
+        # Нууц үгээ сэргээсэн бол нэвтрэлтийн түгжээг арилгана.
+        from .lockout import clear_failures
+
+        clear_failures(user=user)
+        outbox.enqueue("email", user.email, "changed", ttl=outbox.NOTICE_TTL)
     return user

@@ -26,10 +26,11 @@ services:
       - media:/app/media
       - static:/app/staticfiles
 
-  # 2 хоногийн дотор төлөгдөөгүй тасалбарын захиалгыг 15 минут тутам устгана.
+  # Арын worker: OTP (имэйл/SMS) дараалал (2 секунд тутам), тасалбарын QR имэйл,
+  # төлөх хугацаа (12 цаг) дууссан захиалгыг 15 минут тутам цуцлах. SIGTERM-д ажлаа дуусгаад зогсоно.
   scheduler:
     <<: *backend
-    command: ["sh", "-c", "while true; do python manage.py expire_unpaid_orders; sleep 900; done"]
+    command: ["python", "manage.py", "run_worker"]
     depends_on:
       backend:
         condition: service_started
