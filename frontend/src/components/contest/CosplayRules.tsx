@@ -13,11 +13,11 @@ import r from "./CosplayRules.module.css";
 
 // Удирдамжийн дагуу — backend-ийн PERFORMANCE_LABELS-тэй ижил.
 const DURATIONS = [
-  { members: 3, time: "2:30" },
+  { members: 3, time: "2:00" },
   { members: 4, time: "3:00" },
-  { members: 5, time: "3:30" },
-  { members: 6, time: "4:00" },
-  { members: 7, time: "4:30" },
+  { members: 5, time: "4:00" },
+  { members: 6, time: "5:00" },
+  { members: 7, time: "6:00" },
 ];
 
 const CRITERIA = [
@@ -80,14 +80,17 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
       text: VENUE_TBA ? "Тайзны үзүүлбэр" : `${EVENT.venue} · тайзны үзүүлбэр`,
       always: true,
     },
-  ].filter((t) => t.date || t.always);
+  ]
+    .filter((t) => t.date || t.always)
+    // Огноогоор эрэмбэлнэ; огноогүй (зарлагдаагүй) тэмцээн хамгийн сүүлд.
+    .sort((a, b) => (a.date ? new Date(a.date).getTime() : Infinity) - (b.date ? new Date(b.date).getTime() : Infinity));
 
   return (
     <div className={r.wrap}>
       <div className={r.intro}>
         <p className={r.lead}>
-          Зул сарын баяр, шинэ жилийг угтан косплэй уран бүтээлчдэд чадвараа сорих, багаар нэг уран бүтээл дээр хамтран
-          ажиллах боломж олгох тэмцээн.
+          Зул сарын баяр, шинэ жилийг угтан косплэй уран бүтээлчдэд чадвараа дүгнэх, багаар нэг уран бүтээл дээр хамтран
+          ажиллах, чөлөөт цагаа зөв, боловсон өнгөрүүлэх боломж олгох тэмцээн.
         </p>
         <p className={r.muted}>
           Косплэй, анимэ, дүрслэх болон тайзны урлагт дуртай уран бүтээлч, шинэ сонирхогч хэн бүхэнд нээлттэй.

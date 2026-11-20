@@ -15,11 +15,11 @@ type Member = { name: string; character: string; fandom: string };
 const MEMBER_OPTIONS = [3, 4, 5, 6, 7] as const;
 // Удирдамжийн дагуу — backend-ийн PERFORMANCE_LABELS-тэй ижил байх ёстой.
 const PERFORMANCE: Record<number, string> = {
-  3: "2 мин 30 сек",
+  3: "2 мин",
   4: "3 мин",
-  5: "3 мин 30 сек",
-  6: "4 мин",
-  7: "4 мин 30 сек",
+  5: "4 мин",
+  6: "5 мин",
+  7: "6 мин",
 };
 
 const emptyMember = (): Member => ({ name: "", character: "", fandom: "" });
