@@ -335,7 +335,7 @@ function Materials({ reg, onChange }: { reg: Registration; onChange: () => void 
             )}
           </div>
           <label className={s.noteField}>
-            <span>Багт өгөх тайлбар (буцаахад заавал)</span>
+            <span>Багт өгөх тайлбар (буцаахад заавал — багийн имэйл, утас руу илгээгдэнэ)</span>
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Жишээ: Ая 3 минутаас урт байна" />
           </label>
           <div className={s.row}>

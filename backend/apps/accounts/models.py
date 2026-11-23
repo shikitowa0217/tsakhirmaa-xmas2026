@@ -148,7 +148,7 @@ class OutgoingMessage(models.Model):
 
     channel = models.CharField(max_length=8)  # email / sms
     destination = models.CharField(max_length=254)
-    purpose = models.CharField(max_length=16)  # register / reset / changed
+    purpose = models.CharField(max_length=16)  # register / reset / changed / materials
     payload = models.TextField(blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     expires_at = models.DateTimeField()

@@ -515,7 +515,7 @@ function Materials({ reg, onChange }: { reg: Registration; onChange: () => void 
           <input
             className={a.input}
             style={{ width: "100%" }}
-            placeholder="Тайлбар (буцаах бол заавал)"
+            placeholder="Тайлбар (буцаах бол заавал — багийн имэйл, утас руу илгээгдэнэ)"
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />

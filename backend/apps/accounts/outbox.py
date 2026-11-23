@@ -56,6 +56,11 @@ def _deliver(msg: OutgoingMessage) -> None:
         otp.send_changed_notice(msg.destination)
         return
     code = _fernet().decrypt(msg.payload.encode()).decode()
+    if msg.purpose == "materials":
+        from apps.contest import notify  # тэмцээний ая, зохиол буцаасан мэдэгдэл
+
+        notify.deliver(msg.channel, msg.destination, code)
+        return
     if msg.channel == "email":
         otp.send_code_email(msg.destination, code, msg.purpose)
     else:
