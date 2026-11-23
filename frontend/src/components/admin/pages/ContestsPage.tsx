@@ -331,7 +331,7 @@ function Registrations({ contests }: { contests: Contest[] }) {
         </select>
         <select className={a.select} value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
           <option value="">Бүх төлөв</option>
-          <option value="pending">Төлбөр баталгаажаагүй</option>
+          <option value="pending">Төлбөр хүлээгдэж байна</option>
           <option value="paid">Төлбөр баталгаажсан</option>
           <option value="cancelled">Цуцлагдсан</option>
         </select>

@@ -24,7 +24,7 @@ MAX_MEMBERS = 7
 
 
 class PaymentStatus(models.TextChoices):
-    PENDING = "pending", "Төлбөр баталгаажаагүй"
+    PENDING = "pending", "Төлбөр хүлээгдэж байна"
     PAID = "paid", "Төлбөр баталгаажсан"
     CANCELLED = "cancelled", "Цуцлагдсан"
 

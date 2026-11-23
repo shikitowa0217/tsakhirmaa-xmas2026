@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError, errorText, type ContestRegistration, type SharedRegistration } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { downloadMaterial } from "@/lib/download";
 import { dateTime, money } from "@/lib/format";
 import CopyCode from "../ui/CopyCode";
 import { FormError } from "../ui/Field";
@@ -99,6 +100,10 @@ function ShareLink({ slug, token }: { slug: string; token: string }) {
         Энэ холбоосыг багийн гишүүддээ илгээгээрэй. Нээсэн хүн нэвтрэхгүйгээр багийн бүртгэл, төлбөрийн мэдээлэл, кодыг
         харж хураамжаа шилжүүлж болно.
       </p>
+      <p className={d.alert} role="note">
+        <strong>Анхаар:</strong> Холбоосыг зөвхөн багийнхаа гишүүдэд өгнө үү. Холбоостой хэн ч танай багийн гишүүдийн
+        нэр, төлбөрийн мэдээллийг харж чадна. Тиймээс нийтийн group, сошиал хуудсанд бүү тавиарай.
+      </p>
       <div className={d.share}>
         <input readOnly value={url} aria-label="Багийн холбоос" onFocus={(e) => e.currentTarget.select()} />
         <button type="button" className="btn btn-primary" onClick={copy}>
@@ -153,25 +158,32 @@ export function Payment({ reg }: { reg: ContestRegistration | SharedRegistration
 
       {reg.status !== "paid" && reg.amount_due > 0 && (
         <div className={d.howto}>
-          <h3 className={styles.h3}>Хэрхэн шилжүүлэх вэ?</h3>
+          <h3 className={styles.h3}>Хураамжаа хэрхэн төлөх вэ?</h3>
           <div className={d.teamCode}>
             <span>Танай багийн төлбөрийн код</span>
             <CopyCode code={reg.payment_code} large />
           </div>
           <ol>
             <li>
-              Гишүүд тус тусдаа ({money(reg.fee_per_member)}), хэд хэдээрээ нийлж, эсвэл бүх үлдэгдлийг (
-              {money(reg.remaining_amount)}) нэг дор шилжүүлж болно.
+              Доорх данс руу мөнгөө шилжүүлнэ. Нэг гишүүний хураамж <strong>{money(reg.fee_per_member)}</strong>. Гишүүн бүр
+              өөрийнхөө хэсгийг тусдаа төлж болно. Хэд хэдээрээ нийлж, эсвэл нэг хүн бүх үлдэгдлийг (
+              <strong>{money(reg.remaining_amount)}</strong>) нэг дор төлж ч болно.
             </li>
             <li>
-              <strong>Гүйлгээний утга</strong> дээр багийн кодоо <strong>{reg.payment_code}</strong> гэж бичнэ. Орсон
-              дүнгүүд нэмэгдэж тооцогдоно.
+              Шилжүүлэхдээ <strong>гүйлгээний утга</strong> (тайлбар бичдэг хэсэг) дээр багийн кодоо{" "}
+              <strong>{reg.payment_code}</strong> гэж бичнэ. Ингэж бичвэл мөнгө танай багийнх гэдгийг бид мэднэ.
             </li>
             <li>
-              Код бичих боломжгүй бол <strong>утасны дугаараа</strong> бичээрэй — хариуцсан ажилтан тухайн дугаараар
-              холбогдож аль багийн төлбөр болохыг тодруулаад баталгаажуулна.
+              Эцэг эх эсвэл өөр хүнээр шилжүүлүүлэх бол энэ кодыг заавал хэлж өгөөрэй.
             </li>
-            <li>Төлбөрийг зохион байгуулагч дансны хуулгаас шалгаж баталгаажуулна.</li>
+            <li>
+              Код бичих боломжгүй бол гүйлгээний утга дээр <strong>утасны дугаараа</strong> бичээрэй. Ажилтан тэр дугаар
+              руу залгаж аль багийнх болохыг тодруулна.
+            </li>
+            <li>
+              Мөнгө орсны дараа зохион байгуулагч шалгаж баталгаажуулна. Шалгахад хэсэг хугацаа орж болно. Дээрх{" "}
+              <strong>«Төлсөн»</strong> дүн нэмэгдвэл таны төлбөр бүртгэгдсэн гэсэн үг.
+            </li>
           </ol>
           <dl className={d.bank}>
             <div>
@@ -184,7 +196,7 @@ export function Payment({ reg }: { reg: ContestRegistration | SharedRegistration
             </div>
             {reg.bank.iban && (
               <div>
-                <dt>IBAN (бусад банкнаас)</dt>
+                <dt>IBAN (гадаад болон зарим банкнаас шилжүүлэхэд)</dt>
                 <dd>
                   <CopyCode code={reg.bank.iban} />
                 </dd>
@@ -229,7 +241,7 @@ export function Payment({ reg }: { reg: ContestRegistration | SharedRegistration
 }
 
 function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r: ContestRegistration) => void }) {
-  const { authApi, authFetch } = useAuth();
+  const { authApi } = useAuth();
   const audio = useRef<HTMLInputElement>(null);
   const script = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -256,7 +268,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
       const video = VIDEO_RE.test(a.name);
       const limit = video ? MAX_VIDEO : MAX_AUDIO;
       if (a.size > limit)
-        tooBig.audio = `Файл ${(a.size / 1048576).toFixed(1)}MB байна — ${video ? "бичлэг 100" : "ая 30"}MB-аас ихгүй байх ёстой.`;
+        tooBig.audio = `Файл ${(a.size / 1048576).toFixed(1)}MB байна — ${video ? "бичлэг" : "ая"} ${limit / 1048576}MB-аас ихгүй байх ёстой.`;
     }
     if (s && s.size > MAX_SCRIPT) tooBig.script = `Файл ${(s.size / 1048576).toFixed(1)}MB байна — 10MB-аас ихгүй байх ёстой.`;
     if (Object.keys(tooBig).length) {
@@ -278,15 +290,9 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
     }
   };
 
-  const download = async (kind: "audio" | "script", name: string) => {
+  const download = async (kind: "audio" | "script") => {
     try {
-      const res = await authFetch(`/contest/registrations/${reg.id}/materials/${kind}/`);
-      const url = URL.createObjectURL(await res.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name;
-      link.click();
-      URL.revokeObjectURL(url);
+      await downloadMaterial(authApi, reg.id, kind);
     } catch {
       setErrors({ detail: "Файл татаж чадсангүй." });
     }
@@ -315,6 +321,11 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
       )}
       {m.status === "approved" && <div className={d.okBox}>Ая/бичлэг, зохиол тань баталгаажсан.</div>}
 
+      <p className={styles.muted}>
+        Үзүүлбэрийнхээ <strong className={d.strong}>ая (хөгжим) эсвэл бичлэгийн аль нэгийг</strong> илгээнэ. Хоёуланг нь
+        илгээх шаардлагагүй. Үүнээс гадна зохиолоо илгээнэ.
+      </p>
+
       {(m.audio || m.script) && (
         <ul className={d.files}>
           {m.audio && (
@@ -322,7 +333,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
               <span>
                 {/\.(mp4|mov|m4v|webm|mkv)$/i.test(m.audio) ? "🎬 Бичлэг" : "🎵 Ая"}: {m.audio}
               </span>
-              <button type="button" className={d.link} onClick={() => download("audio", m.audio!)}>
+              <button type="button" className={d.link} onClick={() => download("audio")}>
                 Татах
               </button>
             </li>
@@ -330,7 +341,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
           {m.script && (
             <li>
               <span>📄 Зохиол: {m.script}</span>
-              <button type="button" className={d.link} onClick={() => download("script", m.script!)}>
+              <button type="button" className={d.link} onClick={() => download("script")}>
                 Татах
               </button>
             </li>
@@ -342,7 +353,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
       {!closed && reg.status !== "cancelled" && (
         <form className={d.upload} onSubmit={submit}>
           <label>
-            <span>Ая эсвэл бичлэг (ая: mp3, wav, m4a… 30MB · бичлэг: mp4, mov, webm… 150MB хүртэл)</span>
+            <span>Ая эсвэл бичлэг — аль нэг нь (ая: mp3, wav, m4a… 30MB хүртэл · бичлэг: mp4, mov, webm… 150MB хүртэл)</span>
             <input ref={audio} type="file" accept={AUDIO_ACCEPT} />
             {errorText(errors.audio) && <small className={d.err}>{errorText(errors.audio)}</small>}
           </label>
@@ -360,7 +371,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
           </div>
           {(m.status === "approved" || m.status === "submitted") && (
             <p className={styles.muted} style={{ fontSize: "0.85rem" }}>
-              Шинэ файл илгээвэл дахин хянагдана.
+              Шинэ файл илгээвэл өмнөхийг нь орлож, дахин хянагдана.
             </p>
           )}
         </form>

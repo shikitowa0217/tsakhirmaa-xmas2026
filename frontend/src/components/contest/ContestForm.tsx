@@ -187,6 +187,10 @@ export default function ContestForm({ slug }: { slug: string }) {
             />
           </Field>
         </div>
+        <p className={styles.contactNote} role="note">
+          Тэмцээнтэй холбоотой мэдээлэл энэ имэйл, утас руу очно. Жишээ нь ая, зохиолыг засуулахаар буцаасан тухай
+          мэдэгдэл. Тиймээс байнга шалгадаг имэйл, утсаа бичээрэй. Өөрийн утасгүй бол эцэг эхийнхээ утсыг бичиж болно.
+        </p>
       </fieldset>
 
       <fieldset className={styles.section}>
@@ -248,8 +252,8 @@ export default function ContestForm({ slug }: { slug: string }) {
           )}
           {contest.materials_deadline && (
             <li>
-              Үзүүлбэрийн ая (эсвэл бичлэг) болон зохиолоо <strong>{dateTime(contest.materials_deadline)}</strong>-с өмнө «Миний
-              бүртгэл» хэсэгт байршуулах шаардлагатай.
+              Үзүүлбэрийн ая эсвэл бичлэгийн аль нэгийг, мөн зохиолоо <strong>{dateTime(contest.materials_deadline)}</strong>-с
+              өмнө «Миний бүртгэл» хэсэгт байршуулах шаардлагатай.
             </li>
           )}
           <li>Төлбөрийн код, дансны мэдээлэл болон бүртгэлийн явцаа «Миний бүртгэл» хэсгээс харна.</li>
