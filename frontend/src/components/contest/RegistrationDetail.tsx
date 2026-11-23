@@ -16,7 +16,7 @@ const VIDEO_RE = /\.(mp4|mov|m4v|webm|mkv)$/i;
 const SCRIPT_ACCEPT = ".pdf,.doc,.docx,.txt,.odt";
 // Backend-ийн MAX_AUDIO_BYTES / MAX_SCRIPT_BYTES-тэй ижил.
 const MAX_AUDIO = 30 * 1024 * 1024;
-const MAX_VIDEO = 100 * 1024 * 1024;
+const MAX_VIDEO = 150 * 1024 * 1024;
 const MAX_SCRIPT = 10 * 1024 * 1024;
 
 export default function RegistrationDetail({ slug }: { slug: string }) {
@@ -342,7 +342,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
       {!closed && reg.status !== "cancelled" && (
         <form className={d.upload} onSubmit={submit}>
           <label>
-            <span>Ая эсвэл бичлэг (ая: mp3, wav, m4a… 30MB · бичлэг: mp4, mov, webm… 100MB хүртэл)</span>
+            <span>Ая эсвэл бичлэг (ая: mp3, wav, m4a… 30MB · бичлэг: mp4, mov, webm… 150MB хүртэл)</span>
             <input ref={audio} type="file" accept={AUDIO_ACCEPT} />
             {errorText(errors.audio) && <small className={d.err}>{errorText(errors.audio)}</small>}
           </label>

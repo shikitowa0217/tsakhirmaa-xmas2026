@@ -94,7 +94,7 @@ AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac")
 VIDEO_EXTENSIONS = (".mp4", ".mov", ".m4v", ".webm", ".mkv")
 SCRIPT_EXTENSIONS = (".pdf", ".doc", ".docx", ".txt", ".odt")
 MAX_AUDIO_BYTES = 30 * 1024 * 1024
-MAX_VIDEO_BYTES = 100 * 1024 * 1024
+MAX_VIDEO_BYTES = 150 * 1024 * 1024
 MAX_SCRIPT_BYTES = 10 * 1024 * 1024
 
 
