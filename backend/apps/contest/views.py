@@ -1,9 +1,13 @@
 import os
+from urllib.parse import quote
 
+from django.conf import settings
+from django.core import signing
 from django.db import transaction
-from django.http import FileResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
@@ -126,6 +130,34 @@ class MaterialsUploadView(APIView):
         return Response(FORM_SERIALIZERS[reg.contest.form_type](reg).data)
 
 
+MATERIALS_LINK_SALT = "contest-materials-link"
+MATERIALS_LINK_MAX_AGE = 5 * 60  # секунд — холбоосыг дармагц татаж эхэлдэг тул богино хангалттай
+
+
+def _material(reg: ContestRegistration, kind: str):
+    f = {"audio": reg.audio_file, "script": reg.script_file}.get(kind)
+    if not f:
+        raise ValidationError("Файл байхгүй.")
+    return f
+
+
+def _serve_material(reg: ContestRegistration, kind: str, f):
+    """Файлыг хадгалах цонхтой татуулна.
+
+    Production-д (MEDIA_X_ACCEL) nginx файлыг дискнээс шууд дамжуулна: gunicorn worker эзлэгдэхгүй,
+    Range дэмжинэ (тасарсан татах үргэлжилнэ). Local/test-д Django өөрөө stream хийнэ.
+    """
+    name = f"{reg.team_name}-{kind}{os.path.splitext(f.name)[1]}"
+    if not settings.MEDIA_X_ACCEL:
+        return FileResponse(f.open("rb"), as_attachment=True, filename=name)
+    response = HttpResponse()
+    # Content-Type-г nginx файлын өргөтгөлөөр тавина.
+    del response["Content-Type"]
+    response["Content-Disposition"] = content_disposition_header(True, name)
+    response["X-Accel-Redirect"] = f"/{settings.URL_PREFIX}protected-media/{quote(f.name)}"
+    return response
+
+
 class MaterialsDownloadView(APIView):
     """Ая/бичлэг, зохиол татах — бүртгэл эзэмшигч, админ эсвэл тэмцээн хариуцагч."""
 
@@ -135,8 +167,42 @@ class MaterialsDownloadView(APIView):
         reg = get_object_or_404(ContestRegistration, pk=pk)
         if reg.user_id != request.user.id and not can_manage_contests(request.user):
             raise PermissionDenied()
+        return _serve_material(reg, kind, _material(reg, kind))
+
+
+class MaterialsLinkView(APIView):
+    """Энгийн холбоосоор татах богино хугацаатай token олгоно.
+
+    API нь Bearer token шаарддаг тул `<a href>` шууд ажиллахгүй. Энэ token-той холбоосыг browser
+    ердийн татах байдлаар нээнэ: progress харагдана, файл санах ойд бүхэлдээ ачаалагдахгүй.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk, kind):
+        reg = get_object_or_404(ContestRegistration, pk=pk)
+        if reg.user_id != request.user.id and not can_manage_contests(request.user):
+            raise PermissionDenied()
+        f = _material(reg, kind)
+        # Файлын нэрийг оруулснаар файл солигдвол хуучин холбоос хүчингүй болно.
+        token = signing.dumps({"r": reg.pk, "k": kind, "f": f.name}, salt=MATERIALS_LINK_SALT, compress=True)
+        return Response({"token": token, "expires_in": MATERIALS_LINK_MAX_AGE})
+
+
+class MaterialsLinkDownloadView(APIView):
+    """MaterialsLinkView-ийн олгосон token-оор файл татна (нэвтрэлт шаардахгүй, token хугацаатай)."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, token):
+        try:
+            data = signing.loads(token, salt=MATERIALS_LINK_SALT, max_age=MATERIALS_LINK_MAX_AGE)
+        except signing.BadSignature:
+            raise Http404()  # хугацаа дууссан (SignatureExpired) ч мөн адил
+        reg = get_object_or_404(ContestRegistration, pk=data.get("r"))
+        kind = data.get("k")
         f = {"audio": reg.audio_file, "script": reg.script_file}.get(kind)
-        if not f:
-            raise ValidationError("Файл байхгүй.")
-        name = f"{reg.team_name}-{kind}{os.path.splitext(f.name)[1]}"
-        return FileResponse(f.open("rb"), as_attachment=True, filename=name)
+        if not f or f.name != data.get("f"):
+            raise Http404()
+        return _serve_material(reg, kind, f)

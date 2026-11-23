@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import { a, Badge, Empty, PageHead, Pager } from "@/components/admin/ui";
 import { apiMessage, qs, useAdmin, type Page } from "@/components/admin/useAdmin";
 import { useAuth } from "@/lib/auth";
+import { downloadMaterial } from "@/lib/download";
 import { dateTime, fromLocalInput, money, toLocalInput } from "@/lib/format";
 
 type Contest = {
@@ -464,21 +465,14 @@ const MATERIAL_TONE: Record<string, string> = {
 };
 
 function Materials({ reg, onChange }: { reg: Registration; onChange: () => void }) {
-  const { authApi, authFetch } = useAuth();
+  const { authApi } = useAuth();
   const [note, setNote] = useState(reg.materials_note);
   const [error, setError] = useState("");
 
   const download = async (kind: "audio" | "script") => {
     setError("");
     try {
-      const res = await authFetch(`/contest/registrations/${reg.id}/materials/${kind}/`);
-      const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") ?? "");
-      const url = URL.createObjectURL(await res.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = match ? decodeURIComponent(match[1]) : `${reg.team_name}-${kind}`;
-      link.click();
-      URL.revokeObjectURL(url);
+      await downloadMaterial(authApi, reg.id, kind);
     } catch (e) {
       setError(apiMessage(e));
     }

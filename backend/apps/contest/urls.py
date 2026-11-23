@@ -8,6 +8,8 @@ urlpatterns = [
     path("team/<str:token>/", views.SharedRegistrationView.as_view()),
     path("registrations/<int:pk>/materials/", views.MaterialsUploadView.as_view()),
     path("registrations/<int:pk>/materials/<str:kind>/", views.MaterialsDownloadView.as_view()),
+    path("registrations/<int:pk>/materials/<str:kind>/link/", views.MaterialsLinkView.as_view()),
+    path("materials/file/<str:token>/", views.MaterialsLinkDownloadView.as_view()),
     # Тэмцээн хариуцагчийн самбар — "<slug>/registrations/"-аас өмнө байх ёстой.
     path("desk/registrations/", desk.DeskRegistrationsView.as_view()),
     path("desk/registrations/<int:pk>/review/", desk.DeskMaterialsReviewView.as_view()),

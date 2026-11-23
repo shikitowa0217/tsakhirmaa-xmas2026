@@ -98,6 +98,12 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Тэмцээний ая, зохиол. Нийтэд үйлчлэхгүй — зөвхөн эрхтэй хэрэглэгч API-аар татна.
 MEDIA_ROOT = env("MEDIA_ROOT", default=str(BASE_DIR / "media"))
+# True бол татах файлыг nginx дамжуулна (X-Accel-Redirect → internal /<prefix>protected-media/).
+# docker-compose-д асаалттай; local-д Django өөрөө stream хийнэ.
+MEDIA_X_ACCEL = env.bool("MEDIA_X_ACCEL", default=False)
+# nginx (өөр хэрэглэгч) уншиж чадахаар.
+FILE_UPLOAD_PERMISSIONS = 0o644
+FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 

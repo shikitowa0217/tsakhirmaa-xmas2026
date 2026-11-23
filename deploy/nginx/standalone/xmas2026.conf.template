@@ -77,6 +77,15 @@ server {
         proxy_read_timeout 300s;
     }
 
+    # Ая/бичлэг татах: Django эрх, token-ийг шалгаад X-Accel-Redirect буцаана, nginx файлыг дискнээс шууд дамжуулна.
+    # internal — гаднаас шууд хандах боломжгүй.
+    location /xmas2026/protected-media/ {
+        internal;
+        alias /var/www/media/;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Cache-Control "private, no-store" always;
+    }
+
     # Django static (admin-ий css/js). Ая, зохиолын media-г нийтэд үйлчлэхгүй — зөвхөн API-аар татна.
     location /xmas2026/static/ {
         alias /var/www/static/;

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/admin/ui";
 import { apiMessage, useAdmin } from "@/components/admin/useAdmin";
 import { useAuth } from "@/lib/auth";
+import { downloadMaterial } from "@/lib/download";
 import { img } from "@/lib/event";
 import { dateTime } from "@/lib/format";
 import s from "./ContestDesk.module.css";
@@ -103,7 +104,7 @@ export default function ContestDesk() {
   return <Board />;
 }
 
-/** authFetch-ээр файл татаж хадгална (token шаарддаг тул энгийн холбоос ажиллахгүй). */
+/** authFetch-ээр жижиг файл (xlsx) татаж хадгална. Том файлд lib/download.ts-ийг ашигла. */
 async function saveFile(res: Response, fallback: string) {
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") ?? "");
   const url = URL.createObjectURL(await res.blob());
@@ -275,7 +276,7 @@ function TeamCard({ reg, index, onChange }: { reg: Registration; index: number; 
 }
 
 function Materials({ reg, onChange }: { reg: Registration; onChange: () => void }) {
-  const { authApi, authFetch } = useAuth();
+  const { authApi } = useAuth();
   const [note, setNote] = useState(reg.materials_note);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -283,7 +284,7 @@ function Materials({ reg, onChange }: { reg: Registration; onChange: () => void 
   const download = async (kind: "audio" | "script") => {
     setError("");
     try {
-      await saveFile(await authFetch(`/contest/registrations/${reg.id}/materials/${kind}/`), `${reg.team_name}-${kind}`);
+      await downloadMaterial(authApi, reg.id, kind);
     } catch (e) {
       setError(apiMessage(e));
     }
