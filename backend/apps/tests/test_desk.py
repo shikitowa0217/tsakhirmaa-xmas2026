@@ -1,10 +1,13 @@
 import io
 import shutil
 import tempfile
+import time
+from unittest.mock import patch
 
 from django.core.files.base import ContentFile
 from django.test import override_settings
 from openpyxl import load_workbook
+from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.contest.models import ContestRegistration
@@ -75,6 +78,43 @@ class DeskTests(BaseCase):
         r = self.client.get(f"{API}/contest/registrations/{self.reg.id}/materials/audio/")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(b"".join(r.streaming_content), b"ID3 test")
+
+    def test_download_link(self):
+        from django.core import signing
+
+        self.reg.audio_file.save("audio.mp3", ContentFile(b"ID3 test"), save=True)
+        link = f"{API}/contest/registrations/{self.reg.id}/materials/audio/link/"
+        self.assertEqual(self.client.get(link).status_code, 401)  # нэвтрээгүй
+        self.as_user(self.manager)
+        self.assertEqual(self.client.get(f"{API}/contest/registrations/{self.reg.id}/materials/script/link/").status_code, 400)
+        token = self.client.get(link).json()["token"]
+
+        anon = APIClient()
+        file_url = f"{API}/contest/materials/file/{token}/"
+        r = anon.get(file_url)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("attachment", r["Content-Disposition"])
+        self.assertEqual(b"".join(r.streaming_content), b"ID3 test")
+
+        with override_settings(MEDIA_X_ACCEL=True):
+            r = anon.get(file_url)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r["X-Accel-Redirect"].startswith("/xmas2026/protected-media/"))
+        self.assertTrue(r["X-Accel-Redirect"].endswith(".mp3"))
+        self.assertIn("attachment", r["Content-Disposition"])
+
+        self.assertEqual(anon.get(f"{API}/contest/materials/file/{token}x/").status_code, 404)  # хуурамч
+        forged = signing.dumps({"r": self.reg.pk, "k": "audio", "f": self.reg.audio_file.name}, salt="other")
+        self.assertEqual(anon.get(f"{API}/contest/materials/file/{forged}/").status_code, 404)
+
+        # Файл солигдвол хуучин холбоос хүчингүй.
+        self.reg.audio_file.save("new.mp3", ContentFile(b"ID3 new"), save=True)
+        self.assertEqual(anon.get(file_url).status_code, 404)
+
+        # Хугацаа дууссан.
+        token = self.client.get(link).json()["token"]
+        with patch("django.core.signing.time.time", return_value=time.time() + 6 * 60):
+            self.assertEqual(anon.get(f"{API}/contest/materials/file/{token}/").status_code, 404)
 
     def test_export_xlsx(self):
         self.as_user(self.manager)

@@ -13,6 +13,8 @@ x-backend: &backend
   environment:
     DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}
     MEDIA_ROOT: /app/media
+    # Ая/бичлэгийг nginx дамжуулна (deploy/nginx/*/xmas2026.conf.template-ийн protected-media).
+    MEDIA_X_ACCEL: "true"
   extra_hosts:
     - "host.docker.internal:host-gateway"
   volumes:
@@ -55,6 +57,7 @@ services:
       - ./deploy/certbot/conf:/etc/letsencrypt:ro
       - ./deploy/certbot/www:/var/www/certbot:ro
       - static:/var/www/static:ro
+      - media:/var/www/media:ro
     depends_on:
       - backend
       - frontend
