@@ -37,8 +37,8 @@ server {
     # Гэсэн ч гадны script ачаалах, token-ийг өөр домэйн руу fetch/зургаар илгээхийг хаана.
     add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; frame-src https://www.google.com https://maps.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
-    # Үзүүлбэрийн бичлэг (100MB) + зохиол (10MB)-ыг нэг дор байршуулна.
-    client_max_body_size 120m;
+    # Үзүүлбэрийн бичлэг (150MB) + зохиол (10MB)-ыг нэг дор байршуулна.
+    client_max_body_size 170m;
 
     gzip on;
     gzip_types text/plain text/css application/json application/javascript image/svg+xml;

@@ -16,8 +16,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    // /api proxy нь хүсэлтийн биеийг санах ойд буферлэдэг (анхдагч 10MB). Бичлэг 100MB + зохиол 10MB (+ multipart) багтаана.
-    proxyClientMaxBodySize: "120mb",
+    // /api proxy нь хүсэлтийн биеийг санах ойд буферлэдэг (анхдагч 10MB). Бичлэг 150MB + зохиол 10MB (+ multipart) багтаана.
+    proxyClientMaxBodySize: "170mb",
   },
   async rewrites() {
     // source нь basePath-тай автоматаар /xmas2026/api/... болно.
