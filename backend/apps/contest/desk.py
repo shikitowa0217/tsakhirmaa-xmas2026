@@ -6,6 +6,7 @@
 
 import io
 
+from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -19,6 +20,7 @@ from rest_framework.views import APIView
 
 from apps.events.services import current_event
 
+from . import notify
 from .models import ContestMember, ContestRegistration, MaterialsStatus, PaymentStatus
 
 
@@ -42,7 +44,11 @@ def review_materials(reg: ContestRegistration, decision, note) -> None:
         raise ValidationError({"note": "Юуг засах шаардлагатайг бичнэ үү."})
     reg.materials_status = decision
     reg.materials_note = note
-    reg.save(update_fields=["materials_status", "materials_note"])
+    with transaction.atomic():
+        reg.save(update_fields=["materials_status", "materials_note"])
+        if decision == MaterialsStatus.REJECTED:
+            # Багийн имэйл, утас руу шалтгааныг илгээнэ (worker дараалалаар).
+            notify.enqueue_rejected(reg)
 
 
 def _registrations():

@@ -79,6 +79,51 @@ class DeskTests(BaseCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(b"".join(r.streaming_content), b"ID3 test")
 
+    def test_reject_notifies_team(self):
+        from django.core import mail
+
+        from apps.accounts import outbox
+        from apps.accounts.models import OutgoingMessage
+        from apps.contest.notify import SMS_MAX_LENGTH, to_latin
+
+        self.reg.audio_file.save("audio.mp3", ContentFile(b"ID3 test"), save=True)
+        self.as_user(self.manager)
+        url = f"{DESK}/registrations/{self.reg.id}/review/"
+        self.client.post(url, {"status": "approved"}, format="json")
+        self.assertFalse(OutgoingMessage.objects.exists())  # батлахад мэдэгдэл явахгүй
+
+        note = "Ая 3 минутаас урт байна. Өөр хувилбар илгээнэ үү."
+        r = self.client.post(url, {"status": "rejected", "note": note}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            sorted(OutgoingMessage.objects.values_list("channel", "destination")),
+            [("email", self.reg.contact_email), ("sms", self.reg.contact_phone)],
+        )
+        self.assertNotIn("минут", OutgoingMessage.objects.first().payload)  # шифрлэгдсэн
+        self.assertEqual(len(mail.outbox), 0)  # хүсэлт SMTP хүлээхгүй
+
+        with patch("apps.accounts.otp.send_sms") as send_sms:
+            self.assertEqual(outbox.process(), 2)
+        self.assertFalse(OutgoingMessage.objects.exists())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.reg.contact_email])
+        self.assertIn(note, mail.outbox[0].body)
+        self.assertIn("/xmas2026/contest/cosplay/registration", mail.outbox[0].body)
+        phone, text = send_sms.call_args.args
+        self.assertEqual(phone, self.reg.contact_phone)
+        self.assertIn("Aya 3 minutaas urt baina. Uur huvilbar", text)
+        self.assertTrue(text.isascii())
+        self.assertEqual(to_latin("Өөр Чих"), "Uur Chih")
+
+        # Урт тайлбар SMS-д тасарна, имэйлд бүтнээрээ.
+        long_note = "Зохиолын " * 50  # 450 тэмдэгт (хязгаар 500)
+        self.client.post(url, {"status": "rejected", "note": long_note}, format="json")
+        with patch("apps.accounts.otp.send_sms") as send_sms:
+            outbox.process()
+        self.assertLessEqual(len(send_sms.call_args.args[1]), SMS_MAX_LENGTH)
+        self.assertIn("...", send_sms.call_args.args[1])
+        self.assertIn(long_note.strip(), mail.outbox[1].body)
+
     def test_download_link(self):
         from django.core import signing
 
