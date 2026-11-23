@@ -4,12 +4,14 @@ import { useState, type FormEvent } from "react";
 import { a, Badge, Empty, PageHead } from "@/components/admin/ui";
 import { apiMessage, useAdmin } from "@/components/admin/useAdmin";
 import { useAuth } from "@/lib/auth";
+import { useConfirm } from "@/components/ui/useConfirm";
 
 type Item = { id: number; question: string; answer: string; position: number; is_published: boolean };
 const empty = { question: "", answer: "", position: 0, is_published: true };
 
 export default function FaqPage() {
   const { authApi } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
   const list = useAdmin<Item[]>("/admin/faq/");
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [form, setForm] = useState(empty);
@@ -37,7 +39,7 @@ export default function FaqPage() {
   };
 
   const remove = async (item: Item) => {
-    if (!confirm(`«${item.question}» асуултыг устгах уу?`)) return;
+    if (!(await ask({ title: "Асуулт устгах уу?", message: `«${item.question}»`, confirmLabel: "Устгах" }))) return;
     try {
       await authApi(`/admin/faq/${item.id}/`, { method: "DELETE" });
       list.reload();
@@ -48,6 +50,7 @@ export default function FaqPage() {
 
   return (
     <>
+      {confirmDialog}
       <PageHead title="Асуулт хариулт" sub="Landing хуудасны «Асуулт хариулт» хэсэгт харагдана.">
         <button type="button" className="btn btn-primary" onClick={() => start(null)}>
           + Асуулт нэмэх

@@ -6,6 +6,7 @@ import { apiMessage, qs, useAdmin, type Page } from "@/components/admin/useAdmin
 import { useAuth } from "@/lib/auth";
 import { downloadMaterial } from "@/lib/download";
 import { dateTime, fromLocalInput, money, toLocalInput } from "@/lib/format";
+import { useConfirm } from "@/components/ui/useConfirm";
 
 type Contest = {
   id: number;
@@ -288,6 +289,7 @@ function NewContest({ onDone }: { onDone: () => void }) {
 
 function Registrations({ contests }: { contests: Contest[] }) {
   const { authApi } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
   const [filters, setFilters] = useState({ contest: "", status: "", materials_status: "", q: "" });
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
@@ -300,7 +302,7 @@ function Registrations({ contests }: { contests: Contest[] }) {
   };
 
   const cancel = async (r: Registration) => {
-    if (!confirm(`«${r.team_name}» бүртгэлийг цуцлах уу?`)) return;
+    if (!(await ask({ title: "Бүртгэл цуцлах уу?", message: `«${r.team_name}» багийн бүртгэл цуцлагдана.`, confirmLabel: "Цуцлах" }))) return;
     setError("");
     try {
       await authApi(`/admin/registrations/${r.id}/cancel/`, { method: "POST" });
@@ -312,6 +314,7 @@ function Registrations({ contests }: { contests: Contest[] }) {
 
   return (
     <section className={a.section}>
+      {confirmDialog}
       <h2>Бүртгүүлсэн багууд</h2>
       <div className={a.toolbar}>
         <input
@@ -431,17 +434,22 @@ function Registrations({ contests }: { contests: Contest[] }) {
                             Бүртгүүлсэн хэрэглэгч: {r.user_email || "—"}
                           </p>
                         </div>
-                        <Materials reg={r} onChange={list.reload} />
-                        <div>
-                          <h3>Үйлдэл</h3>
-                          {r.status === "pending" ? (
+                        {r.status === "cancelled" ? (
+                          <div>
+                            <h3>Ая, зохиол</h3>
+                            <p className={a.muted}>Бүртгэл цуцлагдсан тул хянах шаардлагагүй.</p>
+                          </div>
+                        ) : (
+                          <Materials reg={r} onChange={list.reload} />
+                        )}
+                        {r.status === "pending" && (
+                          <div>
+                            <h3>Үйлдэл</h3>
                             <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => cancel(r)}>
                               Бүртгэл цуцлах
                             </button>
-                          ) : (
-                            <p className={a.muted}>—</p>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </div>
                     </td>
                   </tr>

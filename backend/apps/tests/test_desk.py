@@ -124,6 +124,20 @@ class DeskTests(BaseCase):
         self.assertIn("...", send_sms.call_args.args[1])
         self.assertIn(long_note.strip(), mail.outbox[1].body)
 
+    def test_cannot_review_cancelled(self):
+        from apps.accounts.models import OutgoingMessage
+
+        self.reg.audio_file.save("audio.mp3", ContentFile(b"ID3 test"), save=True)
+        ContestRegistration.objects.update(status="cancelled")
+        staff = User.objects.create_user("st@gmail.com", "88990022", "Str0ng-pass!", is_staff=True)
+        self.as_user(staff)
+        r = self.client.post(
+            f"{API}/admin/registrations/{self.reg.id}/materials-review/",
+            {"status": "rejected", "note": "Ая тасарч байна"}, format="json",
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(OutgoingMessage.objects.exists())  # цуцлагдсан багт мэдэгдэл явахгүй
+
     def test_download_link(self):
         from django.core import signing
 

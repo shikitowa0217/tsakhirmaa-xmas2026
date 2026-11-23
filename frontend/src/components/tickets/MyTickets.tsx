@@ -8,9 +8,11 @@ import { dateTime, money } from "@/lib/format";
 import s from "../landing/Section.module.css";
 import t from "./MyTickets.module.css";
 import TicketQr from "./TicketQr";
+import { useConfirm } from "@/components/ui/useConfirm";
 
 export default function MyTickets() {
   const { user, ready, authApi, openAuth } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
   const [orders, setOrders] = useState<TicketOrder[] | null>(null);
   const [error, setError] = useState("");
 
@@ -26,7 +28,7 @@ export default function MyTickets() {
   }, [user?.id]);
 
   const cancel = async (o: TicketOrder) => {
-    if (!confirm(`${o.payment_code} захиалгыг цуцлах уу?`)) return;
+    if (!(await ask({ title: "Захиалга цуцлах уу?", message: `${o.payment_code} захиалга цуцлагдана.`, confirmLabel: "Цуцлах" }))) return;
     setError("");
     try {
       await authApi(`/tickets/my/${o.payment_code}/cancel/`, { method: "POST" });
@@ -38,6 +40,7 @@ export default function MyTickets() {
 
   return (
     <section className={`container ${t.page}`} aria-labelledby="my-title">
+      {confirmDialog}
       <div className={s.head}>
         <span className={s.eyebrow}>Тасалбар</span>
         <h1 id="my-title" className={s.title}>

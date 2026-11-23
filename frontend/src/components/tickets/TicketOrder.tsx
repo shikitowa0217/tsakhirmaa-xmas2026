@@ -10,6 +10,7 @@ import s from "../landing/Section.module.css";
 import CopyCode from "../ui/CopyCode";
 import { FormError } from "../ui/Field";
 import t from "./TicketOrder.module.css";
+import { useConfirm } from "@/components/ui/useConfirm";
 
 /** Тасалбар захиалах хуудас (/tickets). Зөвхөн нэвтэрсэн хэрэглэгч, нэг хүнд нэг төлөгдөөгүй захиалга. */
 export default function TicketOrderPage() {
@@ -191,12 +192,13 @@ function OrderForm({
 
 function OrderResult({ order, onCancelled }: { order: TicketOrder; onCancelled: () => void }) {
   const { authApi } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const p = order.payment;
 
   const cancel = async () => {
-    if (!confirm(`${order.payment_code} захиалгыг цуцлах уу?`)) return;
+    if (!(await ask({ title: "Захиалга цуцлах уу?", message: `${order.payment_code} захиалга цуцлагдана.`, confirmLabel: "Цуцлах" }))) return;
     setBusy(true);
     setError("");
     try {
@@ -211,6 +213,7 @@ function OrderResult({ order, onCancelled }: { order: TicketOrder; onCancelled: 
 
   return (
     <div className={`${s.card} ${t.result}`}>
+      {confirmDialog}
       <div>
         <span className={s.eyebrow}>Төлбөр хүлээгдэж байна</span>
         <h3 className={t.formTitle}>

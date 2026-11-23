@@ -37,6 +37,8 @@ def review_materials(reg: ContestRegistration, decision, note) -> None:
     """Ая, зохиолыг баталгаажуулах эсвэл засуулахаар буцаах (админ болон самбарт ижил дүрэм)."""
     if decision not in (MaterialsStatus.APPROVED, MaterialsStatus.REJECTED):
         raise ValidationError({"status": "approved эсвэл rejected байна."})
+    if reg.status == PaymentStatus.CANCELLED:
+        raise ValidationError("Цуцлагдсан бүртгэлийн ая, зохиолыг хянах боломжгүй.")
     if not (reg.audio_file or reg.script_file):
         raise ValidationError("Илгээсэн файл алга.")
     note = (note or "").strip()

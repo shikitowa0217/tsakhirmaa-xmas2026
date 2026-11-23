@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { a, Badge, Empty, PageHead } from "@/components/admin/ui";
 import { apiMessage, useAdmin } from "@/components/admin/useAdmin";
 import { useAuth } from "@/lib/auth";
+import { useConfirm } from "@/components/ui/useConfirm";
 
 type Item = {
   id: number;
@@ -20,6 +21,7 @@ const hm = (t: string | null) => (t ? t.slice(0, 5) : "");
 
 export default function ProgramAdminPage() {
   const { authApi } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
   const list = useAdmin<Item[]>("/admin/program/");
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [form, setForm] = useState(empty);
@@ -51,7 +53,7 @@ export default function ProgramAdminPage() {
   };
 
   const remove = async (item: Item) => {
-    if (!confirm(`«${item.title}» хөтөлбөрийг устгах уу?`)) return;
+    if (!(await ask({ title: "Хөтөлбөр устгах уу?", message: `«${item.title}»`, confirmLabel: "Устгах" }))) return;
     try {
       await authApi(`/admin/program/${item.id}/`, { method: "DELETE" });
       list.reload();
@@ -64,6 +66,7 @@ export default function ProgramAdminPage() {
 
   return (
     <>
+      {confirmDialog}
       <PageHead title="Хөтөлбөр" sub="Өдөрлөгийн цагийн хуваарь (12:00 – 18:00)">
         <button type="button" className="btn btn-primary" onClick={() => startEdit(null)}>
           + Хөтөлбөр нэмэх

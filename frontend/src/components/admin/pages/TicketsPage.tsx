@@ -6,6 +6,7 @@ import { apiMessage, qs, useAdmin, type Page } from "@/components/admin/useAdmin
 import { ApiError, errorText } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, fromLocalInput, money, toLocalInput } from "@/lib/format";
+import { useConfirm } from "@/components/ui/useConfirm";
 
 type TicketType = {
   id: number;
@@ -278,6 +279,7 @@ function CheckIn() {
 /** Бүртгэлтэй хэрэглэгчид үнэгүй тасалбар олгох: тасалбар нь «Миний тасалбар»-т нэмэгдэж, QR имэйлээр очно. */
 function GiftForm({ types, onIssued, onClose }: { types: TicketType[]; onIssued: () => void; onClose: () => void }) {
   const { authApi } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
   const [form, setForm] = useState({ ticket_type: String(types[0]?.id ?? ""), quantity: "1", user: "", note: "" });
   const [recipient, setRecipient] = useState<Recipient | null>(null);
   const [busy, setBusy] = useState(false);
@@ -306,7 +308,7 @@ function GiftForm({ types, onIssued, onClose }: { types: TicketType[]; onIssued:
     if (!recipient) return;
     const type = types.find((t) => String(t.id) === form.ticket_type);
     const who = recipient.full_name || recipient.email;
-    if (!confirm(`${who}-д «${type?.name}» ${form.quantity} хүний үнэгүй тасалбар олгох уу?`)) return;
+    if (!(await ask({ title: "Үнэгүй тасалбар олгох уу?", message: `${who}-д «${type?.name}» ${form.quantity} хүний тасалбар.`, confirmLabel: "Олгох" }))) return;
     setBusy(true);
     setError("");
     try {
@@ -327,6 +329,7 @@ function GiftForm({ types, onIssued, onClose }: { types: TicketType[]; onIssued:
 
   return (
     <form className={`${a.card} ${a.section}`} onSubmit={submit}>
+      {confirmDialog}
       <h2 className={a.statLabel} style={{ marginBottom: 6 }}>
         🎁 Үнэгүй тасалбар олгох
       </h2>
@@ -400,6 +403,7 @@ function GiftForm({ types, onIssued, onClose }: { types: TicketType[]; onIssued:
 
 function Orders({ types, version }: { types: TicketType[]; version: number }) {
   const { authApi } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
   const [filters, setFilters] = useState({ status: "", ticket_type: "", q: "" });
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
@@ -420,7 +424,7 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
   };
 
   const act = async (o: Order, action: "cancel" | "reactivate" | "resend-email") => {
-    if (action === "cancel" && !confirm(`${o.payment_code} захиалгыг цуцлах уу?`)) return;
+    if (action === "cancel" && !(await ask({ title: "Захиалга цуцлах уу?", message: `${o.payment_code} захиалга цуцлагдана.`, confirmLabel: "Цуцлах" }))) return;
     setError("");
     try {
       await authApi(`/admin/orders/${o.id}/${action}/`, { method: "POST" });
@@ -432,6 +436,7 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
 
   return (
     <section className={a.section}>
+      {confirmDialog}
       <h2>Захиалгууд</h2>
       <div className={a.toolbar}>
         <input
