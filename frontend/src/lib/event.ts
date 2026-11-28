@@ -41,7 +41,12 @@ export const EVENT = {
  * Google Maps (embed болон дарахад нээгдэх холбоос). null бол газрын зураг харагдахгүй.
  * Тохируулахдаа: { embed: "https://www.google.com/maps/embed?pb=...", link: "https://maps.app.goo.gl/..." }
  */
-export const MAP: { embed: string; link: string } | null = null;
+export const MAP: { embed: string; link: string } | null = {
+  // МҮЭСТО
+  embed:
+    "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d562.1722526496435!2d106.89441602418165!3d47.91400012422342!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x5d9692561b2befef%3A0xcebd6657d01d56fb!2z0JzSrtCt0KHQotCe!5e0!3m2!1sen!2smn!4v1795895159400!5m2!1sen!2smn",
+  link: "https://maps.google.com/?cid=14897175669751240443",
+};
 
 export const ORGANIZER = "Цахирмаа Хавар НҮТББ";
 
