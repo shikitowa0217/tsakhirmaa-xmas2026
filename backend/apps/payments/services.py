@@ -12,7 +12,7 @@ from apps.contest.models import PaymentStatus as ContestStatus
 from apps.tickets.models import OrderStatus, TicketOrder
 from apps.tickets.services import mark_order_paid
 
-from .models import BankStatement, BankTransaction, Expense, ExpenseCategory, Payment, TxnStatus
+from .models import BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment, TxnStatus
 from .statement_parser import ParsedStatement, StatementError
 
 BANK_FEE_MARKERS = ("шимтгэл", "fees", "fee")
@@ -114,7 +114,8 @@ def allocate(txn: BankTransaction, target, *, method: str, user=None) -> Payment
     txn.status = TxnStatus.MATCHED
     txn.review_note = note
     txn.suggested_code = ""
-    txn.save(update_fields=["status", "review_note", "suggested_code"])
+    txn.income_category = ""
+    txn.save(update_fields=["status", "review_note", "suggested_code", "income_category"])
     return payment
 
 
@@ -244,3 +245,28 @@ def manual_match(txn: BankTransaction, code: str, user) -> Payment:
     if _is_cancelled(target):
         raise ValueError("Цуцлагдсан захиалга байна. Эхлээд төлөвийг нь 'Төлбөр баталгаажаагүй' болгоно уу.")
     return allocate(txn, target, method=Payment.Method.MANUAL, user=user)
+
+
+EXCLUDED_INCOME = "excluded"
+
+
+def categorize_income(txn: BankTransaction, category: str) -> str:
+    """Төлбөрт холбогдоогүй орлогыг ангилна.
+
+    IncomeCategory → «Бусад орлого», "excluded" → «Хамааралгүй», "" → ангиллыг арилгаж кодоор дахин тааруулна.
+    """
+    if txn.direction != BankTransaction.Direction.IN or hasattr(txn, "payment"):
+        raise ValueError("Зөвхөн төлбөрт холбогдоогүй орлогын гүйлгээг ангилна.")
+    if category == "":
+        txn.income_category = ""
+        txn.save(update_fields=["income_category"])
+        return auto_match(txn)
+    if category == EXCLUDED_INCOME:
+        txn.status, txn.income_category = TxnStatus.IGNORED, ""
+    elif category in IncomeCategory.values:
+        txn.status, txn.income_category = TxnStatus.OTHER_INCOME, category
+    else:
+        raise ValueError("Буруу ангилал.")
+    txn.review_note, txn.suggested_code = "", ""
+    txn.save(update_fields=["status", "income_category", "review_note", "suggested_code"])
+    return txn.status

@@ -2,32 +2,73 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 import { EVENT_NAME, img } from "@/lib/event";
 import styles from "./admin.module.css";
 
 const NAV = [
   { href: "/admin", label: "Хянах самбар" },
-  { href: "/admin/event", label: "Өдөрлөгийн мэдээлэл" },
-  { href: "/admin/contests", label: "Тэмцээн" },
-  { href: "/desk", label: "Бүртгэлийн самбар" },
-  { href: "/admin/tickets", label: "Тасалбар" },
+  { href: "/admin/event", label: "Үндсэн мэдээлэл" },
   { href: "/admin/program", label: "Хөтөлбөр" },
+  { href: "/admin/tickets", label: "Тасалбар" },
+  { href: "/admin/contests", label: "Тэмцээн" },
   { href: "/admin/faq", label: "Асуулт хариулт" },
-  { href: "/admin/payments", label: "Төлбөр, хуулга" },
-  { href: "/admin/expenses", label: "Зарлага" },
+  { href: "/admin/finance", label: "Санхүү" },
 ];
+
+// ---------- Цайвар / бараан загвар (браузерт хадгална) ----------
+type Theme = "light" | "dark";
+const THEME_KEY = "admin-theme";
+const themeListeners = new Set<() => void>();
+let memoryTheme: Theme = "light";
+
+function readTheme(): Theme {
+  try {
+    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+  } catch {
+    return memoryTheme;
+  }
+}
+
+function subscribeTheme(cb: () => void) {
+  themeListeners.add(cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    themeListeners.delete(cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+function setTheme(theme: Theme) {
+  memoryTheme = theme;
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Хадгалах боломжгүй (private горим г.м.) — энэ хуудсанд л үйлчилнэ.
+  }
+  themeListeners.forEach((cb) => cb());
+}
+
+function useTheme(): Theme {
+  return useSyncExternalStore(subscribeTheme, readTheme, () => "light");
+}
 
 export default function AdminShell({ children }: { children: ReactNode }) {
   const { user, ready, openAuth, logout } = useAuth();
   const pathname = usePathname();
+  const theme = useTheme();
 
-  if (!ready) return <div className={styles.gate}>Ачаалж байна...</div>;
+  if (!ready)
+    return (
+      <div className={styles.gate} data-theme={theme}>
+        Ачаалж байна...
+      </div>
+    );
 
   if (!user || !user.is_staff) {
     return (
-      <div className={styles.gate}>
+      <div className={styles.gate} data-theme={theme}>
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={img("badge.svg")} alt="" width={80} height={80} />
@@ -53,7 +94,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-theme={theme}>
       <aside className={styles.side}>
         <Link href="/admin" className={styles.brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -70,6 +111,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
+        <button
+          type="button"
+          className={styles.themeToggle}
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          aria-label={theme === "dark" ? "Цайвар загвар руу шилжих" : "Бараан загвар руу шилжих"}
+        >
+          {theme === "dark" ? "☀ Цайвар" : "☾ Бараан"}
+        </button>
         <div className={styles.sideFoot}>
           <span>{user.full_name || user.email}</span>
           <Link href="/">← Сайт руу</Link>

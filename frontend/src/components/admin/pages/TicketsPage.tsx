@@ -423,7 +423,7 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
     setPage(1);
   };
 
-  const act = async (o: Order, action: "cancel" | "reactivate" | "resend-email") => {
+  const act = async (o: Order, action: "cancel" | "resend-email") => {
     if (action === "cancel" && !(await ask({ title: "Захиалга цуцлах уу?", message: `${o.payment_code} захиалга цуцлагдана.`, confirmLabel: "Цуцлах" }))) return;
     setError("");
     try {
@@ -458,7 +458,6 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
           <option value="">Бүх төлөв</option>
           <option value="pending">Төлбөр баталгаажаагүй</option>
           <option value="paid">Төлбөр баталгаажсан</option>
-          <option value="cancelled">Цуцлагдсан</option>
           <option value="gift">🎁 Үнэгүй олгосон</option>
         </select>
       </div>
@@ -560,11 +559,6 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
                             {(o.status === "pending" || (o.is_gift && o.status === "paid" && o.ticket?.status !== "used")) && (
                               <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => act(o, "cancel")}>
                                 Цуцлах
-                              </button>
-                            )}
-                            {o.status === "cancelled" && (
-                              <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => act(o, "reactivate")}>
-                                Сэргээх
                               </button>
                             )}
                             {o.status === "paid" && (

@@ -1,8 +1,6 @@
-import PaymentsPage from "@/components/admin/pages/PaymentsPage";
+import { redirect } from "next/navigation";
 
-// Нэвтрэлтээс хамаардаг client хуудас тул instant-navigation шалгалтаас гаргана.
-export const instant = false;
-
+// Хуучин хаяг — «Санхүү» хуудсанд нэгтгэсэн.
 export default function Page() {
-  return <PaymentsPage />;
+  redirect("/admin/finance");
 }

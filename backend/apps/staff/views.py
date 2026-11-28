@@ -18,8 +18,10 @@ from apps.contest.desk import review_materials
 from apps.contest.models import Contest, ContestRegistration
 from apps.events.models import FaqItem, ProgramItem
 from apps.events.services import current_event
-from apps.payments.models import BankStatement, BankTransaction, Expense, ExpenseCategory, Payment, TxnStatus
-from apps.payments.services import auto_match, import_statement, manual_match
+from apps.payments.models import (
+    BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment, TxnStatus,
+)
+from apps.payments.services import EXCLUDED_INCOME, auto_match, categorize_income, import_statement, manual_match
 from apps.payments.statement_parser import StatementError, parse_statement
 from apps.tickets.models import OrderStatus, Ticket, TicketOrder, TicketType
 from apps.tickets.services import cancel_order, create_gift_order, cancel_expired_orders, reactivate_order
@@ -251,6 +253,9 @@ class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
         cancel_expired_orders()
         qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket").prefetch_related("payments__transaction")
         qs = _filter(qs, self.request, "status", "ticket_type")
+        # Цуцлагдсан захиалгыг жагсаалтад харуулахгүй (үйлдлүүд get_object-оор хандсаар байна).
+        if self.action == "list":
+            qs = qs.exclude(status=OrderStatus.CANCELLED)
         if self.request.query_params.get("gift") in ("1", "true"):
             qs = qs.filter(is_gift=True)
         return _search(qs, self.request, "payment_code", "ticket__number", "phone", "email")
@@ -339,9 +344,29 @@ class TransactionViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = BankTransaction.objects.select_related(
-            "payment__ticket_order__ticket_type", "payment__contest_registration"
+            "payment__ticket_order__ticket_type", "payment__contest_registration", "expense"
         )
         qs = _filter(qs, self.request, "direction", "status")
+        params = self.request.query_params
+        # auto: кодоор тасалбар/тэмцээнд бүртгэгдсэн, rest: үлдсэн бүх гүйлгээ
+        group = params.get("group")
+        if group == "auto":
+            qs = qs.filter(status=TxnStatus.MATCHED)
+        elif group == "rest":
+            qs = qs.exclude(status=TxnStatus.MATCHED)
+        # Орлогын төрөл: ticket / contest / бусад орлогын ангилал / unclassified / excluded
+        kind = params.get("kind")
+        if kind in Payment.Kind.values:
+            qs = qs.filter(payment__kind=kind)
+        elif kind in IncomeCategory.values:
+            qs = qs.filter(status=TxnStatus.OTHER_INCOME, income_category=kind)
+        elif kind == "unclassified":
+            qs = qs.filter(direction="in", status__in=[TxnStatus.UNMATCHED, TxnStatus.REVIEW])
+        elif kind == EXCLUDED_INCOME:
+            qs = qs.filter(status=TxnStatus.IGNORED)
+        # Зарлагын ангилал
+        if params.get("category"):
+            qs = qs.filter(direction="out", expense__category=params["category"])
         return _search(qs, self.request, "description", "counterparty")
 
     def _income(self):
@@ -362,15 +387,79 @@ class TransactionViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"])
     def ignore(self, request, pk=None):
         txn = self._income()
-        txn.status = TxnStatus.IGNORED
-        txn.save(update_fields=["status"])
+        categorize_income(txn, EXCLUDED_INCOME)
         return Response(self.get_serializer(txn).data)
+
+    @action(detail=True, methods=["post"])
+    def categorize(self, request, pk=None):
+        """Тасалбар/тэмцээний бус орлогыг ангилна (хоосон бол ангиллыг арилгаж дахин тааруулна)."""
+        txn = self._income()
+        try:
+            categorize_income(txn, request.data.get("category", ""))
+        except ValueError as e:
+            raise ValidationError({"category": str(e)})
+        return Response(self.get_serializer(self.get_queryset().get(pk=txn.pk)).data)
 
     @action(detail=True, methods=["post"])
     def rematch(self, request, pk=None):
         txn = self._income()
         auto_match(txn)
         return Response(self.get_serializer(self.get_queryset().get(pk=txn.pk)).data)
+
+    @action(detail=False, url_path="income-categories")
+    def income_categories(self, request):
+        return Response([{"value": v, "label": l} for v, l in IncomeCategory.choices])
+
+
+# ---------- Санхүүгийн тойм ----------
+
+class FinanceView(APIView):
+    """Орлого (тасалбар, тэмцээн, бусад ангилал), зарлага (ангиллаар), ангилаагүй гүйлгээний тоо."""
+
+    permission_classes = [IsStaff]
+
+    def get(self, request):
+        def agg(qs, field="amount"):
+            r = qs.aggregate(total=Sum(field), count=Count("id"))
+            return {"total": int(r["total"] or 0), "count": r["count"]}
+
+        txns = BankTransaction.objects
+        income = [
+            {"key": k, "label": label, **agg(Payment.objects.filter(kind=k))}
+            for k, label in (("ticket", "Тасалбар"), ("contest", "Тэмцээний бүртгэл"))
+        ]
+        other = {
+            r["income_category"]: r
+            for r in txns.filter(status=TxnStatus.OTHER_INCOME)
+            .values("income_category").annotate(total=Sum("amount"), count=Count("id"))
+        }
+        income += [
+            {"key": v, "label": label, "total": int((other.get(v) or {}).get("total") or 0),
+             "count": (other.get(v) or {}).get("count", 0)}
+            for v, label in IncomeCategory.choices
+        ]
+        exp_labels = dict(ExpenseCategory.choices)
+        expense = [
+            {"key": r["category"], "label": exp_labels[r["category"]], "total": int(r["total"] or 0), "count": r["count"]}
+            for r in Expense.objects.exclude(category=ExpenseCategory.EXCLUDED).values("category")
+            .annotate(total=Sum("transaction__amount"), count=Count("id")).order_by("-total")
+        ]
+        income_total = sum(i["total"] for i in income)
+        expense_total = sum(e["total"] for e in expense)
+        return Response({
+            "income": income,
+            "income_total": income_total,
+            "unclassified": agg(txns.filter(direction="in", status__in=[TxnStatus.UNMATCHED, TxnStatus.REVIEW])),
+            "excluded": agg(txns.filter(status=TxnStatus.IGNORED)),
+            "expense": expense,
+            "expense_total": expense_total,
+            "expense_uncategorized": Expense.objects.filter(category=ExpenseCategory.UNCATEGORIZED).count(),
+            "net": income_total - expense_total,
+            "groups": {
+                "auto": txns.filter(status=TxnStatus.MATCHED).count(),
+                "rest": txns.exclude(status=TxnStatus.MATCHED).count(),
+            },
+        })
 
 
 # ---------- Зарлага ----------

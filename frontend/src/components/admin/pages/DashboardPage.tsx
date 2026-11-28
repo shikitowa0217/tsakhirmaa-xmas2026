@@ -64,17 +64,17 @@ export default function DashboardPage() {
       {(attention > 0 || d.expenses.uncategorized > 0) && (
         <div className={`${a.section} ${a.grid}`}>
           {attention > 0 && (
-            <Link href="/admin/payments">
+            <Link href="/admin/finance">
               <Stat
                 alert
                 label="Анхаарах орлого"
                 value={attention}
-                sub={`Тохироогүй ${d.bank.unmatched} · Шалгах ${d.bank.review} → Төлбөр хэсэгт холбоно уу`}
+                sub={`Тохироогүй ${d.bank.unmatched} · Шалгах ${d.bank.review} → Санхүү хэсэгт ангилна уу`}
               />
             </Link>
           )}
           {d.expenses.uncategorized > 0 && (
-            <Link href="/admin/expenses">
+            <Link href="/admin/finance">
               <Stat alert label="Ангилаагүй зарлага" value={d.expenses.uncategorized} sub="Зориулалтыг нь нөхөж оруулна уу →" />
             </Link>
           )}

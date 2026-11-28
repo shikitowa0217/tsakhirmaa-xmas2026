@@ -18,7 +18,9 @@ export async function getEvent(): Promise<EventInfo> {
     });
     if (!res.ok) throw new Error(`event API ${res.status}`);
     return toEventInfo((await res.json()) as EventRaw);
-  } catch {
+  } catch (err) {
+    // Сайт ажилласаар байх ч, admin-ий өөрчлөлт харагдахгүй байгаа шалтгааныг log-д үлдээнэ.
+    console.error(`[event] ${BACKEND_URL} -с уншиж чадсангүй, нөөц утга харуулна:`, err);
     return FALLBACK_EVENT;
   }
 }

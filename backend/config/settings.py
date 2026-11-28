@@ -22,7 +22,9 @@ if _env_file and os.path.exists(_env_file):
 
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
-ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+# "backend" — Docker сүлжээн дотроос frontend (Next server) өдөрлөгийн мэдээллийг шууд уншдаг хост
+# (frontend/src/lib/eventServer.ts, BACKEND_URL=http://backend:8000). Гаднаас зөвхөн nginx-ээр хүрнэ.
+ALLOWED_HOSTS = [*env("ALLOWED_HOSTS"), "backend"]
 
 # Сайт tsahirmaa-haru.com/xmas2026 доор ажиллах тул бүх URL энэ угтвартай.
 URL_PREFIX = env("URL_PREFIX", default="xmas2026/")

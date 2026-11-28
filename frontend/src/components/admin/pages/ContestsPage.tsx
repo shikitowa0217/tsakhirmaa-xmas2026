@@ -62,13 +62,45 @@ type Registration = {
   payments: { amount: number; posted_at: string; method: string; description: string }[];
 };
 
+type Panel = { id: number; mode: "edit" | "registrations" } | null;
+
 export default function ContestsAdminPage() {
   const contests = useAdmin<Contest[]>("/admin/contests/");
   const [adding, setAdding] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
+  const selected = panel ? contests.data?.find((c) => c.id === panel.id) : undefined;
+
+  // Нэг тэмцээнийг засах / бүртгэлийг нь харах
+  if (panel && selected) {
+    return (
+      <>
+        <PageHead
+          title={selected.name}
+          sub={panel.mode === "edit" ? "Тэмцээний тохиргоог засах" : "Энэ тэмцээнд бүртгүүлсэн багууд"}
+        >
+          <button type="button" className="btn btn-ghost" onClick={() => setPanel(null)}>
+            ← Тэмцээнүүд
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setPanel({ id: selected.id, mode: panel.mode === "edit" ? "registrations" : "edit" })}
+          >
+            {panel.mode === "edit" ? "Бүртгэл харах" : "Засварлах"}
+          </button>
+        </PageHead>
+        {panel.mode === "edit" ? (
+          <ContestCard contest={selected} onSaved={contests.reload} />
+        ) : (
+          <Registrations contests={contests.data ?? []} contestId={selected.id} />
+        )}
+      </>
+    );
+  }
 
   return (
     <>
-      <PageHead title="Тэмцээн" sub="Хураамж, бүртгэлийн төлөв болон бүртгүүлсэн багууд">
+      <PageHead title="Тэмцээн" sub="Тэмцээнүүд — засварлах эсвэл бүртгүүлсэн багуудыг харах">
         <button type="button" className="btn btn-ghost" onClick={() => setAdding((v) => !v)}>
           {adding ? "Болих" : "+ Шинэ тэмцээн"}
         </button>
@@ -85,11 +117,62 @@ export default function ContestsAdminPage() {
 
       {contests.error && <p className={a.error}>{contests.error}</p>}
       <div className={a.grid2}>
-        {contests.data?.map((c) => <ContestCard key={c.id} contest={c} onSaved={contests.reload} />)}
+        {contests.data?.map((c) => (
+          <ContestSummary
+            key={c.id}
+            contest={c}
+            onEdit={() => setPanel({ id: c.id, mode: "edit" })}
+            onRegistrations={() => setPanel({ id: c.id, mode: "registrations" })}
+          />
+        ))}
       </div>
-
-      <Registrations contests={contests.data ?? []} />
+      {contests.data?.length === 0 && <Empty>Тэмцээн нэмээгүй байна.</Empty>}
     </>
+  );
+}
+
+function ContestHeader({ contest }: { contest: Contest }) {
+  return (
+    <>
+      <div className={a.meterRow} style={{ marginBottom: 14 }}>
+        <div>
+          <strong style={{ fontSize: "1.1rem" }}>{contest.name}</strong>
+          <div className={a.muted} style={{ fontSize: "0.82rem" }}>
+            {contest.form_type_label} · /contest/{contest.slug}
+          </div>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <Badge status={STATE_TONE[contest.state.code]} label={contest.state.label} />
+          <div className={a.muted} style={{ fontSize: "0.82rem", marginTop: 6 }}>
+            Төлсөн {contest.paid} / {contest.registered}
+            {contest.max_teams ? ` (дээд тал нь ${contest.max_teams})` : ""} баг
+          </div>
+        </div>
+      </div>
+      <p className={a.muted} style={{ fontSize: "0.85rem", marginTop: -6, marginBottom: 14 }}>
+        {contest.state.hint}
+      </p>
+    </>
+  );
+}
+
+function ContestSummary({ contest, onEdit, onRegistrations }: { contest: Contest; onEdit: () => void; onRegistrations: () => void }) {
+  return (
+    <div className={a.card}>
+      <ContestHeader contest={contest} />
+      <p className={a.muted} style={{ fontSize: "0.85rem", marginBottom: 14 }}>
+        Хураамж: {money(contest.fee)} / гишүүн
+        {contest.registration_deadline ? ` · Бүртгэл хаагдах: ${dateTime(contest.registration_deadline)}` : ""}
+      </p>
+      <div className={a.actions}>
+        <button type="button" className="btn btn-ghost" onClick={onEdit}>
+          Засварлах
+        </button>
+        <button type="button" className="btn btn-primary" onClick={onRegistrations}>
+          Бүртгэл харах ({contest.registered})
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -134,24 +217,7 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
 
   return (
     <div className={a.card}>
-      <div className={a.meterRow} style={{ marginBottom: 14 }}>
-        <div>
-          <strong style={{ fontSize: "1.1rem" }}>{contest.name}</strong>
-          <div className={a.muted} style={{ fontSize: "0.82rem" }}>
-            {contest.form_type_label} · /contest/{contest.slug}
-          </div>
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <Badge status={STATE_TONE[contest.state.code]} label={contest.state.label} />
-          <div className={a.muted} style={{ fontSize: "0.82rem", marginTop: 6 }}>
-            Төлсөн {contest.paid} / {contest.registered}
-            {contest.max_teams ? ` (дээд тал нь ${contest.max_teams})` : ""} баг
-          </div>
-        </div>
-      </div>
-      <p className={a.muted} style={{ fontSize: "0.85rem", marginTop: -6, marginBottom: 14 }}>
-        {contest.state.hint}
-      </p>
+      <ContestHeader contest={contest} />
       <div className={a.form}>
         <label>
           Хураамж, нэг гишүүнд (₮)
@@ -287,10 +353,10 @@ function NewContest({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Registrations({ contests }: { contests: Contest[] }) {
+function Registrations({ contests, contestId }: { contests: Contest[]; contestId?: number }) {
   const { authApi } = useAuth();
   const [ask, confirmDialog] = useConfirm();
-  const [filters, setFilters] = useState({ contest: "", status: "", materials_status: "", q: "" });
+  const [filters, setFilters] = useState({ contest: contestId ? String(contestId) : "", status: "", materials_status: "", q: "" });
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const list = useAdmin<Page<Registration>>(`/admin/registrations/${qs({ ...filters, page })}`);
@@ -315,7 +381,7 @@ function Registrations({ contests }: { contests: Contest[] }) {
   return (
     <section className={a.section}>
       {confirmDialog}
-      <h2>Бүртгүүлсэн багууд</h2>
+      {!contestId && <h2>Бүртгүүлсэн багууд</h2>}
       <div className={a.toolbar}>
         <input
           className={a.input}
@@ -324,14 +390,16 @@ function Registrations({ contests }: { contests: Contest[] }) {
           value={filters.q}
           onChange={(e) => setFilter("q", e.target.value)}
         />
-        <select className={a.select} value={filters.contest} onChange={(e) => setFilter("contest", e.target.value)}>
-          <option value="">Бүх тэмцээн</option>
-          {contests.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        {!contestId && (
+          <select className={a.select} value={filters.contest} onChange={(e) => setFilter("contest", e.target.value)}>
+            <option value="">Бүх тэмцээн</option>
+            {contests.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
         <select className={a.select} value={filters.status} onChange={(e) => setFilter("status", e.target.value)}>
           <option value="">Бүх төлөв</option>
           <option value="pending">Төлбөр хүлээгдэж байна</option>

@@ -1,5 +1,6 @@
-/* ---------- Цагаан (light) өнгө ----------
-   Админ хэсэг сайтын бараан өнгөнөөс тусдаа: глобал хувьсагчдыг энд дарж тодорхойлно. */
+/* ---------- Өнгө: цайвар (анхдагч) ба бараан ----------
+   Админ хэсэг сайтын өнгөнөөс тусдаа: глобал хувьсагчдыг энд дарж тодорхойлно.
+   AdminShell нь data-theme="light" | "dark"-ыг тавина (сонголт браузерт хадгалагдана). */
 .shell,
 .gate {
   --text: #10213b;
@@ -8,12 +9,46 @@
   --line: #e2e8f0;
   --gold: #a87412;
   --accent: #8a5d00;
+  --page: #ffffff;
   --surface: #ffffff;
   --surface-2: #f5f7fa;
   --field-border: #cbd5e1;
+  --hover: rgba(16, 33, 59, 0.05);
+  --shadow: rgba(16, 33, 59, 0.08);
+  --track: #e5eaf0;
+  --c-good: #1b7f4b;
+  --c-warn: #9a6700;
+  --c-serious: #c2410c;
+  --c-neutral: #64748b;
+  --c-info: #2563eb;
+  --c-error: #c62828;
   color: var(--text);
-  background: var(--surface);
+  background: var(--page);
   color-scheme: light;
+}
+
+.shell[data-theme="dark"],
+.gate[data-theme="dark"] {
+  --text: #ffffff;
+  --text-dim: rgba(220, 230, 245, 0.78);
+  --frost: #b7c3d4;
+  --line: rgba(183, 195, 212, 0.22);
+  --gold: #f1c27a;
+  --accent: #f4c542;
+  --page: #011433;
+  --surface: #04214d;
+  --surface-2: #021a40;
+  --field-border: rgba(183, 195, 212, 0.28);
+  --hover: rgba(244, 247, 251, 0.06);
+  --shadow: rgba(0, 0, 0, 0.45);
+  --track: rgba(183, 195, 212, 0.14);
+  --c-good: #7fd6a4;
+  --c-warn: #f4c542;
+  --c-serious: #ff9f6e;
+  --c-neutral: #a9b6c8;
+  --c-info: #8fb8f0;
+  --c-error: #ff8a80;
+  color-scheme: dark;
 }
 
 /* Глобал «өнгөгүй» товч бараан дэвсгэрт зориулсан тул цагаан дээр тод болгоно */
@@ -94,7 +129,7 @@
 }
 
 .nav a:hover {
-  background: rgba(16, 33, 59, 0.05);
+  background: var(--hover);
   color: var(--text);
 }
 
@@ -219,7 +254,7 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   border: 1px solid var(--line);
-  box-shadow: 0 1px 2px rgba(16, 33, 59, 0.04);
+  box-shadow: 0 1px 2px var(--shadow);
 }
 
 .grid {
@@ -376,13 +411,13 @@
 }
 
 .error {
-  color: #c62828;
+  color: var(--c-error);
   font-size: 0.88rem;
   font-weight: 600;
 }
 
 .ok {
-  color: #1b7f4b;
+  color: var(--c-good);
   font-size: 0.88rem;
   font-weight: 600;
 }
@@ -430,7 +465,7 @@
 }
 
 .table tr.clickable:hover td {
-  background: rgba(16, 33, 59, 0.03);
+  background: var(--hover);
 }
 
 .table tr.expanded td {
@@ -490,23 +525,23 @@
 }
 
 .good {
-  color: #1b7f4b;
+  color: var(--c-good);
 }
 
 .warning {
-  color: #9a6700;
+  color: var(--c-warn);
 }
 
 .serious {
-  color: #c2410c;
+  color: var(--c-serious);
 }
 
 .neutral {
-  color: #64748b;
+  color: var(--c-neutral);
 }
 
 .info {
-  color: #2563eb;
+  color: var(--c-info);
 }
 
 /* ---------- Meter ---------- */
@@ -520,7 +555,7 @@
   position: relative;
   height: 10px;
   border-radius: 4px;
-  background: #e5eaf0;
+  background: var(--track);
   overflow: hidden;
 }
 
@@ -568,4 +603,100 @@
   gap: 6px;
   list-style: none;
   font-size: 0.88rem;
+}
+
+/* Цайвар / бараан загвар солих товч */
+.themeToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 6px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.themeToggle:hover {
+  background: var(--hover);
+}
+
+@media (max-width: 900px) {
+  .themeToggle {
+    align-self: center;
+    flex: none;
+  }
+}
+
+/* Санхүү: орлого/зарлагын задаргаа */
+.breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+}
+
+.breakdown button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.breakdown button:hover {
+  background: var(--hover);
+}
+
+.breakdown button[aria-pressed="true"] {
+  background: rgba(244, 197, 66, 0.2);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.breakdown button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.breakdown button:disabled:hover {
+  background: none;
+}
+
+/* Таб (Автоматаар бүртгэгдсэн / Бусад гүйлгээ) */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tabs button {
+  padding: 8px 14px;
+  border: 1px solid var(--field-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tabs button[aria-pressed="true"] {
+  border-color: var(--btn-dark);
+  background: rgba(244, 197, 66, 0.2);
+  color: var(--accent);
 }

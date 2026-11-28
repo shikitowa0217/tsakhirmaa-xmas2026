@@ -1,8 +1,6 @@
-import ExpensesPage from "@/components/admin/pages/ExpensesPage";
+import { redirect } from "next/navigation";
 
-// Нэвтрэлтээс хамаардаг client хуудас тул instant-navigation шалгалтаас гаргана.
-export const instant = false;
-
+// Хуучин хаяг — «Санхүү» хуудсанд нэгтгэсэн.
 export default function Page() {
-  return <ExpensesPage />;
+  redirect("/admin/finance");
 }

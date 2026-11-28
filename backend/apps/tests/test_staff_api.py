@@ -55,8 +55,30 @@ class StaffApiTests(TestCase):
         r = self.client.post(f"{API}/statements/", {"file": SimpleUploadedFile("s.xlsx", data)}, format="multipart")
         self.assertEqual(r.status_code, 400)
 
-        txns = self.client.get(f"{API}/transactions/", {"status": "unmatched"}).json()["results"]
+        # Кодоор автоматаар бүртгэгдсэн 1, үлдсэн 2 (тохироогүй орлого + зарлага)
+        auto = self.client.get(f"{API}/transactions/", {"group": "auto"}).json()["results"]
+        self.assertEqual([t["payment"]["kind"] for t in auto], ["ticket"])
+        rest = self.client.get(f"{API}/transactions/", {"group": "rest"}).json()["results"]
+        self.assertEqual(sorted(t["direction"] for t in rest), ["in", "out"])
+        self.assertEqual(next(t for t in rest if t["direction"] == "out")["expense"]["category"], "uncategorized")
+
+        txns = self.client.get(f"{API}/transactions/", {"kind": "unclassified"}).json()["results"]
         self.assertEqual(len(txns), 1)
+        r = self.client.post(f"{API}/transactions/{txns[0]['id']}/categorize/", {"category": "sponsor"}, format="json")
+        self.assertEqual((r.json()["status"], r.json()["income_category_label"]), ("income", "Ивээн тэтгэгч"))
+        self.assertEqual(len(self.client.get(f"{API}/transactions/", {"kind": "sponsor"}).json()["results"]), 1)
+        r = self.client.post(f"{API}/transactions/{txns[0]['id']}/categorize/", {"category": "nope"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        auto_id = auto[0]["id"]
+        r = self.client.post(f"{API}/transactions/{auto_id}/categorize/", {"category": "sponsor"}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+        fin = self.client.get(f"{API}/finance/").json()
+        income = {i["key"]: i["total"] for i in fin["income"]}
+        self.assertEqual((income["ticket"], income["sponsor"], fin["income_total"]), (60000, 5000, 65000))
+        self.assertEqual((fin["expense_total"], fin["net"], fin["unclassified"]["count"]), (150000, -85000, 0))
+        self.assertEqual(fin["groups"], {"auto": 1, "rest": 2})
+
         r = self.client.post(f"{API}/transactions/{txns[0]['id']}/ignore/")
         self.assertEqual(r.json()["status"], "ignored")
 
@@ -74,6 +96,13 @@ class StaffApiTests(TestCase):
 
         orders = self.client.get(f"{API}/orders/", {"q": order.payment_code}).json()["results"]
         self.assertEqual(orders[0]["status"], "paid")
+
+        # Цуцлагдсан захиалга жагсаалтад харагдахгүй
+        cancelled = create_order(ticket_type_id=order.ticket_type_id, quantity=1, user=buyer)
+        self.assertEqual(self.client.post(f"{API}/orders/{cancelled.id}/cancel/").status_code, 200)
+        codes = [o["payment_code"] for o in self.client.get(f"{API}/orders/").json()["results"]]
+        self.assertNotIn(cancelled.payment_code, codes)
+        self.assertEqual(self.client.get(f"{API}/orders/", {"status": "cancelled"}).json()["results"], [])
 
         r = self.client.post(f"{API}/program/", {"start_time": "12:00", "title": "Нээлт"}, format="json")
         self.assertEqual(r.status_code, 201, r.content)

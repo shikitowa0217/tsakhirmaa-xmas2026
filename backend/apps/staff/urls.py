@@ -17,5 +17,6 @@ router.register("expenses", views.ExpenseViewSet, basename="staff-expenses")
 urlpatterns = [
     path("dashboard/", views.DashboardView.as_view()),
     path("event/", views.EventView.as_view()),
+    path("finance/", views.FinanceView.as_view()),
     *router.urls,
 ]

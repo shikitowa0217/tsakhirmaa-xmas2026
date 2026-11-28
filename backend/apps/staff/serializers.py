@@ -229,14 +229,23 @@ class StatementSerializer(serializers.ModelSerializer):
 
 class TransactionSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source="get_status_display", read_only=True)
+    income_category_label = serializers.CharField(source="get_income_category_display", read_only=True)
     payment = serializers.SerializerMethodField()
+    expense = serializers.SerializerMethodField()
 
     class Meta:
         model = BankTransaction
         fields = [
             "id", "posted_at", "direction", "amount", "balance", "counterparty", "description",
-            "status", "status_label", "review_note", "suggested_code", "payment",
+            "status", "status_label", "review_note", "suggested_code", "income_category",
+            "income_category_label", "payment", "expense",
         ]
+
+    def get_expense(self, obj):
+        e = getattr(obj, "expense", None) if obj.direction == "out" else None
+        if e is None:
+            return None
+        return {"id": e.id, "category": e.category, "category_label": e.get_category_display(), "purpose": e.purpose}
 
     def get_payment(self, obj):
         p = getattr(obj, "payment", None)

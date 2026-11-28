@@ -77,7 +77,7 @@ function EventEditor({ initial }: { initial: EventData }) {
 
   return (
     <>
-      <PageHead title="Өдөрлөгийн мэдээлэл" sub="Сайтын hero, header, footer, «Байршил» хэсэг болон тасалбарын имэйлд харагдана." />
+      <PageHead title="Үндсэн мэдээлэл" sub="Сайтын hero, header, footer, «Байршил» хэсэг болон тасалбарын имэйлд харагдана." />
 
       <form onSubmit={save}>
         <section className={a.section}>

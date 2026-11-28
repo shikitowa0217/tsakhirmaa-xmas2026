@@ -36,7 +36,19 @@ class TxnStatus(models.TextChoices):
     MATCHED = "matched", "Төлбөрт холбогдсон"
     REVIEW = "review", "Шалгах шаардлагатай"
     IGNORED = "ignored", "Хамааралгүй орлого"
+    # Тасалбар/тэмцээний бус орлого — админ income_category-оор ангилсан.
+    OTHER_INCOME = "income", "Бусад орлого"
     EXPENSE = "expense", "Зарлага"
+
+
+class IncomeCategory(models.TextChoices):
+    """Тасалбар, тэмцээний бүртгэлээс бусад орлогын ангилал."""
+
+    SPONSOR = "sponsor", "Ивээн тэтгэгч"
+    DONATION = "donation", "Хандив"
+    BOOTH = "booth", "Лангуу, талбайн түрээс"
+    MERCH = "merch", "Бараа борлуулалт"
+    OTHER = "other", "Бусад орлого"
 
 
 class BankTransaction(models.Model):
@@ -59,6 +71,7 @@ class BankTransaction(models.Model):
     review_note = models.CharField("Тэмдэглэл", max_length=300, blank=True)
     # Утасны дугаараар таарсан захиалга/бүртгэлийн код — админ холбогдож тодруулаад баталгаажуулна.
     suggested_code = models.CharField("Санал болгосон код", max_length=10, blank=True)
+    income_category = models.CharField("Орлогын ангилал", max_length=20, choices=IncomeCategory.choices, blank=True)
 
     class Meta:
         ordering = ["-posted_at", "-row_number"]
