@@ -33,11 +33,11 @@ export default function AboutPage() {
           <div>
             <dt>Байршил</dt>
             <dd>
-              {VENUE_TBA ? (
-                EVENT.address
+              {VENUE_TBA || !MAP ? (
+                EVENT.address || EVENT.venue
               ) : (
                 <a href={MAP.link} target="_blank" rel="noopener noreferrer">
-                  {EVENT.address}
+                  {EVENT.address || EVENT.venue}
                 </a>
               )}
             </dd>

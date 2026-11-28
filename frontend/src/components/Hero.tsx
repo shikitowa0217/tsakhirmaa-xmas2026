@@ -1,15 +1,16 @@
 import { getImageProps } from "next/image";
 import { COPYRIGHT, EVENT, img } from "@/lib/event";
+import HeroInfo from "./HeroInfo";
 import styles from "./Hero.module.css";
 
-/** Эхний дэлгэц — зураг + лого + текст + copyright нийлээд нэг постер болно. */
+/** Эхний дэлгэц — зураг + лого + огноо/байршил + copyright нийлээд нэг постер болно. */
 export default function Hero() {
   const common = { alt: "", priority: true, quality: 85 };
   const {
     props: { srcSet: desktop },
   } = getImageProps({
     ...common,
-    src: img("cosplay_xmas_wide_clean.jpg"),
+    src: img("frost_1920x1080.jpg"),
     width: 1920,
     height: 1080,
     sizes: "(min-width: 1430px) 1400px, 100vw",
@@ -18,7 +19,7 @@ export default function Hero() {
     props: { srcSet: mobile, ...rest },
   } = getImageProps({
     ...common,
-    src: img("cosplay_xmas_square_clean.jpg"),
+    src: img("frost_1080x1080.jpg"),
     width: 1080,
     height: 1080,
     sizes: "100vw",
@@ -33,12 +34,19 @@ export default function Hero() {
         </picture>
 
         <div className={styles.overlay}>
-          <h1 className={styles.title}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img("badge.svg")} alt="" className={styles.badge} width={270} height={270} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT.name} className={styles.text} width={1600} height={483} />
-          </h1>
+          {/* Цахирмаагийн шинэ жилийн лого */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img("badge.svg")} alt="" className={styles.badge} width={270} height={270} />
+
+          {/* Cosplay X-Mas лого | огноо·байршил·хаяг */}
+          <div className={styles.row}>
+            <h1 className={styles.title}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT.name} className={styles.text} width={1600} height={483} />
+            </h1>
+            <span className={styles.divider} aria-hidden="true" />
+            <HeroInfo />
+          </div>
         </div>
 
         <p className={styles.copyright}>{COPYRIGHT}</p>

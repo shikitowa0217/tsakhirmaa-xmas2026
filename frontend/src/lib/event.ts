@@ -12,14 +12,15 @@ export const SOON = "Тун удахгүй";
  * Зарлахдаа доорх утгуудыг шинэчлээд false болгоно.
  */
 export const DATE_TBA = false;
-export const VENUE_TBA = true;
+export const VENUE_TBA = false;
 
 const ANNOUNCED = {
   dateLabel: "2027.01.17",
   dateLong: "2027 оны 1 сарын 17",
   weekday: "Ням",
-  venue: "Evento Ballroom",
-  address: "БГД, 25-р эмийн сангаас дээш өгсөөд Evento Ballroom",
+  venue: "МҮЭСТО, Их танхим",
+  /** Дэлгэрэнгүй хаяг — хоосон бол «Байршил» хэсэгт харагдахгүй. */
+  address: "",
 };
 
 const TIME_LABEL = "12:00 – 18:00";
@@ -36,14 +37,20 @@ export const EVENT = {
   address: VENUE_TBA ? SOON : ANNOUNCED.address,
 } as const;
 
-// Evento Ballroom — Google Maps (embed болон дарахад нээгдэх холбоос).
-export const MAP = {
-  embed:
-    "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2673.952927248887!2d106.87316067708716!3d47.9179482712203!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x5d9693b067ecd2e9%3A0x16930dafaf7f8948!2sEvento%20Ballroom!5e0!3m2!1sen!2smn!4v1794287084803!5m2!1sen!2smn",
-  link: "https://maps.google.com/?cid=1626658938625689928",
-} as const;
+/**
+ * Google Maps (embed болон дарахад нээгдэх холбоос). null бол газрын зураг харагдахгүй.
+ * Тохируулахдаа: { embed: "https://www.google.com/maps/embed?pb=...", link: "https://maps.app.goo.gl/..." }
+ */
+export const MAP: { embed: string; link: string } | null = null;
 
 export const ORGANIZER = "Цахирмаа Хавар НҮТББ";
+
+/** Hero постер дээр харагдах мэдээлэл. */
+export const POSTER = {
+  date: "17 Jan 2027",
+  dateTime: "2027-01-17",
+  url: "tsahirmaa-haru.com/xmas2026",
+} as const;
 export const COPYRIGHT = `© 2026 ${ORGANIZER}`;
 
 export const CONTACT = {
