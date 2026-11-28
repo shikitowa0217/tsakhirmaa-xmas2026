@@ -62,8 +62,8 @@ export default function EventIntro() {
           <img src={img("cosplay-xmas-full-logo.svg")} alt={EVENT.name} width={1510} height={456} className={styles.text} />
         </div>
         <p className={styles.lead}>
-          Цахирмаа Хавар НҮТББ-ийн зүгээс энэ жилийн зул сарын баярыг анимэ, поп соёл сонирхогч, косплэйр
-          хүүхэд залуустайгаа хамт тэмдэглэхээр боллоо! Дуртай дүрдээ хувираад, найзуудаа дагуулаад хүрээд ирээрэй.
+          Цахирмаа Хавар НҮТББ-ийн зүгээс япон поп соёл, косплэйд дуртай хүүхэд залуустайгаа хамт шинэ жил, зул
+          сарын баяраа тэмдэглэхээр боллоо! Дуртай дүрдээ хувираад, найзуудаа дагуулаад хүрээд ирээрэй.
         </p>
         <div className={styles.actions}>
           <Link href="/tickets" className="btn btn-primary">Тасалбар захиалах</Link>

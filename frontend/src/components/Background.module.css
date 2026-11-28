@@ -10,7 +10,7 @@
   position: absolute;
   /* blur-ийн ирмэг цайрахаас сэргийлж томруулна */
   inset: -40px;
-  background: url("/xmas2026/images/cosplay_xmas_wide_clean.jpg") center / cover no-repeat;
+  background: url("/xmas2026/images/frost_1920x1080.jpg") center / cover no-repeat;
   filter: blur(10px);
   transform: scale(1.05);
 }
@@ -25,6 +25,6 @@
 
 @media (max-width: 767px) {
   .image {
-    background-image: url("/xmas2026/images/cosplay_xmas_square_clean.jpg");
+    background-image: url("/xmas2026/images/frost_1080x1080.jpg");
   }
 }
