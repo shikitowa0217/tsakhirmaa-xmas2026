@@ -74,11 +74,11 @@
 }
 
 .grid span {
-  border-top: 1px solid rgba(183, 195, 212, 0.12);
+  border-top: 1px solid var(--line);
 }
 
 .grid span:last-child {
-  border-top-color: rgba(183, 195, 212, 0.35);
+  border-top-color: var(--field-border);
 }
 
 .bars {
@@ -99,7 +99,7 @@
 
 .active,
 .col:focus-visible {
-  background: rgba(244, 247, 251, 0.06);
+  background: var(--surface-2);
 }
 
 .stack {
@@ -127,8 +127,8 @@
   padding: 10px 12px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
-  background: #021a40;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgba(16, 33, 59, 0.15);
   font-size: 0.82rem;
   pointer-events: none;
 }

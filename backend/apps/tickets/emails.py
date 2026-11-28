@@ -41,9 +41,9 @@ def send_ticket_email(order_id: int) -> bool:
     event = order.ticket_type.event
     number = ticket.number
     subject = f"{event.name} — таны тасалбар ({number})"
-    if settings.EVENT_DATE_TBA:
+    if event.date_tba:
         when = "Огноо, байршлыг тун удахгүй зарлана."
-    elif settings.EVENT_VENUE_TBA:
+    elif event.venue_tba:
         when = f"{event.date:%Y.%m.%d} · {event.start_time:%H:%M}–{event.end_time:%H:%M} · Байршлыг тун удахгүй зарлана."
     else:
         when = f"{event.date:%Y.%m.%d} · {event.start_time:%H:%M}–{event.end_time:%H:%M} · {event.venue}"

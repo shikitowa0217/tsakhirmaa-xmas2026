@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ABOUT_ENABLED, CONTACT, EVENT, MAP, VENUE_TBA, ORGANIZER, img } from "@/lib/event";
+import { ABOUT_ENABLED, CONTACT, EVENT_NAME, ORGANIZER, img } from "@/lib/event";
+import { getEvent } from "@/lib/eventServer";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
   title: "Бидний тухай | Cosplay X-Mas with Tsakhirmaa",
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
   // Түр нуусан үед хуудас олдохгүй (404).
   if (!ABOUT_ENABLED) notFound();
+  const event = await getEvent();
+  const place = event.address || event.venue;
   return (
     <main className={`container ${styles.page}`}>
       <section className={styles.card}>
@@ -22,23 +25,23 @@ export default function AboutPage() {
         <dl className={styles.facts}>
           <div>
             <dt>Арга хэмжээ</dt>
-            <dd>{EVENT.name}</dd>
+            <dd>{EVENT_NAME}</dd>
           </div>
           <div>
             <dt>Огноо</dt>
             <dd>
-              {EVENT.when}
+              {event.when}
             </dd>
           </div>
           <div>
             <dt>Байршил</dt>
             <dd>
-              {VENUE_TBA || !MAP ? (
-                EVENT.address || EVENT.venue
-              ) : (
-                <a href={MAP.link} target="_blank" rel="noopener noreferrer">
-                  {EVENT.address || EVENT.venue}
+              {event.map ? (
+                <a href={event.map.link} target="_blank" rel="noopener noreferrer">
+                  {place}
                 </a>
+              ) : (
+                place
               )}
             </dd>
           </div>

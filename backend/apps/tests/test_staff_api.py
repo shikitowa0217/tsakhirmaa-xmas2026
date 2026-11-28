@@ -84,6 +84,29 @@ class StaffApiTests(TestCase):
         faq = self.client.get("/xmas2026/api/event/").json()["faq"]
         self.assertEqual(faq[0]["question"], "Хүүхэд орох уу?")
 
+    def test_event_info_map_embed(self):
+        self.client.force_authenticate(self.staff)
+        src = (
+            "https://www.google.com/maps/embed?pb=!1m18!1m12!3m3!1m2!1s0x5d9692561b2befef%3A0xcebd6657d01d56fb"
+            "!2z0JzSrtCt0KHQotCe!5e0"
+        )
+        code = f'<iframe src="{src}" width="600" height="450" style="border:0;" loading="lazy"></iframe>'
+        r = self.client.patch(f"{API}/event/", {"venue": "МҮЭСТО, Их танхим", "map_embed": code, "venue_tba": False}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["map_embed"], src)
+        self.assertEqual(r.json()["map_link"], "https://maps.google.com/?cid=14897175669751240443")
+
+        public = self.client.get("/xmas2026/api/event/").json()
+        self.assertEqual((public["venue"], public["map_embed"]), ("МҮЭСТО, Их танхим", src))
+
+        # Google Maps-ээс өөр iframe хадгалагдахгүй
+        r = self.client.patch(f"{API}/event/", {"map_embed": '<iframe src="https://evil.example/x"></iframe>'}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch(f"{API}/event/", {"start_time": "18:00", "end_time": "12:00"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch(f"{API}/event/", {"map_embed": ""}, format="json")
+        self.assertEqual((r.json()["map_embed"], r.json()["map_link"]), ("", ""))
+
     def test_gift_ticket_only_to_registered_user(self):
         from django.core import mail
 

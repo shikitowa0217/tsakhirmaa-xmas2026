@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import HashLink from "./HashLink";
-import { DATE_TBA, EVENT, NAV, SOON, VENUE_TBA, img } from "@/lib/event";
+import { EVENT_NAME, NAV, SOON, img, type EventInfo } from "@/lib/event";
 import styles from "./Header.module.css";
 
-export default function Header() {
+export default function Header({ event }: { event: EventInfo }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -41,19 +41,19 @@ export default function Header() {
   return (
     <header className={`${styles.header} ${scrolled ? styles.scrolled : ""} ${open ? styles.open : ""}`}>
       <div className={styles.bar} ref={barRef}>
-        <Link href="/" className={styles.brand} onClick={() => setOpen(false)} aria-label={EVENT.name}>
+        <Link href="/" className={styles.brand} onClick={() => setOpen(false)} aria-label={EVENT_NAME}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT.name} className={styles.logo} width={1600} height={483} />
+          <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT_NAME} className={styles.logo} width={1600} height={483} />
           <span className={styles.divider} aria-hidden="true" />
           <span className={styles.meta}>
-            {DATE_TBA ? (
+            {event.dateTBA ? (
               <span>{SOON}</span>
             ) : (
               <>
                 <span>
-                  {EVENT.dateLabel} <span className={styles.dim}>· {EVENT.timeLabel}</span>
+                  {event.dateLabel} <span className={styles.dim}>· {event.timeLabel}</span>
                 </span>
-                {!VENUE_TBA && <span className={styles.venue}>{EVENT.venue}</span>}
+                {!event.venueTBA && <span className={styles.venue}>{event.venue}</span>}
               </>
             )}
           </span>

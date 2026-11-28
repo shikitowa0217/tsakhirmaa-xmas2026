@@ -1,4 +1,4 @@
-import { EVENT, MAP, VENUE_TBA } from "@/lib/event";
+import { getEvent } from "@/lib/eventServer";
 import s from "./Section.module.css";
 import v from "./VenueSection.module.css";
 
@@ -10,32 +10,34 @@ const Pin = () => (
   </svg>
 );
 
-export default function VenueSection() {
+export default async function VenueSection() {
+  const event = await getEvent();
+  const { map } = event;
   return (
     <section id="venue" className={`${s.section} ${v.section}`} aria-labelledby="venue-title">
       <span className={s.eyebrow}>Байршил</span>
       <h2 id="venue-title" className={`${s.title} ${v.title}`}>
-        {EVENT.venue}
+        {event.venue}
       </h2>
 
-      {VENUE_TBA ? (
+      {event.venueTBA ? (
         <p className={v.address}>Өдөрлөг болох газрыг удахгүй зарлана.</p>
       ) : (
         <>
-          {EVENT.address && (
+          {event.address && (
             <p className={v.address}>
               <Pin />
-              {EVENT.address}
+              {event.address}
             </p>
           )}
 
           {/* Газрын зураг зөвхөн харагдана (хөдөлгөх/томруулах боломжгүй); дарахад Google Maps нээгдэнэ. */}
-          {MAP && (
+          {map && (
             <>
-              <a href={MAP.link} target="_blank" rel="noopener noreferrer" className={v.map} aria-label={`${EVENT.venue} — Google Maps-д нээх`}>
+              <a href={map.link} target="_blank" rel="noopener noreferrer" className={v.map} aria-label={`${event.venue} — Google Maps-д нээх`}>
                 <iframe
-                  src={MAP.embed}
-                  title={`${EVENT.venue} газрын зураг`}
+                  src={map.embed}
+                  title={`${event.venue} газрын зураг`}
                   loading="lazy"
                   referrerPolicy="strict-origin-when-cross-origin"
                   tabIndex={-1}
@@ -43,7 +45,7 @@ export default function VenueSection() {
                 />
               </a>
 
-              <a href={MAP.link} target="_blank" rel="noopener noreferrer" className={`btn btn-ghost ${v.button}`}>
+              <a href={map.link} target="_blank" rel="noopener noreferrer" className={`btn btn-ghost ${v.button}`}>
                 <Pin />
                 Google Maps-д нээх
               </a>

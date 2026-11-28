@@ -1,4 +1,4 @@
-import { API_URL } from "./event";
+import { API_URL, type EventRaw } from "./event";
 
 export type ApiErrors = Record<string, unknown>;
 
@@ -134,12 +134,7 @@ export type ProgramItem = {
 
 export type FaqItem = { id: number; question: string; answer: string };
 
-export type EventData = {
-  name: string;
-  date: string;
-  start_time: string;
-  end_time: string;
-  venue: string;
+export type EventData = EventRaw & {
   program: ProgramItem[];
   ticket_types: TicketType[];
   contests: Contest[];

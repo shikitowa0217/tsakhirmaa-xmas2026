@@ -1,16 +1,43 @@
 from rest_framework import serializers
 
 from apps.contest.models import Contest, ContestMember, ContestRegistration
+from apps.events.maps import embed_src, map_link
 from apps.events.models import Event, FaqItem, ProgramItem
 from apps.payments.models import BankStatement, BankTransaction, Expense
 from apps.tickets.models import Ticket, TicketOrder, TicketType
 
 
 class EventSerializer(serializers.ModelSerializer):
+    # Бүтэн <iframe> кодыг ч хүлээн авч src-г нь хадгална (URLField-ийн шалгалтаас өмнө).
+    map_embed = serializers.CharField(required=False, allow_blank=True)
+    map_link = serializers.SerializerMethodField()
+
     class Meta:
         model = Event
-        fields = ["id", "name", "slug", "date", "start_time", "end_time", "venue"]
+        fields = [
+            "id", "name", "slug", "date", "start_time", "end_time", "venue", "address",
+            "map_embed", "map_link", "date_tba", "venue_tba",
+        ]
         read_only_fields = ["id", "slug"]
+
+    def get_map_link(self, obj):
+        return map_link(obj.map_embed, obj.venue)
+
+    def validate_map_embed(self, value):
+        try:
+            src = embed_src(value)
+        except ValueError as e:
+            raise serializers.ValidationError(str(e)) from e
+        if len(src) > Event._meta.get_field("map_embed").max_length:
+            raise serializers.ValidationError("Embed холбоос хэт урт байна.")
+        return src
+
+    def validate(self, attrs):
+        start = attrs.get("start_time", getattr(self.instance, "start_time", None))
+        end = attrs.get("end_time", getattr(self.instance, "end_time", None))
+        if start and end and end <= start:
+            raise serializers.ValidationError({"end_time": "Дуусах цаг эхлэх цагаас хойш байх ёстой."})
+        return attrs
 
 
 class ProgramItemSerializer(serializers.ModelSerializer):

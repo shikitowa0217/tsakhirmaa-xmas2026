@@ -4,7 +4,8 @@ import { useEvent } from "@/lib/useEvent";
 import s from "./Section.module.css";
 import f from "./FaqSection.module.css";
 
-export default function FaqSection() {
+/** «Асуулт хариулт» — тусдаа /faq хуудсанд гарчиг нь h1 байна. */
+export default function FaqSection({ heading: Heading = "h2" }: { heading?: "h1" | "h2" }) {
   const { data } = useEvent();
   const items = data?.faq ?? [];
 
@@ -12,9 +13,9 @@ export default function FaqSection() {
     <section id="faq" className={s.section} aria-labelledby="faq-title">
       <div className={s.head}>
         <span className={s.eyebrow}>FAQ</span>
-        <h2 id="faq-title" className={s.title}>
+        <Heading id="faq-title" className={s.title}>
           Асуулт хариулт
-        </h2>
+        </Heading>
       </div>
       {data && items.length === 0 && <div className={`${s.card} ${s.soon}`}>Тун удахгүй.</div>}
       {items.length > 0 && (

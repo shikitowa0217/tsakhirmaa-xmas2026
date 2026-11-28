@@ -8,6 +8,12 @@ class Event(models.Model):
     start_time = models.TimeField("Эхлэх цаг")
     end_time = models.TimeField("Дуусах цаг")
     venue = models.CharField("Байршил", max_length=200)
+    address = models.CharField("Дэлгэрэнгүй хаяг", max_length=300, blank=True)
+    # Google Maps-ийн «Embed a map» iframe-ийн src (https://www.google.com/maps/embed?pb=...).
+    map_embed = models.URLField("Газрын зургийн embed", max_length=1000, blank=True)
+    # Зарлагдаагүй үед сайт болон имэйлд «Тун удахгүй» гэж харагдана.
+    date_tba = models.BooleanField("Огноо зарлагдаагүй", default=False)
+    venue_tba = models.BooleanField("Байршил зарлагдаагүй", default=False)
 
     class Meta:
         verbose_name = "Арга хэмжээ"

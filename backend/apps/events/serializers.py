@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from .maps import map_link
 from .models import Event, FaqItem, ProgramItem
 
 
@@ -20,13 +21,17 @@ class EventSerializer(serializers.ModelSerializer):
     ticket_types = serializers.SerializerMethodField()
     contests = serializers.SerializerMethodField()
     faq = serializers.SerializerMethodField()
+    map_link = serializers.SerializerMethodField()
 
     class Meta:
         model = Event
         fields = [
-            "name", "slug", "date", "start_time", "end_time", "venue",
-            "program", "ticket_types", "contests", "faq",
+            "name", "slug", "date", "start_time", "end_time", "venue", "address", "map_embed", "map_link",
+            "date_tba", "venue_tba", "program", "ticket_types", "contests", "faq",
         ]
+
+    def get_map_link(self, obj):
+        return map_link(obj.map_embed, obj.venue)
 
     def get_faq(self, obj):
         return FaqItemSerializer(obj.faq.filter(is_published=True), many=True).data

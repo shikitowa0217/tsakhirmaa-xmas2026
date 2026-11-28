@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CONTACT, COPYRIGHT, EVENT, VENUE_TBA, ORGANIZER, img } from "@/lib/event";
+import { CONTACT, COPYRIGHT, EVENT_NAME, ORGANIZER, img, type EventInfo } from "@/lib/event";
 import styles from "./Footer.module.css";
 
 const svg = (children: ReactNode) => (
@@ -32,7 +32,7 @@ const lineIcon = (children: ReactNode) => (
   </svg>
 );
 
-export default function Footer() {
+export default function Footer({ event }: { event: EventInfo }) {
   return (
     <footer className={styles.footer}>
       <div className={`container ${styles.top}`}>
@@ -43,9 +43,9 @@ export default function Footer() {
             <span className={styles.label}>Зохион байгуулагч</span>
             <strong className={styles.org}>{ORGANIZER}</strong>
             <p className={styles.event}>
-              {EVENT.name}
+              {EVENT_NAME}
               <br />
-              {VENUE_TBA ? EVENT.when : `${EVENT.when} · ${EVENT.venue}`}
+              {event.venueTBA ? event.when : `${event.when} · ${event.venue}`}
             </p>
           </div>
         </div>

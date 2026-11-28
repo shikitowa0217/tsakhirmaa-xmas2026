@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { EVENT, img } from "@/lib/event";
+import { EVENT_NAME, img, type EventInfo } from "@/lib/event";
+import { getEvent } from "@/lib/eventServer";
 import styles from "./EventIntro.module.css";
 
 const Icon = ({ children }: { children: ReactNode }) => (
@@ -10,10 +11,10 @@ const Icon = ({ children }: { children: ReactNode }) => (
   </svg>
 );
 
-const DETAILS: { label: string; value: string; extra?: string; icon: ReactNode }[] = [
+const details = (event: EventInfo): { label: string; value: string; extra?: string; icon: ReactNode }[] => [
   {
     label: "Өдөрлөгийн нэр",
-    value: EVENT.name,
+    value: EVENT_NAME,
     icon: (
       <Icon>
         <path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z" />
@@ -22,8 +23,8 @@ const DETAILS: { label: string; value: string; extra?: string; icon: ReactNode }
   },
   {
     label: "Огноо",
-    value: EVENT.dateLong,
-    extra: EVENT.weekday,
+    value: event.dateLong,
+    extra: event.weekday,
     icon: (
       <Icon>
         <rect x="3" y="5" width="18" height="16" rx="2" />
@@ -33,7 +34,7 @@ const DETAILS: { label: string; value: string; extra?: string; icon: ReactNode }
   },
   {
     label: "Цаг",
-    value: EVENT.timeLabel,
+    value: event.timeLabel,
     icon: (
       <Icon>
         <circle cx="12" cy="12" r="9" />
@@ -43,7 +44,7 @@ const DETAILS: { label: string; value: string; extra?: string; icon: ReactNode }
   },
   {
     label: "Байршил",
-    value: EVENT.venue,
+    value: event.venue,
     icon: (
       <Icon>
         <path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z" />
@@ -53,13 +54,14 @@ const DETAILS: { label: string; value: string; extra?: string; icon: ReactNode }
   },
 ];
 
-export default function EventIntro() {
+export default async function EventIntro() {
+  const event = await getEvent();
   return (
     <section className={styles.wrap} id="info" aria-label="Өдөрлөгийн мэдээлэл">
       <div className={styles.intro}>
         <div className={styles.brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("cosplay-xmas-full-logo.svg")} alt={EVENT.name} width={1510} height={456} className={styles.text} />
+          <img src={img("cosplay-xmas-full-logo.svg")} alt={EVENT_NAME} width={1510} height={456} className={styles.text} />
         </div>
         <p className={styles.lead}>
           Цахирмаа Хавар НҮТББ-ийн зүгээс япон поп соёл, косплэйд дуртай хүүхэд залуустайгаа хамт шинэ жил, зул
@@ -72,7 +74,7 @@ export default function EventIntro() {
       </div>
 
       <dl className={styles.details}>
-        {DETAILS.map((d) => (
+        {details(event).map((d) => (
           <div key={d.label} className={styles.row}>
             <span className={styles.icon}>{d.icon}</span>
             <div>

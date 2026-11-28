@@ -1,10 +1,12 @@
 import { getImageProps } from "next/image";
-import { COPYRIGHT, EVENT, img } from "@/lib/event";
+import { COPYRIGHT, EVENT_NAME, img } from "@/lib/event";
+import { getEvent } from "@/lib/eventServer";
 import HeroInfo from "./HeroInfo";
 import styles from "./Hero.module.css";
 
 /** Эхний дэлгэц — зураг + лого + огноо/байршил + copyright нийлээд нэг постер болно. */
-export default function Hero() {
+export default async function Hero() {
+  const event = await getEvent();
   const common = { alt: "", priority: true, quality: 85 };
   const {
     props: { srcSet: desktop },
@@ -42,10 +44,10 @@ export default function Hero() {
           <div className={styles.row}>
             <h1 className={styles.title}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT.name} className={styles.text} width={1600} height={483} />
+              <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT_NAME} className={styles.text} width={1600} height={483} />
             </h1>
             <span className={styles.divider} aria-hidden="true" />
-            <HeroInfo />
+            <HeroInfo event={event} />
           </div>
         </div>
 

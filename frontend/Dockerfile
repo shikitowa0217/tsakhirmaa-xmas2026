@@ -20,7 +20,9 @@ WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    # Server component-ууд өдөрлөгийн мэдээллийг Django-оос шууд уншина (lib/eventServer.ts).
+    BACKEND_URL=http://backend:8000
 COPY --from=build --chown=node:node /app/.next/standalone ./
 USER node
 EXPOSE 3000

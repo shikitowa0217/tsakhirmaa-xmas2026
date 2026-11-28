@@ -2,15 +2,17 @@ import Background from "@/components/Background";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import Snowfall from "@/components/Snowfall";
+import { getEvent } from "@/lib/eventServer";
 
-export default function SiteLayout({ children }: LayoutProps<"/">) {
+export default async function SiteLayout({ children }: LayoutProps<"/">) {
+  const event = await getEvent();
   return (
     <>
       <Background />
       <Snowfall />
-      <Header />
+      <Header event={event} />
       {children}
-      <Footer />
+      <Footer event={event} />
     </>
   );
 }

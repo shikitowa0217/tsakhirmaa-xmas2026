@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { EVENT, POSTER } from "@/lib/event";
+import { SITE_LABEL, type EventInfo } from "@/lib/event";
 import styles from "./Hero.module.css";
 
 /**
@@ -9,7 +9,7 @@ import styles from "./Hero.module.css";
  * олдсон хэмжээг --line-size болгон өгнө (хаягийн хэмжээ CSS-д түүнээс тооцогдоно).
  * JS ажиллахгүй үед CSS-ийн ойролцоо хэмжээгээрээ харагдана.
  */
-export default function HeroInfo() {
+export default function HeroInfo({ event }: { event: EventInfo }) {
   const dateRef = useRef<HTMLTimeElement>(null);
   const venueRef = useRef<HTMLParagraphElement>(null);
 
@@ -36,14 +36,14 @@ export default function HeroInfo() {
 
   return (
     <div className={styles.info}>
-      <time ref={dateRef} className={styles.date} dateTime={POSTER.dateTime}>
-        {POSTER.date}
+      <time ref={dateRef} className={styles.date} dateTime={event.isoDate ?? undefined}>
+        {event.dateShort}
       </time>
       <p ref={venueRef} className={styles.venue}>
-        {EVENT.venue}
+        {event.venue}
       </p>
       <p className={styles.url}>
-        {POSTER.url}
+        {SITE_LABEL}
       </p>
     </div>
   );

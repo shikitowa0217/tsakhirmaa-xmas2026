@@ -1,6 +1,6 @@
 "use client";
 
-import { EVENT } from "@/lib/event";
+import { toEventInfo } from "@/lib/event";
 import { useEvent } from "@/lib/useEvent";
 import s from "./Section.module.css";
 import p from "./ProgramSection.module.css";
@@ -18,7 +18,7 @@ export default function ProgramSection() {
         <h2 id="program-title" className={s.title}>
           Өдөрлөгийн хөтөлбөр
         </h2>
-        <p className={s.lead}>{EVENT.when}</p>
+        <p className={s.lead}>{data ? toEventInfo(data).when : "\u00a0"}</p>
       </div>
       {data && items.length === 0 && <div className={`${s.card} ${s.soon}`}>Хөтөлбөр тун удахгүй.</div>}
       {items.length > 0 && (

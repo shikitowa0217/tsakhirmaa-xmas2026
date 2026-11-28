@@ -10,7 +10,7 @@ class ProgramItemInline(admin.TabularInline):
 
 @admin.register(Event)
 class EventAdmin(admin.ModelAdmin):
-    list_display = ["name", "date", "start_time", "end_time", "venue"]
+    list_display = ["name", "date", "start_time", "end_time", "venue", "date_tba", "venue_tba"]
     prepopulated_fields = {"slug": ["name"]}
     inlines = [ProgramItemInline]
 

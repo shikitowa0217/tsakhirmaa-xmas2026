@@ -1,9 +1,44 @@
+/* ---------- Цагаан (light) өнгө ----------
+   Админ хэсэг сайтын бараан өнгөнөөс тусдаа: глобал хувьсагчдыг энд дарж тодорхойлно. */
+.shell,
+.gate {
+  --text: #10213b;
+  --text-dim: #5b6b82;
+  --frost: #5b6b82;
+  --line: #e2e8f0;
+  --gold: #a87412;
+  --accent: #8a5d00;
+  --surface: #ffffff;
+  --surface-2: #f5f7fa;
+  --field-border: #cbd5e1;
+  color: var(--text);
+  background: var(--surface);
+  color-scheme: light;
+}
+
+/* Глобал «өнгөгүй» товч бараан дэвсгэрт зориулсан тул цагаан дээр тод болгоно */
+.shell :global(.btn-ghost),
+.gate :global(.btn-ghost) {
+  background: var(--surface);
+  border-color: var(--field-border);
+  color: var(--text);
+}
+
+.shell :global(.btn-ghost):hover,
+.gate :global(.btn-ghost):hover {
+  background: var(--surface-2);
+}
+
+.shell :global(.btn):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* ---------- Shell ---------- */
 .shell {
   display: grid;
   grid-template-columns: 240px 1fr;
   min-height: 100dvh;
-  background: var(--navy-950);
 }
 
 .side {
@@ -14,7 +49,7 @@
   flex-direction: column;
   gap: 24px;
   padding: 22px 14px;
-  background: #021a40;
+  background: var(--surface-2);
   border-right: 1px solid var(--line);
 }
 
@@ -59,13 +94,13 @@
 }
 
 .nav a:hover {
-  background: rgba(244, 247, 251, 0.06);
+  background: rgba(16, 33, 59, 0.05);
   color: var(--text);
 }
 
 .nav a[aria-current="page"] {
-  background: rgba(244, 197, 66, 0.14);
-  color: var(--btn);
+  background: rgba(244, 197, 66, 0.22);
+  color: var(--accent);
 }
 
 .sideFoot {
@@ -85,7 +120,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--btn);
+  color: var(--accent);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -101,7 +136,6 @@
   place-items: center;
   min-height: 100dvh;
   padding: 16px;
-  background: var(--navy-950);
 }
 
 .gate > div {
@@ -183,8 +217,9 @@
 .card {
   padding: 18px;
   border-radius: var(--radius-lg);
-  background: #04214d;
+  background: var(--surface);
   border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16, 33, 59, 0.04);
 }
 
 .grid {
@@ -244,8 +279,8 @@
   min-height: 40px;
   padding: 8px 12px;
   border-radius: var(--radius);
-  border: 1px solid rgba(183, 195, 212, 0.28);
-  background: rgba(1, 14, 36, 0.6);
+  border: 1px solid var(--field-border);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 0.9rem;
@@ -266,11 +301,11 @@
 .select:focus,
 .textarea:focus {
   outline: none;
-  border-color: var(--btn);
+  border-color: var(--btn-dark);
 }
 
 .select option {
-  background: #04214d;
+  background: var(--surface);
 }
 
 .input[type="search"] {
@@ -308,6 +343,15 @@
   color: var(--frost);
 }
 
+/* Label доторх тайлбар — том үсэг биш, энгийн бичиг */
+.hint {
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-dim);
+}
+
 .form label.check {
   flex-direction: row;
   align-items: center;
@@ -318,7 +362,7 @@
 .check input {
   width: 18px;
   height: 18px;
-  accent-color: var(--btn);
+  accent-color: var(--btn-dark);
 }
 
 .wide {
@@ -332,13 +376,13 @@
 }
 
 .error {
-  color: #ff8a80;
+  color: #c62828;
   font-size: 0.88rem;
   font-weight: 600;
 }
 
 .ok {
-  color: #7fd6a4;
+  color: #1b7f4b;
   font-size: 0.88rem;
   font-weight: 600;
 }
@@ -352,7 +396,7 @@
   overflow-x: auto;
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
-  background: #04214d;
+  background: var(--surface);
 }
 
 .table {
@@ -371,7 +415,7 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--frost);
-  background: #052a5e;
+  background: var(--surface-2);
   white-space: nowrap;
 }
 
@@ -386,11 +430,11 @@
 }
 
 .table tr.clickable:hover td {
-  background: rgba(244, 247, 251, 0.04);
+  background: rgba(16, 33, 59, 0.03);
 }
 
 .table tr.expanded td {
-  background: rgba(1, 14, 36, 0.45);
+  background: var(--surface-2);
 }
 
 .num {
@@ -446,23 +490,23 @@
 }
 
 .good {
-  color: #7fd6a4;
+  color: #1b7f4b;
 }
 
 .warning {
-  color: #f4c542;
+  color: #9a6700;
 }
 
 .serious {
-  color: #ff9f6e;
+  color: #c2410c;
 }
 
 .neutral {
-  color: #a9b6c8;
+  color: #64748b;
 }
 
 .info {
-  color: #8fb8f0;
+  color: #2563eb;
 }
 
 /* ---------- Meter ---------- */
@@ -476,7 +520,7 @@
   position: relative;
   height: 10px;
   border-radius: 4px;
-  background: rgba(183, 195, 212, 0.14);
+  background: #e5eaf0;
   overflow: hidden;
 }
 

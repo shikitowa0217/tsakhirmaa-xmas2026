@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import type { Contest } from "@/lib/api";
-import { DATE_TBA, EVENT, SOON, VENUE_TBA } from "@/lib/event";
+import { FALLBACK_EVENT, SOON } from "@/lib/event";
+import { useEventInfo } from "@/lib/useEvent";
 import { dateOnly, money } from "@/lib/format";
 import r from "./CosplayRules.module.css";
 
@@ -63,6 +64,7 @@ function Section({ eyebrow, title, children }: { eyebrow: string; title: string;
 
 export default function CosplayRules({ contest }: { contest: Contest }) {
   const [now] = useState(() => Date.now());
+  const event = useEventInfo() ?? FALLBACK_EVENT;
   const timeline = [
     {
       date: contest.registration_deadline,
@@ -75,9 +77,9 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
       text: "Үзүүлбэрийн аяа болон зохиолоо сайтын «Бүртгэл» хэсэгт байршуулна.",
     },
     {
-      date: DATE_TBA ? null : "2027-01-17T12:00:00+08:00",
+      date: event.startsAt,
       title: "Тэмцээн",
-      text: VENUE_TBA ? "Тайзны үзүүлбэр" : `${EVENT.venue} · тайзны үзүүлбэр`,
+      text: event.venueTBA ? "Тайзны үзүүлбэр" : `${event.venue} · тайзны үзүүлбэр`,
       always: true,
     },
   ]
@@ -101,8 +103,8 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
         <div className={r.fact}>
           <span className={r.factIcon}>{ICONS.calendar}</span>
           <span className={r.factLabel}>Хэзээ, хаана</span>
-          <strong>{EVENT.dateLabel}</strong>
-          {!VENUE_TBA && <small>{EVENT.venue}</small>}
+          <strong>{event.dateLabel}</strong>
+          {!event.venueTBA && <small>{event.venue}</small>}
         </div>
         <div className={r.fact}>
           <span className={r.factIcon}>{ICONS.team}</span>
