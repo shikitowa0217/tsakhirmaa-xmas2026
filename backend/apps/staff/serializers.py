@@ -154,12 +154,14 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     paid = serializers.IntegerField(read_only=True)
     used = serializers.IntegerField(read_only=True)
     gift = serializers.IntegerField(read_only=True)
+    paid_people = serializers.IntegerField(read_only=True)
+    used_people = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = TicketType
         fields = [
-            "id", "name", "description", "price", "sales_limit", "sales_end", "max_per_order",
-            "is_active", "reserved", "paid", "used", "gift",
+            "id", "name", "description", "price", "people_per_ticket", "sales_limit", "sales_end", "max_per_order",
+            "is_active", "reserved", "paid", "used", "gift", "paid_people", "used_people",
         ]
 
 
@@ -184,7 +186,7 @@ class TicketOrderSerializer(serializers.ModelSerializer):
         model = TicketOrder
         fields = [
             "id", "payment_code", "ticket",
-            "ticket_type_name", "quantity", "amount_due", "paid_amount", "phone", "email",
+            "ticket_type_name", "quantity", "people", "amount_due", "paid_amount", "phone", "email",
             "user_email", "status", "status_label", "created_at", "expires_at", "paid_at", "payments",
             "is_gift", "gift_note", "issued_by",
         ]

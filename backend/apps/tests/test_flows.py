@@ -411,6 +411,28 @@ class StatementImportTests(BaseCase):
         self.assertIn("ашиглагдсан", r.json()["detail"])
         self.assertEqual(self.client.post(f"{API}/tickets/scan/", {"qr": "XMT1.fake"}, format="json").status_code, 404)
 
+    def test_people_per_ticket(self):
+        """Гэр бүлийн тасалбар: хязгаар ширхэгээр, QR/үүдэнд ширхэг × хүний тоо."""
+        TicketType.objects.filter(pk=self.ticket_type.pk).update(people_per_ticket=4)
+        order = self.guest_order(quantity=2)
+        self.assertEqual((order["quantity"], order["people"], order["amount_due"]), (2, 8, 60000))
+        # Захиалсны дараа тохиргоо өөрчлөгдсөн ч энэ захиалгад нөлөөлөхгүй.
+        TicketType.objects.filter(pk=self.ticket_type.pk).update(people_per_ticket=3)
+        import_statement(parse_statement(make_statement([("2026-12-01 10:00:00", 60000, 0, "", order["payment_code"])]), ACCOUNT), file_name="f.xlsx")
+        ticket = Ticket.objects.get()
+        self.assertEqual(ticket.quantity, 8)
+        self.assertEqual(self.ticket_type.remaining, 1)  # sales_limit=3 ширхэг
+
+        staff = User.objects.create_user("door@gmail.com", "99990009", "Str0ng-pass!", is_staff=True)
+        self.client.force_authenticate(staff)
+        r = self.client.post(f"{API}/tickets/scan/", {"qr": ticket.qr_token}, format="json")
+        self.assertEqual(r.json()["quantity"], 8)
+        t = next(x for x in self.client.get(f"{API}/admin/ticket-types/").json() if x["id"] == self.ticket_type.id)
+        self.assertEqual((t["people_per_ticket"], t["paid"], t["paid_people"], t["used"], t["used_people"]), (3, 2, 8, 2, 8))
+
+        r = self.client.patch(f"{API}/admin/ticket-types/{self.ticket_type.id}/", {"people_per_ticket": 0}, format="json")
+        self.assertEqual(r.status_code, 400)
+
     def test_logged_in_user_sees_ticket_with_qr_after_payment(self):
         user = User.objects.create_user("buyer@gmail.com", "95550000", "Str0ng-pass!")
         self.client.force_authenticate(user)

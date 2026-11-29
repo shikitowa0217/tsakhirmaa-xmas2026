@@ -13,15 +13,21 @@ type TicketType = {
   name: string;
   description: string;
   price: number;
+  /** Нэг тасалбарт тооцох хүний тоо */
+  people_per_ticket: number;
   sales_limit: number;
   sales_end: string;
   max_per_order: number;
   is_active: boolean;
+  /** reserved/paid/used/gift — тасалбарын ширхэгээр */
   reserved: number;
   paid: number;
   used: number;
   /** paid-д багтсан үнэгүй олгосон тоо */
   gift: number;
+  /** Нэвтрэх хүний тоогоор */
+  paid_people: number;
+  used_people: number;
 };
 
 type Order = {
@@ -29,6 +35,7 @@ type Order = {
   payment_code: string;
   ticket_type_name: string;
   quantity: number;
+  people: number;
   amount_due: number;
   paid_amount: number;
   phone: string;
@@ -117,17 +124,22 @@ export default function TicketsAdminPage() {
                 <tr key={t.id}>
                   <td>
                     <strong>{t.name}</strong>
+                    {t.people_per_ticket > 1 && <div className={a.muted}>1 тасалбар = {t.people_per_ticket} хүн</div>}
                     {t.description && <div className={a.muted}>{t.description}</div>}
                   </td>
                   <td className={a.num}>{money(t.price)}</td>
                   <td className={a.num}>
                     {t.paid}
+                    {t.paid_people !== t.paid && <div className={a.muted}>{t.paid_people} хүн</div>}
                     {t.gift > 0 && <div className={a.muted}>үүнээс 🎁 {t.gift}</div>}
                   </td>
                   <td className={a.num}>
                     {t.reserved} / {t.sales_limit}
                   </td>
-                  <td className={a.num}>{t.used}</td>
+                  <td className={a.num}>
+                    {t.used}
+                    {t.used_people !== t.used && <div className={a.muted}>{t.used_people} хүн</div>}
+                  </td>
                   <td className={a.nowrap}>{dateTime(t.sales_end)}</td>
                   <td>
                     <Badge status={t.is_active ? "paid" : "cancelled"} label={t.is_active ? "Идэвхтэй" : "Идэвхгүй"} />
@@ -159,6 +171,7 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
     sales_limit: String(initial?.sales_limit ?? ""),
     sales_end: toLocalInput(initial?.sales_end) || "2027-01-17T12:00",
     max_per_order: String(initial?.max_per_order ?? 10),
+    people_per_ticket: String(initial?.people_per_ticket ?? 1),
     is_active: initial?.is_active ?? true,
   });
   const [error, setError] = useState("");
@@ -173,6 +186,7 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
       price: Number(form.price),
       sales_limit: Number(form.sales_limit),
       max_per_order: Number(form.max_per_order),
+      people_per_ticket: Number(form.people_per_ticket),
       sales_end: fromLocalInput(form.sales_end),
     };
     try {
@@ -201,7 +215,20 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
           <input className={a.input} type="number" min={0} value={form.price} onChange={set("price")} required />
         </label>
         <label>
-          Борлуулах хязгаар
+          Нэг тасалбарт тооцох хүний тоо
+          <input
+            className={a.input}
+            type="number"
+            min={1}
+            max={20}
+            value={form.people_per_ticket}
+            onChange={set("people_per_ticket")}
+            required
+          />
+          <span className={a.hint}>Ж: гэр бүлийн тасалбар = 4. Нэг QR-ээр энэ тооны хүн нэвтэрнэ.</span>
+        </label>
+        <label>
+          Борлуулах хязгаар (тасалбарын ширхэг)
           <input className={a.input} type="number" min={1} value={form.sales_limit} onChange={set("sales_limit")} required />
         </label>
         <label>
@@ -308,7 +335,7 @@ function GiftForm({ types, onIssued, onClose }: { types: TicketType[]; onIssued:
     if (!recipient) return;
     const type = types.find((t) => String(t.id) === form.ticket_type);
     const who = recipient.full_name || recipient.email;
-    if (!(await ask({ title: "Үнэгүй тасалбар олгох уу?", message: `${who}-д «${type?.name}» ${form.quantity} хүний тасалбар.`, confirmLabel: "Олгох" }))) return;
+    if (!(await ask({ title: "Үнэгүй тасалбар олгох уу?", message: `${who}-д «${type?.name}» ${form.quantity} тасалбар (${Number(form.quantity) * (type?.people_per_ticket ?? 1)} хүн).`, confirmLabel: "Олгох" }))) return;
     setBusy(true);
     setError("");
     try {
@@ -379,7 +406,7 @@ function GiftForm({ types, onIssued, onClose }: { types: TicketType[]; onIssued:
           </select>
         </label>
         <label>
-          Хүний тоо
+          Тасалбарын тоо
           <input className={a.input} type="number" min={1} max={20} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
         </label>
         <label className={a.wide}>
@@ -484,7 +511,10 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
                     {o.is_gift && <div className={a.muted}>🎁 Үнэгүй</div>}
                   </td>
                   <td>{o.ticket_type_name}</td>
-                  <td className={a.num}>{o.quantity}</td>
+                  <td className={a.num}>
+                    {o.quantity}
+                    {o.people !== o.quantity && <div className={a.muted}>{o.people} хүн</div>}
+                  </td>
                   <td className={a.num}>
                     {money(o.paid_amount)} / {money(o.amount_due)}
                   </td>

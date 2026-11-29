@@ -9,7 +9,8 @@ import { dateTime, money } from "@/lib/format";
 type Dashboard = {
   event: { name: string; date: string; venue: string; days_left: number };
   tickets: { id: number; name: string; price: number; limit: number; reserved: number; paid: number; used: number }[];
-  tickets_total: { limit: number; reserved: number; paid: number; used: number };
+  /** paid/used — тасалбарын ширхэг; *_people — нэвтрэх хүний тоо */
+  tickets_total: { limit: number; reserved: number; paid: number; used: number; paid_people: number; used_people: number };
   orders_pending: number;
   contests: { id: number; name: string; fee: number; open: boolean; registered: number; paid: number; pending: number }[];
   revenue: { ticket: number; contest: number; total: number };
@@ -52,7 +53,7 @@ export default function DashboardPage() {
         <Stat
           label="Тасалбар (төлсөн)"
           value={`${d.tickets_total.paid} / ${d.tickets_total.limit}`}
-          sub={`Захиалсан ${d.tickets_total.reserved} · Орсон ${d.tickets_total.used} · Хүлээгдэж буй захиалга ${d.orders_pending}`}
+          sub={`${d.tickets_total.paid_people} хүн · Захиалсан ${d.tickets_total.reserved} · Орсон ${d.tickets_total.used_people} хүн · Хүлээгдэж буй захиалга ${d.orders_pending}`}
         />
         <Stat
           label="Тэмцээний бүртгэл"

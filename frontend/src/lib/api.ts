@@ -134,6 +134,8 @@ export type TicketType = {
   name: string;
   description: string;
   price: number;
+  /** Нэг тасалбарт тооцох хүний тоо (ж: гэр бүлийн тасалбар = 4) */
+  people_per_ticket: number;
   sales_end: string;
   max_per_order: number;
   sold_out: boolean;
@@ -162,7 +164,10 @@ export type EventData = EventRaw & {
 export type TicketOrder = {
   payment_code: string;
   ticket_type_name: string;
+  /** Тасалбарын ширхэг */
   quantity: number;
+  /** Нэвтрэх хүний тоо (ширхэг × нэг тасалбарт тооцох хүн) */
+  people: number;
   unit_price: number;
   amount_due: number;
   phone: string;

@@ -2,7 +2,7 @@ import csv
 from datetime import timedelta
 
 from django.conf import settings
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import HttpResponse
 from django.utils import timezone
@@ -30,13 +30,20 @@ from . import serializers as s
 
 
 def ticket_type_counts():
-    """Тасалбарын төрлийн тоо: захиалсан (pending+төлсөн), төлсөн, үүдэнд ашигласан — хүний тоогоор."""
+    """Тасалбарын төрлийн тоо: захиалсан (pending+төлсөн), төлсөн, үүдэнд ашигласан.
+
+    reserved/paid/gift/used — тасалбарын ширхэгээр (хязгаартай харьцуулна); *_people — нэвтрэх хүний тоогоор.
+    """
+    paid = Q(orders__status=OrderStatus.PAID)
+    used = Q(orders__ticket__status=Ticket.Status.USED)
     return {
         "reserved": Coalesce(Sum("orders__quantity", filter=~Q(orders__status=OrderStatus.CANCELLED)), 0),
-        "paid": Coalesce(Sum("orders__quantity", filter=Q(orders__status=OrderStatus.PAID)), 0),
+        "paid": Coalesce(Sum("orders__quantity", filter=paid), 0),
         # "paid"-д багтана; үүнээс хэд нь үнэгүй олгосон.
-        "gift": Coalesce(Sum("orders__quantity", filter=Q(orders__status=OrderStatus.PAID, orders__is_gift=True)), 0),
-        "used": Coalesce(Sum("orders__ticket__quantity", filter=Q(orders__ticket__status=Ticket.Status.USED)), 0),
+        "gift": Coalesce(Sum("orders__quantity", filter=paid & Q(orders__is_gift=True)), 0),
+        "used": Coalesce(Sum("orders__quantity", filter=used), 0),
+        "paid_people": Coalesce(Sum(F("orders__quantity") * F("orders__people_per_ticket"), filter=paid), 0),
+        "used_people": Coalesce(Sum("orders__ticket__quantity", filter=used), 0),
     }
 
 
@@ -88,7 +95,8 @@ class DashboardView(APIView):
         )
         tickets = [
             {"id": t.id, "name": t.name, "price": t.price, "limit": t.sales_limit,
-             "reserved": t.reserved, "paid": t.paid, "used": t.used}
+             "reserved": t.reserved, "paid": t.paid, "used": t.used,
+             "people_per_ticket": t.people_per_ticket, "paid_people": t.paid_people, "used_people": t.used_people}
             for t in ticket_types
         ]
 
@@ -132,6 +140,8 @@ class DashboardView(APIView):
                 "reserved": sum(t["reserved"] for t in tickets),
                 "paid": sum(t["paid"] for t in tickets),
                 "used": sum(t["used"] for t in tickets),
+                "paid_people": sum(t["paid_people"] for t in tickets),
+                "used_people": sum(t["used_people"] for t in tickets),
             },
             "orders_pending": TicketOrder.objects.filter(status=OrderStatus.PENDING).count(),
             "contests": contests,

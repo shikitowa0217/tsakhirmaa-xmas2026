@@ -71,6 +71,7 @@ export default function TicketOrderPage() {
                   >
                     <span className={t.name}>{tt.name}</span>
                     <strong className={t.price}>{money(tt.price)}</strong>
+                    {tt.people_per_ticket > 1 && <span className={t.desc}>1 тасалбар — {tt.people_per_ticket} хүн</span>}
                     {tt.description && <span className={t.desc}>{tt.description}</span>}
                     <span className={t.meta}>
                       {soldOut ? "Дууссан" : `Худалдаа ${dateTime(tt.sales_end)} хүртэл`}
@@ -174,6 +175,11 @@ function OrderForm({
       </div>
 
       <p className={t.who}>
+        {type.people_per_ticket > 1 && (
+          <>
+            {qty} тасалбар — нийт <strong>{qty * type.people_per_ticket} хүн</strong> нэвтэрнэ.{" "}
+          </>
+        )}
         Тасалбарын QR <strong>{user?.email}</strong> хаяг руу илгээгдэж, «Миний тасалбар» хэсэгт харагдана.
       </p>
 
@@ -253,7 +259,7 @@ function OrderResult({ order, onCancelled }: { order: TicketOrder; onCancelled: 
         <strong>{dateTime(order.expires_at)}-с өмнө шилжүүлнэ үү.</strong>
         <span>
           Энэ хугацаанд төлбөр орохгүй бол захиалга автоматаар цуцлагдана. Төлбөр 2–3 цагийн дотор баталгаажмагц
-          тасалбарын QR <b>{order.email}</b> хаяг руу илгээгдэж, «Миний тасалбар» хэсэгт харагдана. Нэг QR {order.quantity}{" "}
+          тасалбарын QR <b>{order.email}</b> хаяг руу илгээгдэж, «Миний тасалбар» хэсэгт харагдана. Нэг QR {order.people}{" "}
           хүнд хүчинтэй.
         </span>
       </div>

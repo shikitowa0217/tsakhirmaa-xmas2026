@@ -1,10 +1,14 @@
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Sum
 from django.utils import timezone
 
 from apps.accounts.validators import validate_phone
 from apps.codes import TICKET_NUMBER_LENGTH, TICKET_PAYMENT_CODE_LENGTH, unique_code
+
+
+MAX_PEOPLE_PER_TICKET = 20
 
 
 class TicketType(models.Model):
@@ -17,6 +21,10 @@ class TicketType(models.Model):
     sales_limit = models.PositiveIntegerField("Борлуулах хязгаар (ширхэг)")
     sales_end = models.DateTimeField("Борлуулах сүүлийн өдөр")
     max_per_order = models.PositiveSmallIntegerField("Нэг захиалгад дээд тал нь", default=10)
+    # Ж: гэр бүлийн тасалбар = 4 хүн. Хязгаар, үлдэгдэл тасалбарын ширхэгээр; QR/үүдэнд хүний тоогоор.
+    people_per_ticket = models.PositiveSmallIntegerField(
+        "Нэг тасалбарт тооцох хүний тоо", default=1, validators=[MinValueValidator(1), MaxValueValidator(MAX_PEOPLE_PER_TICKET)]
+    )
     is_active = models.BooleanField("Идэвхтэй", default=True)
 
     class Meta:
@@ -60,6 +68,8 @@ class TicketOrder(models.Model):
     phone = models.CharField("Утас", max_length=8, validators=[validate_phone])
     email = models.EmailField("Имэйл")
     quantity = models.PositiveSmallIntegerField("Тоо ширхэг")
+    # Захиалах үеийн утга — дараа нь төрлийн тохиргоо өөрчлөгдсөн ч энэ захиалгад нөлөөлөхгүй.
+    people_per_ticket = models.PositiveSmallIntegerField("Нэг тасалбарт тооцох хүний тоо", default=1)
     unit_price = models.PositiveIntegerField("Нэгж үнэ (₮)")
     amount_due = models.PositiveIntegerField("Төлөх дүн (₮)")
     payment_code = models.CharField("Гүйлгээний утгын код", max_length=10, unique=True, editable=False)
@@ -88,6 +98,11 @@ class TicketOrder(models.Model):
     @property
     def paid_amount(self) -> int:
         return int(sum(p.amount for p in self.payments.all()))
+
+    @property
+    def people(self) -> int:
+        """Энэ захиалгаар нэвтрэх хүний тоо (ширхэг × нэг тасалбарт тооцох хүн)."""
+        return self.quantity * self.people_per_ticket
 
     def __str__(self):
         return f"{self.payment_code} — {self.ticket_type.name} x{self.quantity}"

@@ -12,7 +12,10 @@ class TicketTypeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TicketType
-        fields = ["id", "name", "description", "price", "sales_end", "max_per_order", "sold_out", "is_on_sale"]
+        fields = [
+            "id", "name", "description", "price", "people_per_ticket", "sales_end", "max_per_order", "sold_out",
+            "is_on_sale",
+        ]
 
     def get_sold_out(self, obj):
         return obj.remaining <= 0
@@ -37,7 +40,7 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketOrder
         fields = [
-            "payment_code", "ticket_type_name", "quantity", "unit_price", "amount_due", "phone", "email",
+            "payment_code", "ticket_type_name", "quantity", "people", "unit_price", "amount_due", "phone", "email",
             "status", "status_label", "expires_at", "paid_at", "created_at", "payment", "ticket", "is_gift",
             "can_cancel",
         ]

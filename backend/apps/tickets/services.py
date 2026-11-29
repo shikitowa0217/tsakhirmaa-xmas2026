@@ -62,6 +62,7 @@ def create_order(*, ticket_type_id, quantity, user) -> TicketOrder:
         phone=user.phone,
         email=user.email,
         quantity=quantity,
+        people_per_ticket=ticket_type.people_per_ticket,
         unit_price=ticket_type.price,
         amount_due=ticket_type.price * quantity,
         expires_at=timezone.now() + timedelta(hours=settings.UNPAID_ORDER_TTL_HOURS),
@@ -83,7 +84,7 @@ def create_gift_order(*, ticket_type, quantity, user, note="", issued_by=None) -
     """
     ticket_type = TicketType.objects.select_for_update().get(pk=ticket_type.pk)
     if not 1 <= quantity <= GIFT_MAX_QUANTITY:
-        raise ValidationError({"quantity": f"1-{GIFT_MAX_QUANTITY} хүн байна."})
+        raise ValidationError({"quantity": f"1-{GIFT_MAX_QUANTITY} ширхэг байна."})
     if quantity > ticket_type.remaining:
         raise ValidationError({
             "quantity": f"«{ticket_type.name}» төрөлд {ticket_type.remaining} л үлдсэн. "
@@ -96,6 +97,7 @@ def create_gift_order(*, ticket_type, quantity, user, note="", issued_by=None) -
         phone=user.phone,
         email=user.email,
         quantity=quantity,
+        people_per_ticket=ticket_type.people_per_ticket,
         unit_price=0,
         amount_due=0,
         expires_at=now,
@@ -120,7 +122,7 @@ def mark_order_paid(order: TicketOrder) -> Ticket:
         order=order,
         defaults={
             "ticket_type": order.ticket_type,
-            "quantity": order.quantity,
+            "quantity": order.people,
             "user": order.user,
             "phone": order.phone,
             "email": order.email,
