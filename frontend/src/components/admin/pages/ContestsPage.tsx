@@ -7,12 +7,15 @@ import { useAuth } from "@/lib/auth";
 import { downloadMaterial } from "@/lib/download";
 import { dateTime, fromLocalInput, money, toLocalInput } from "@/lib/format";
 import { useConfirm } from "@/components/ui/useConfirm";
+import type { ContestRules } from "@/lib/api";
+import ContestRulesEditor from "./ContestRulesEditor";
 
 type Contest = {
   id: number;
   name: string;
   slug: string;
   description: string;
+  rules: ContestRules;
   form_type: string;
   form_type_label: string;
   fee: number;
@@ -90,7 +93,10 @@ export default function ContestsAdminPage() {
           </button>
         </PageHead>
         {panel.mode === "edit" ? (
-          <ContestCard contest={selected} onSaved={contests.reload} />
+          <>
+            <ContestCard contest={selected} onSaved={contests.reload} />
+            <ContestRulesEditor key={selected.id} contestId={selected.id} rules={selected.rules} onSaved={contests.reload} />
+          </>
         ) : (
           <Registrations contests={contests.data ?? []} contestId={selected.id} />
         )}
@@ -185,7 +191,6 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
     materials_deadline: toLocalInput(contest.materials_deadline),
     max_teams: contest.max_teams === null ? "" : String(contest.max_teams),
     is_published: contest.is_published,
-    description: contest.description,
   });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -203,7 +208,6 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
           materials_deadline: fromLocalInput(form.materials_deadline),
           max_teams: form.max_teams === "" ? null : Number(form.max_teams),
           is_published: form.is_published,
-          description: form.description,
         }),
       });
       setMsg({ ok: true, text: "Хадгалагдлаа." });
@@ -274,15 +278,6 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
             onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
           />
           Сайтад харуулах
-        </label>
-        <label className={a.wide}>
-          Удирдамж (тэмцээний хуудсанд харагдана)
-          <textarea
-            className={a.textarea}
-            rows={6}
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-          />
         </label>
         <div className={`${a.actions} ${a.wide}`}>
           <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>

@@ -53,11 +53,12 @@ def find_duplicate(contest, attrs) -> ContestRegistration | None:
 class ContestSerializer(serializers.ModelSerializer):
     is_accepting = serializers.BooleanField(read_only=True)
     is_full = serializers.BooleanField(read_only=True)
+    rules = serializers.JSONField(source="effective_rules", read_only=True)
 
     class Meta:
         model = Contest
         fields = [
-            "slug", "name", "description", "form_type", "fee", "registration_deadline", "materials_deadline",
+            "slug", "name", "description", "rules", "form_type", "fee", "registration_deadline", "materials_deadline",
             "max_teams", "is_full", "is_accepting",
         ]
 

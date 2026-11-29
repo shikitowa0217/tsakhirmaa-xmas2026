@@ -42,6 +42,8 @@ class Contest(models.Model):
     name = models.CharField("Нэр", max_length=150)
     slug = models.SlugField("URL нэр")
     description = models.TextField("Удирдамж", blank=True, help_text="Тэмцээний хуудсанд харагдах удирдамж (мөр бүр шинэ мөрөөр).")
+    # Сайтын «Тэмцээний удирдамж» хэсгийн засагдах агуулга (apps.contest.rules). Хоосон бол анхны утгаар.
+    rules = models.JSONField("Удирдамжийн агуулга", default=dict, blank=True)
     form_type = models.CharField("Бүртгэлийн маягт", max_length=30, choices=FormType.choices)
     fee = models.PositiveIntegerField("Оролцогчийн хураамж, нэг гишүүнд (₮)", default=0)
     registration_open = models.BooleanField("Бүртгэл нээлттэй", default=False)
@@ -62,6 +64,12 @@ class Contest(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def effective_rules(self) -> dict:
+        from .rules import effective_rules
+
+        return effective_rules(self.rules)
 
     @property
     def active_teams(self) -> int:

@@ -113,6 +113,36 @@ class StaffApiTests(TestCase):
         faq = self.client.get("/xmas2026/api/event/").json()["faq"]
         self.assertEqual(faq[0]["question"], "Хүүхэд орох уу?")
 
+    def test_contest_rules_editable(self):
+        self.client.force_authenticate(self.staff)
+        contest = next(c for c in self.client.get(f"{API}/contests/").json() if c["slug"] == "cosplay")
+        # Анхны утга (хадгалаагүй ч гэсэн бүрэн удирдамж буцна)
+        self.assertEqual(len(contest["rules"]["criteria"]), 7)
+        self.assertEqual(contest["rules"]["prizes"][0]["amount"], 1_500_000)
+
+        url = f"{API}/contests/{contest['id']}/"
+        r = self.client.patch(url, {"rules": {
+            "criteria": ["Хийц", "  ", "Үзүүлбэр"],
+            "prizes": [{"place": 2, "amount": 300000, "extras": ["Өргөмжлөл"]}, {"place": 1, "amount": "800000", "extras": []}],
+        }}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        rules = r.json()["rules"]
+        self.assertEqual(rules["criteria"], ["Хийц", "Үзүүлбэр"])
+        self.assertEqual([(p["place"], p["amount"]) for p in rules["prizes"]], [(1, 800000), (2, 300000)])
+        self.assertEqual(rules["organizer"], "Цахирмаа Хавар НҮТББ")
+
+        # Хэсэгчилсэн засвар өмнөх засварыг хадгална; сайт мөн шинэ агуулгыг харна
+        self.client.patch(url, {"rules": {"lead": "Шинэ танилцуулга"}}, format="json")
+        public = next(c for c in self.client.get("/xmas2026/api/contest/").json() if c["slug"] == "cosplay")["rules"]
+        self.assertEqual((public["lead"], public["criteria"]), ("Шинэ танилцуулга", ["Хийц", "Үзүүлбэр"]))
+
+        for bad in ({"unknown": "x"}, {"prizes": [{"place": 1, "amount": 1}, {"place": 1, "amount": 2}]}, {"criteria": "x"}):
+            self.assertEqual(self.client.patch(url, {"rules": bad}, format="json").status_code, 400, bad)
+
+        # {} — анхны утга руу сэргээнэ
+        r = self.client.patch(url, {"rules": {}}, format="json")
+        self.assertEqual(len(r.json()["rules"]["criteria"]), 7)
+
     def test_event_info_map_embed(self):
         self.client.force_authenticate(self.staff)
         src = (

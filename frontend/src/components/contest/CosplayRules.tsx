@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import type { Contest } from "@/lib/api";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import type { Contest, ContestPrize } from "@/lib/api";
 import { FALLBACK_EVENT, SOON } from "@/lib/event";
 import { useEventInfo } from "@/lib/useEvent";
 import { dateOnly, money } from "@/lib/format";
@@ -9,7 +9,8 @@ import r from "./CosplayRules.module.css";
 
 /*
  * Багийн косплэй тэмцээний удирдамж (Cosplay-X.docx) — вэб хуудасны хэлбэрээр.
- * Энэ тэмцээнд зориулсан бүтэц; хураамж, багийн тоо, хугацааг админы тохиргооноос авна.
+ * Энэ тэмцээнд зориулсан бүтэц; текст, шалгуур, шагнал (contest.rules), хураамж, багийн тоо, хугацааг
+ * админы тохиргооноос авна. Үзүүлбэрийн хугацаа бүртгэлийн логиктой холбоотой тул энд тогтмол.
  */
 
 // Удирдамжийн дагуу — backend-ийн PERFORMANCE_LABELS-тэй ижил.
@@ -21,21 +22,26 @@ const DURATIONS = [
   { members: 7, time: "6:00" },
 ];
 
-const CRITERIA = [
-  "Косплэй эд хэрэглэлийг өөрийн гараар урласан байдал",
-  "Оёдол эсвэл наалт, хийц ажиллагааны цэвэр байдал",
-  "Нүүр будалтын техник",
-  "Дүрээ мэдрэх",
-  "Үзүүлбэр дэх гүйцэтгэлийн хувь",
-  "Нийт үзүүлбэрийн гүйцэтгэл",
-  "Нийт үзүүлбэрийн найруулга",
-];
+const TONES: Record<number, string> = { 1: "gold", 2: "silver", 3: "bronze" };
 
-const PRIZES = [
-  { place: 2, amount: 1_000_000, extras: ["Өргөмжлөл", "Гарын бэлэг"], tone: "silver" },
-  { place: 1, amount: 1_500_000, extras: ["Цом", "Өргөмжлөл", "Гарын бэлэг"], tone: "gold" },
-  { place: 3, amount: 500_000, extras: ["Өргөмжлөл", "Гарын бэлэг"], tone: "bronze" },
-] as const;
+/** «**тод**» тэмдэглэгээтэй текстийг тод үсэгтэйгээр харуулна. */
+function rich(text: string, strongClass?: string): ReactNode {
+  return text.split("**").map((part, i) =>
+    i % 2 ? (
+      <strong key={i} className={strongClass}>
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** Индэр: 3 шагнал бол 2-1-3 дарааллаар (1-р байр голд), бусад үед байрны дарааллаар. */
+function podiumOrder(prizes: ContestPrize[]): ContestPrize[] {
+  const sorted = [...prizes].sort((x, y) => x.place - y.place);
+  return sorted.length === 3 ? [sorted[1], sorted[0], sorted[2]] : sorted;
+}
 
 const Icon = ({ d }: { d: ReactNode }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -65,6 +71,8 @@ function Section({ eyebrow, title, children }: { eyebrow: string; title: string;
 export default function CosplayRules({ contest }: { contest: Contest }) {
   const [now] = useState(() => Date.now());
   const event = useEventInfo() ?? FALLBACK_EVENT;
+  const rules = contest.rules;
+  const prizes = podiumOrder(rules.prizes);
   const timeline = [
     {
       date: contest.registration_deadline,
@@ -90,13 +98,8 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
   return (
     <div className={r.wrap}>
       <div className={r.intro}>
-        <p className={r.lead}>
-          Зул сарын баяр, шинэ жилийг угтан косплэй уран бүтээлчдэд чадвараа дүгнэх, багаар нэг уран бүтээл дээр хамтран
-          ажиллах, чөлөөт цагаа зөв, боловсон өнгөрүүлэх боломж олгох тэмцээн.
-        </p>
-        <p className={r.muted}>
-          Косплэй, анимэ, дүрслэх болон тайзны урлагт дуртай уран бүтээлч, шинэ сонирхогч хэн бүхэнд нээлттэй.
-        </p>
+        {rules.lead && <p className={r.lead}>{rich(rules.lead)}</p>}
+        {rules.audience && <p className={r.muted}>{rich(rules.audience)}</p>}
       </div>
 
       <div className={r.facts}>
@@ -121,8 +124,8 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
         <div className={r.fact}>
           <span className={r.factIcon}>{ICONS.stage}</span>
           <span className={r.factLabel}>Хэлбэр</span>
-          <strong>Нэг шаттай</strong>
-          <small>тайзны үзүүлбэр</small>
+          <strong>{rules.format_title}</strong>
+          <small>{rules.format_sub}</small>
         </div>
       </div>
 
@@ -156,24 +159,13 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
 
       <Section eyebrow="Шаардлага" title="Анхаарах зүйлс">
         <ul className={r.checks}>
-          <li>
-            <span>{ICONS.check}</span>
-            <p>
-              Хувцас хэрэглэлийн <strong>60-аас дээш хувийг</strong> гараар урласан байна.
-            </p>
-          </li>
-          <li>
-            <span>{ICONS.check}</span>
-            <p>
-              Дүр нь заавал олон нийтэд хүрсэн <strong>албан ёсны дүр</strong> байна.
-            </p>
-          </li>
-          <li>
-            <span>{ICONS.check}</span>
-            <p>
-              Уран бүтээлийн сэдэв <strong>чөлөөтэй</strong>.
-            </p>
-          </li>
+          {rules.requirements.map((req) => (
+            <li key={req}>
+              <span>{ICONS.check}</span>
+              <p>{rich(req)}</p>
+            </li>
+          ))}
+          {/* Ая, зохиолын хугацаа тохиргооноос автоматаар */}
           <li>
             <span>{ICONS.check}</span>
             <p>
@@ -185,43 +177,57 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
         </ul>
       </Section>
 
-      <Section eyebrow="Шүүлт" title="Шүүлтийн шалгуур">
-        <ol className={r.criteria}>
-          {CRITERIA.map((c, i) => (
-            <li key={c}>
-              <span className={r.num}>{i + 1}</span>
-              {c}
-            </li>
-          ))}
-        </ol>
-        <p className={r.muted}>
-          Шүүгч бүр 7 шалгуураар нийт <strong className={r.strong}>70 оноо</strong>-ны түвшинд дүгнэж, шагналт байрыг
-          бүх шүүгчийн нийлбэр оноогоор тодруулна.
+      {(rules.criteria.length > 0 || rules.scoring_note) && (
+        <Section eyebrow="Шүүлт" title="Шүүлтийн шалгуур">
+          {rules.criteria.length > 0 && (
+            <ol className={r.criteria}>
+              {rules.criteria.map((c, i) => (
+                <li key={`${i}-${c}`}>
+                  <span className={r.num}>{i + 1}</span>
+                  {c}
+                </li>
+              ))}
+            </ol>
+          )}
+          {rules.scoring_note && <p className={r.muted}>{rich(rules.scoring_note, r.strong)}</p>}
+        </Section>
+      )}
+
+      {prizes.length > 0 && (
+        <Section eyebrow="Шагнал" title="Шагналын сан">
+          <div
+            className={r.podium}
+            style={
+              prizes.length === 3
+                ? undefined
+                : ({ "--podium-cols": `repeat(${Math.min(prizes.length, 3)}, 1fr)` } as CSSProperties)
+            }
+          >
+            {prizes.map((p) => (
+              <div key={p.place} className={`${r.prize} ${r[TONES[p.place]] ?? ""}`}>
+                <span className={r.place}>{p.place}</span>
+                <span className={r.placeLabel}>{p.place}-р байр</span>
+                {p.amount > 0 && <strong>{money(p.amount)}</strong>}
+                {p.extras.length > 0 && (
+                  <ul>
+                    {p.extras.map((e) => (
+                      <li key={e}>{e}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+          {rules.prize_note && <p className={r.muted}>{rich(rules.prize_note)}</p>}
+        </Section>
+      )}
+
+      {rules.organizer && (
+        <p className={r.organizer}>
+          <span>Зохион байгуулагч</span>
+          {rules.organizer}
         </p>
-      </Section>
-
-      <Section eyebrow="Шагнал" title="Шагналын сан">
-        <div className={r.podium}>
-          {PRIZES.map((p) => (
-            <div key={p.place} className={`${r.prize} ${r[p.tone]}`}>
-              <span className={r.place}>{p.place}</span>
-              <span className={r.placeLabel}>{p.place}-р байр</span>
-              <strong>{money(p.amount)}</strong>
-              <ul>
-                {p.extras.map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-        <p className={r.muted}>Шагналт байр багаар тооцогдоно.</p>
-      </Section>
-
-      <p className={r.organizer}>
-        <span>Зохион байгуулагч</span>
-        Цахирмаа Хавар НҮТББ
-      </p>
+      )}
     </div>
   );
 }

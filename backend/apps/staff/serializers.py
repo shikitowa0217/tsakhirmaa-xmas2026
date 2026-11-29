@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.contest.models import Contest, ContestMember, ContestRegistration
+from apps.contest.rules import clean_rules
 from apps.events.maps import embed_src, map_link
 from apps.events.models import Event, FaqItem, ProgramItem
 from apps.payments.models import BankStatement, BankTransaction, Expense
@@ -57,6 +58,19 @@ class ContestSerializer(serializers.ModelSerializer):
     paid = serializers.IntegerField(read_only=True)
     form_type_label = serializers.CharField(source="get_form_type_display", read_only=True)
     state = serializers.SerializerMethodField()
+    rules = serializers.JSONField(required=False)
+
+    def validate_rules(self, value):
+        # Хэсэгчлэн засна: ирсэн түлхүүрийг шинэчилж, бусдыг нь хадгална. {} бол анхны утга руу.
+        cleaned = clean_rules(value)
+        if not cleaned or self.instance is None:
+            return cleaned
+        return {**(self.instance.rules or {}), **cleaned}
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        data["rules"] = obj.effective_rules
+        return data
 
     def get_state(self, obj):
         """Хэрэглэгчид тэмцээн ямар төлөвтэй харагдаж байгааг тайлбартай нь буцаана."""
@@ -77,7 +91,7 @@ class ContestSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contest
         fields = [
-            "id", "name", "slug", "description", "form_type", "form_type_label", "fee",
+            "id", "name", "slug", "description", "rules", "form_type", "form_type_label", "fee",
             "registration_open", "registration_deadline", "materials_deadline", "max_teams", "is_published",
             "position", "registered", "paid", "state",
         ]

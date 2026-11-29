@@ -44,10 +44,27 @@ export function errorText(value: unknown): string | undefined {
   return undefined;
 }
 
+export type ContestPrize = { place: number; amount: number; extras: string[] };
+
+/** Тэмцээний удирдамжийн засагдах агуулга (backend apps/contest/rules.py). Текстэд **тод** бичиж болно. */
+export type ContestRules = {
+  lead: string;
+  audience: string;
+  format_title: string;
+  format_sub: string;
+  requirements: string[];
+  criteria: string[];
+  scoring_note: string;
+  prizes: ContestPrize[];
+  prize_note: string;
+  organizer: string;
+};
+
 export type Contest = {
   slug: string;
   name: string;
   description: string;
+  rules: ContestRules;
   form_type: string;
   /** Нэг гишүүний оролцогчийн хураамж */
   fee: number;
