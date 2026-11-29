@@ -4,7 +4,7 @@ import { getEvent } from "@/lib/eventServer";
 import HeroInfo from "./HeroInfo";
 import styles from "./Hero.module.css";
 
-/** Эхний дэлгэц — зураг + лого + огноо/байршил + copyright нийлээд нэг постер болно. */
+/** Эхний дэлгэц — зураг + Цахирмаа лого + Cosplay X-Mas лого + огноо/байршил + copyright нийлээд нэг постер болно. */
 export default async function Hero() {
   const event = await getEvent();
   const common = { alt: "", priority: true, quality: 85 };
@@ -35,20 +35,17 @@ export default async function Hero() {
           <img {...rest} srcSet={mobile} className={styles.image} alt="" />
         </picture>
 
+        {/* Постер шиг босоо дараалал: Цахирмаа лого → Cosplay X-Mas лого → огноо ✦ байршил */}
         <div className={styles.overlay}>
-          {/* Цахирмаагийн шинэ жилийн лого */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("badge.svg")} alt="" className={styles.badge} width={270} height={270} />
+          <img src={img("tsahirmaa-logo-white.webp")} alt="Цахирмаа" className={styles.badge} width={600} height={691} />
 
-          {/* Cosplay X-Mas лого | огноо·байршил·хаяг */}
-          <div className={styles.row}>
-            <h1 className={styles.title}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT_NAME} className={styles.text} width={1600} height={483} />
-            </h1>
-            <span className={styles.divider} aria-hidden="true" />
-            <HeroInfo event={event} />
-          </div>
+          <h1 className={styles.title}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={img("cosplay-xmas-full-logo-white.webp")} alt={EVENT_NAME} className={styles.text} width={1600} height={483} />
+          </h1>
+
+          <HeroInfo event={event} />
         </div>
 
         <p className={styles.copyright}>{COPYRIGHT}</p>
