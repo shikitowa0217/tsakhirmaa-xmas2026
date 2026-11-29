@@ -1,11 +1,11 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import type { EventInfo } from "@/lib/event";
+import { SITE_LABEL, type EventInfo } from "@/lib/event";
 import styles from "./Hero.module.css";
 
 /**
- * Огноо → ✦ зураас → байршил. Байршлын фонтыг тааруулж огноотой яг ижил өргөнтэй болгоно,
+ * Огноо → ✦ зураас → байршил → хаяг. Байршлын фонтыг тааруулж огноотой яг ижил өргөнтэй болгоно,
  * олдсон хэмжээг --line-size болгон өгнө.
  * JS ажиллахгүй үед CSS-ийн ойролцоо хэмжээгээрээ харагдана.
  */
@@ -47,6 +47,7 @@ export default function HeroInfo({ event }: { event: EventInfo }) {
       <p ref={venueRef} className={styles.venue}>
         {event.venue}
       </p>
+      <p className={styles.url}>{SITE_LABEL}</p>
     </div>
   );
 }

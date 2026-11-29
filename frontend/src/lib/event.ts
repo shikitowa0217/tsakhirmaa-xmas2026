@@ -92,6 +92,8 @@ export const FALLBACK_EVENT = toEventInfo({
 
 export const ORGANIZER = "Цахирмаа Хавар НҮТББ";
 
+/** Hero постер дээр харагдах сайтын хаяг. */
+export const SITE_LABEL = "tsahirmaa-haru.com/xmas2026";
 export const COPYRIGHT = `© 2026 ${ORGANIZER}`;
 
 export const CONTACT = {

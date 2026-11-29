@@ -62,7 +62,7 @@
 /* Cosplay X-Mas лого */
 .text {
   display: block;
-  width: 38cqw;
+  width: 46cqw;
   height: auto;
   filter: drop-shadow(0 4px 14px rgba(1, 20, 51, 0.6));
   animation: hero-pop 0.8s cubic-bezier(0.34, 1.4, 0.64, 1) 0.8s both;
@@ -126,6 +126,24 @@
 .venue {
   font-size: var(--line-size, 2.4cqw);
   font-weight: 700;
+}
+
+/* Хаяг — постер шиг цайвар цэнхэр, хоёр үзүүр нь шовх тууз (огноотой ижил өргөн) */
+.url {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 2.8cqw;
+  padding: 0.5em 1.4em;
+  font-size: 1.25cqw;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: #12306a;
+  text-shadow: none;
+  background: linear-gradient(180deg, #b4ecff, #8edcf8);
+  clip-path: polygon(0 50%, 1em 0, calc(100% - 1em) 0, 100% 50%, calc(100% - 1em) 100%, 1em 100%);
+  filter: drop-shadow(0 4px 14px rgba(1, 20, 51, 0.35));
 }
 
 .copyright {
@@ -194,15 +212,15 @@
   /* Дөрвөлжин постерын харьцаа (cosplay_xmas_poster-тай адил) */
   .badge {
     width: 15cqw;
-    margin-bottom: 5cqw;
+    margin-bottom: 4cqw;
   }
 
   .title {
-    margin-bottom: 5.5cqw;
+    margin-bottom: 4.5cqw;
   }
 
   .text {
-    width: 72cqw;
+    width: 82cqw;
   }
 
   .date {
@@ -221,6 +239,11 @@
 
   .venue {
     font-size: var(--line-size, 4.6cqw);
+  }
+
+  .url {
+    margin-top: 5cqw;
+    font-size: 2.6cqw;
   }
 
   .copyright {
