@@ -12,7 +12,7 @@ export default async function Hero() {
     props: { srcSet: desktop },
   } = getImageProps({
     ...common,
-    src: img("blue_background_1920x1080.jpg"),
+    src: img("blue_background_v2_1920x1080.jpg"),
     width: 1920,
     height: 1080,
     sizes: "(min-width: 1430px) 1400px, 100vw",
@@ -21,7 +21,7 @@ export default async function Hero() {
     props: { srcSet: mobile, ...rest },
   } = getImageProps({
     ...common,
-    src: img("blue_background_1080x1080.jpg"),
+    src: img("blue_background_v2_1080x1080.jpg"),
     width: 1080,
     height: 1080,
     sizes: "100vw",
