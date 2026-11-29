@@ -5,7 +5,6 @@ import { a } from "@/components/admin/ui";
 import { apiMessage } from "@/components/admin/useAdmin";
 import { useAuth } from "@/lib/auth";
 import type { ContestRules } from "@/lib/api";
-import { useConfirm } from "@/components/ui/useConfirm";
 
 type PrizeRow = { place: string; amount: string; extras: string };
 
@@ -59,7 +58,6 @@ export default function ContestRulesEditor({
   onSaved: () => void;
 }) {
   const { authApi } = useAuth();
-  const [ask, confirmDialog] = useConfirm();
   const [form, setForm] = useState<Form>(() => toForm(rules));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,15 +87,6 @@ export default function ContestRulesEditor({
     }
   };
 
-  const reset = async () => {
-    const ok = await ask({
-      title: "Анхны удирдамж руу сэргээх үү?",
-      message: "Энд хийсэн бүх засвар устаж, анхны удирдамжийн текст сэргээгдэнэ.",
-      confirmLabel: "Сэргээх",
-    });
-    if (ok) await send({});
-  };
-
   const nextPlace = Math.max(0, ...form.prizes.map((p) => Number(p.place) || 0)) + 1;
 
   return (
@@ -106,7 +95,8 @@ export default function ContestRulesEditor({
         <strong style={{ fontSize: "1.05rem" }}>Тэмцээний удирдамж</strong>
       </div>
       <p className={a.muted} style={{ fontSize: "0.85rem", marginBottom: 14 }}>
-        Тэмцээний хуудасны «Тэмцээний удирдамж» хэсэг. Тод үсгээр харуулах хэсгийг <code>**ингэж**</code> бичнэ.
+        Тэмцээний хуудасны «Тэмцээний удирдамж» хэсэг — агуулга зөвхөн эндээс. Хоосон үлдээсэн хэсэг сайтад
+        харагдахгүй. Тод үсгээр харуулах хэсгийг <code>**ингэж**</code> бичнэ.
         Огноо, хураамж, багийн тоо дээрх тохиргооноос, үзүүлбэрийн хугацаа (3–7 гишүүн → 2–6 мин) бүртгэлийн журмаас
         автоматаар харагдана.
       </p>
@@ -121,11 +111,11 @@ export default function ContestRulesEditor({
         </label>
         <label>
           Хэлбэр
-          <input className={a.input} placeholder="Нэг шаттай" {...text("format_title")} />
+          <input className={a.input} {...text("format_title")} />
         </label>
         <label>
           Хэлбэрийн тайлбар
-          <input className={a.input} placeholder="тайзны үзүүлбэр" {...text("format_sub")} />
+          <input className={a.input} {...text("format_sub")} />
         </label>
         <label className={a.wide}>
           Анхаарах зүйлс
@@ -175,7 +165,6 @@ export default function ContestRulesEditor({
               <input
                 className={a.input}
                 aria-label="Нэмэлт шагнал"
-                placeholder="Цом, Өргөмжлөл, Гарын бэлэг"
                 style={{ flex: "1 1 220px" }}
                 value={p.extras}
                 onChange={(e) => setPrize(i, { extras: e.target.value })}
@@ -212,13 +201,9 @@ export default function ContestRulesEditor({
           <button type="button" className="btn btn-primary" onClick={() => send(toRules(form))} disabled={busy}>
             Удирдамж хадгалах
           </button>
-          <button type="button" className="btn btn-ghost" onClick={reset} disabled={busy}>
-            Анхны утгаар сэргээх
-          </button>
           {msg && <span className={msg.ok ? a.ok : a.error}>{msg.text}</span>}
         </div>
       </div>
-      {confirmDialog}
     </div>
   );
 }

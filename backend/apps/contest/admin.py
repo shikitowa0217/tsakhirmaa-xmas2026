@@ -12,6 +12,8 @@ class ContestAdmin(admin.ModelAdmin):
     list_editable = ["fee", "registration_open", "is_published"]
     list_filter = ["event", "form_type"]
     prepopulated_fields = {"slug": ["name"]}
+    # Удирдамжийг зөвхөн админ панелаас (Тэмцээн → Засварлах) засна — шалгалт нь тэнд.
+    exclude = ["rules"]
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(

@@ -9,8 +9,8 @@ import r from "./CosplayRules.module.css";
 
 /*
  * Багийн косплэй тэмцээний удирдамж (Cosplay-X.docx) — вэб хуудасны хэлбэрээр.
- * Энэ тэмцээнд зориулсан бүтэц; текст, шалгуур, шагнал (contest.rules), хураамж, багийн тоо, хугацааг
- * админы тохиргооноос авна. Үзүүлбэрийн хугацаа бүртгэлийн логиктой холбоотой тул энд тогтмол.
+ * Текст, шалгуур, шагнал (contest.rules), хураамж, багийн тоо, хугацааг зөвхөн админ панелын тохиргооноос
+ * авна; хоосон хэсэг харагдахгүй. Үзүүлбэрийн хугацаа бүртгэлийн логиктой холбоотой тул энд тогтмол.
  */
 
 // Удирдамжийн дагуу — backend-ийн PERFORMANCE_LABELS-тэй ижил.
@@ -97,10 +97,12 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
 
   return (
     <div className={r.wrap}>
-      <div className={r.intro}>
-        {rules.lead && <p className={r.lead}>{rich(rules.lead)}</p>}
-        {rules.audience && <p className={r.muted}>{rich(rules.audience)}</p>}
-      </div>
+      {(rules.lead || rules.audience) && (
+        <div className={r.intro}>
+          {rules.lead && <p className={r.lead}>{rich(rules.lead)}</p>}
+          {rules.audience && <p className={r.muted}>{rich(rules.audience)}</p>}
+        </div>
+      )}
 
       <div className={r.facts}>
         <div className={r.fact}>
@@ -121,12 +123,14 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
           <strong>{contest.fee > 0 ? money(contest.fee) : "Тун удахгүй"}</strong>
           <small>гишүүн тус бүрээс</small>
         </div>
-        <div className={r.fact}>
-          <span className={r.factIcon}>{ICONS.stage}</span>
-          <span className={r.factLabel}>Хэлбэр</span>
-          <strong>{rules.format_title}</strong>
-          <small>{rules.format_sub}</small>
-        </div>
+        {(rules.format_title || rules.format_sub) && (
+          <div className={r.fact}>
+            <span className={r.factIcon}>{ICONS.stage}</span>
+            <span className={r.factLabel}>Хэлбэр</span>
+            {rules.format_title && <strong>{rules.format_title}</strong>}
+            {rules.format_sub && <small>{rules.format_sub}</small>}
+          </div>
+        )}
       </div>
 
       <Section eyebrow="Хуваарь" title="Чухал хугацаа">

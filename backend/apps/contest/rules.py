@@ -1,46 +1,10 @@
 """Тэмцээний удирдамжийн (сайтын «Тэмцээний удирдамж» хэсэг) засагдах агуулга.
 
-Админ хэсэг бүрийг засна; хоосон/дутуу утгыг DEFAULT_RULES-ээр нөхнө. Текст дотор **тод** гэж
-бичвэл сайтад тодоор харагдана. Үзүүлбэрийн хугацаа, багийн хэмжээ нь бүртгэлийн логиктой
-(PERFORMANCE_SECONDS) холбоотой тул энд засагдахгүй.
+Агуулга зөвхөн админы тохиргооноос (Contest.rules) ирнэ — кодонд анхны текст байхгүй. Хадгалаагүй
+хэсэг хоосон буцаж, сайтад харагдахгүй. Текст дотор **тод** гэж бичвэл сайтад тодоор харагдана.
 """
 
 from rest_framework import serializers
-
-DEFAULT_RULES = {
-    "lead": (
-        "Зул сарын баяр, шинэ жилийг угтан косплэй уран бүтээлчдэд чадвараа дүгнэх, багаар нэг уран бүтээл "
-        "дээр хамтран ажиллах, чөлөөт цагаа зөв, боловсон өнгөрүүлэх боломж олгох тэмцээн."
-    ),
-    "audience": "Косплэй, анимэ, дүрслэх болон тайзны урлагт дуртай уран бүтээлч, шинэ сонирхогч хэн бүхэнд нээлттэй.",
-    "format_title": "Нэг шаттай",
-    "format_sub": "тайзны үзүүлбэр",
-    "requirements": [
-        "Хувцас хэрэглэлийн **60-аас дээш хувийг** гараар урласан байна.",
-        "Дүр нь заавал олон нийтэд хүрсэн **албан ёсны дүр** байна.",
-        "Уран бүтээлийн сэдэв **чөлөөтэй**.",
-    ],
-    "criteria": [
-        "Косплэй эд хэрэглэлийг өөрийн гараар урласан байдал",
-        "Оёдол эсвэл наалт, хийц ажиллагааны цэвэр байдал",
-        "Нүүр будалтын техник",
-        "Дүрээ мэдрэх",
-        "Үзүүлбэр дэх гүйцэтгэлийн хувь",
-        "Нийт үзүүлбэрийн гүйцэтгэл",
-        "Нийт үзүүлбэрийн найруулга",
-    ],
-    "scoring_note": (
-        "Шүүгч бүр 7 шалгуураар нийт **70 оноо**-ны түвшинд дүгнэж, шагналт байрыг бүх шүүгчийн нийлбэр "
-        "оноогоор тодруулна."
-    ),
-    "prizes": [
-        {"place": 1, "amount": 1_500_000, "extras": ["Цом", "Өргөмжлөл", "Гарын бэлэг"]},
-        {"place": 2, "amount": 1_000_000, "extras": ["Өргөмжлөл", "Гарын бэлэг"]},
-        {"place": 3, "amount": 500_000, "extras": ["Өргөмжлөл", "Гарын бэлэг"]},
-    ],
-    "prize_note": "Шагналт байр багаар тооцогдоно.",
-    "organizer": "Цахирмаа Хавар НҮТББ",
-}
 
 LABELS = {
     "lead": "Танилцуулга", "audience": "Хамрах хүрээ", "format_title": "Хэлбэр", "format_sub": "Хэлбэрийн тайлбар",
@@ -55,15 +19,14 @@ def _error(key, message):
 
 
 TEXT_KEYS = ("lead", "audience", "format_title", "format_sub", "scoring_note", "prize_note", "organizer")
-LIST_KEYS = ("requirements", "criteria")
 MAX_TEXT = 2000
 MAX_ITEMS = 20
 
 
 def effective_rules(stored) -> dict:
-    """Хадгалсан утгыг анхны утгатай нийлүүлнэ (байхгүй түлхүүрийг анхныхаар нь)."""
+    """Бүх түлхүүртэй бүтэц: хадгалаагүй хэсэг хоосон текст / хоосон жагсаалт."""
     stored = stored if isinstance(stored, dict) else {}
-    return {key: stored.get(key, default) for key, default in DEFAULT_RULES.items()}
+    return {key: stored.get(key, "" if key in TEXT_KEYS else []) for key in LABELS}
 
 
 def _text(value, key) -> str:
@@ -106,18 +69,18 @@ def _prizes(value) -> list[dict]:
 
 
 def clean_rules(value) -> dict:
-    """Админаас ирсэн удирдамжийг шалгана. Ирээгүй түлхүүрийг анхны утгаар нь үлдээнэ."""
+    """Админаас ирсэн удирдамжийг шалгана (ирсэн түлхүүрүүдийг л буцаана)."""
     if not isinstance(value, dict):
         raise serializers.ValidationError("Удирдамж буруу форматтай.")
-    unknown = set(value) - set(DEFAULT_RULES)
+    unknown = set(value) - set(LABELS)
     if unknown:
         raise serializers.ValidationError(f"Танигдаагүй талбар: {', '.join(sorted(unknown))}")
     cleaned = {}
     for key, v in value.items():
         if key in TEXT_KEYS:
             cleaned[key] = _text(v, key)
-        elif key in LIST_KEYS:
-            cleaned[key] = _items(v, key)
-        else:
+        elif key == "prizes":
             cleaned[key] = _prizes(v)
+        else:
+            cleaned[key] = _items(v, key)
     return cleaned

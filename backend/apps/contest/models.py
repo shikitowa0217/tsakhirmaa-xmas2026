@@ -42,7 +42,7 @@ class Contest(models.Model):
     name = models.CharField("Нэр", max_length=150)
     slug = models.SlugField("URL нэр")
     description = models.TextField("Удирдамж", blank=True, help_text="Тэмцээний хуудсанд харагдах удирдамж (мөр бүр шинэ мөрөөр).")
-    # Сайтын «Тэмцээний удирдамж» хэсгийн засагдах агуулга (apps.contest.rules). Хоосон бол анхны утгаар.
+    # Сайтын «Тэмцээний удирдамж» хэсгийн агуулга (apps.contest.rules) — зөвхөн админ панелаас засна.
     rules = models.JSONField("Удирдамжийн агуулга", default=dict, blank=True)
     form_type = models.CharField("Бүртгэлийн маягт", max_length=30, choices=FormType.choices)
     fee = models.PositiveIntegerField("Оролцогчийн хураамж, нэг гишүүнд (₮)", default=0)

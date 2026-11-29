@@ -61,9 +61,9 @@ class ContestSerializer(serializers.ModelSerializer):
     rules = serializers.JSONField(required=False)
 
     def validate_rules(self, value):
-        # Хэсэгчлэн засна: ирсэн түлхүүрийг шинэчилж, бусдыг нь хадгална. {} бол анхны утга руу.
+        # Хэсэгчлэн засна: ирсэн түлхүүрийг шинэчилж, бусдыг нь хадгална.
         cleaned = clean_rules(value)
-        if not cleaned or self.instance is None:
+        if self.instance is None:
             return cleaned
         return {**(self.instance.rules or {}), **cleaned}
 

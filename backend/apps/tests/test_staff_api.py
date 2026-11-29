@@ -116,9 +116,8 @@ class StaffApiTests(TestCase):
     def test_contest_rules_editable(self):
         self.client.force_authenticate(self.staff)
         contest = next(c for c in self.client.get(f"{API}/contests/").json() if c["slug"] == "cosplay")
-        # Анхны утга (хадгалаагүй ч гэсэн бүрэн удирдамж буцна)
-        self.assertEqual(len(contest["rules"]["criteria"]), 7)
-        self.assertEqual(contest["rules"]["prizes"][0]["amount"], 1_500_000)
+        # Кодонд анхны текст байхгүй — админ бичээгүй бол бүх хэсэг хоосон
+        self.assertEqual((contest["rules"]["lead"], contest["rules"]["criteria"], contest["rules"]["prizes"]), ("", [], []))
 
         url = f"{API}/contests/{contest['id']}/"
         r = self.client.patch(url, {"rules": {
@@ -129,7 +128,7 @@ class StaffApiTests(TestCase):
         rules = r.json()["rules"]
         self.assertEqual(rules["criteria"], ["Хийц", "Үзүүлбэр"])
         self.assertEqual([(p["place"], p["amount"]) for p in rules["prizes"]], [(1, 800000), (2, 300000)])
-        self.assertEqual(rules["organizer"], "Цахирмаа Хавар НҮТББ")
+        self.assertEqual(rules["organizer"], "")
 
         # Хэсэгчилсэн засвар өмнөх засварыг хадгална; сайт мөн шинэ агуулгыг харна
         self.client.patch(url, {"rules": {"lead": "Шинэ танилцуулга"}}, format="json")
@@ -138,10 +137,6 @@ class StaffApiTests(TestCase):
 
         for bad in ({"unknown": "x"}, {"prizes": [{"place": 1, "amount": 1}, {"place": 1, "amount": 2}]}, {"criteria": "x"}):
             self.assertEqual(self.client.patch(url, {"rules": bad}, format="json").status_code, 400, bad)
-
-        # {} — анхны утга руу сэргээнэ
-        r = self.client.patch(url, {"rules": {}}, format="json")
-        self.assertEqual(len(r.json()["rules"]["criteria"]), 7)
 
     def test_event_info_map_embed(self):
         self.client.force_authenticate(self.staff)
