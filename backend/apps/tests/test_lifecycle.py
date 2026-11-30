@@ -5,6 +5,7 @@ from unittest import mock
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.events.models import Event
@@ -45,3 +46,25 @@ class OrderLifecycleTests(TestCase):
             services.reactivate_order(old)
         old.refresh_from_db()
         self.assertEqual(old.status, OrderStatus.CANCELLED)
+
+    def test_mark_order_paid_is_idempotent(self):
+        order = self.order()
+        ticket = services.mark_order_paid(order)
+        first_paid_at = TicketOrder.objects.get(pk=order.pk).paid_at
+        # Хуучирсан объектоор дахин дуудсан ч paid_at, тасалбар өөрчлөгдөхгүй.
+        stale = TicketOrder.objects.get(pk=order.pk)
+        stale.status, stale.paid_at = OrderStatus.PENDING, None
+        self.assertEqual(services.mark_order_paid(stale).pk, ticket.pk)
+        self.assertEqual(stale.paid_at, first_paid_at)
+        self.assertEqual(TicketOrder.objects.get(pk=order.pk).paid_at, first_paid_at)
+
+    def test_reading_orders_does_not_cancel_expired(self):
+        order = self.order()
+        TicketOrder.objects.filter(pk=order.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+        me = APIClient()
+        me.force_authenticate(self.user)
+        self.assertEqual(me.get("/xmas2026/api/tickets/my/").status_code, 200)
+        order.refresh_from_db()
+        self.assertEqual(order.status, OrderStatus.PENDING)
+        # Worker цуцална.
+        self.assertEqual(services.cancel_expired_orders(), 1)

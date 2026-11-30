@@ -24,7 +24,7 @@ from apps.payments.models import (
 from apps.payments.services import EXCLUDED_INCOME, auto_match, categorize_income, import_statement, manual_match
 from apps.payments.statement_parser import StatementError, parse_statement
 from apps.tickets.models import OrderStatus, Ticket, TicketOrder, TicketType
-from apps.tickets.services import cancel_order, create_gift_order, cancel_expired_orders, reactivate_order
+from apps.tickets.services import cancel_order, create_gift_order, reactivate_order
 
 from . import serializers as s
 
@@ -260,7 +260,7 @@ class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = s.TicketOrderSerializer
 
     def get_queryset(self):
-        cancel_expired_orders()
+        # Хугацаа дууссан захиалгыг worker (run_worker, 15 минут тутам) цуцална — уншихад өгөгдөл өөрчлөхгүй.
         qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket").prefetch_related("payments__transaction")
         qs = _filter(qs, self.request, "status", "ticket_type")
         # Цуцлагдсан захиалгыг жагсаалтад харуулахгүй (үйлдлүүд get_object-оор хандсаар байна).

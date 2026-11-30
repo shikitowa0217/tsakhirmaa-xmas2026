@@ -12,7 +12,7 @@ from .emails import qr_png
 from .models import Ticket, TicketOrder
 from .qr import read_qr_token
 from .serializers import CreateOrderSerializer, TicketOrderSerializer
-from .services import CheckInError, cancel_expired_orders, cancel_own_order, check_in, create_order
+from .services import CheckInError, cancel_own_order, check_in, create_order
 
 
 QR_CACHE_SECONDS = 30 * 24 * 3600
@@ -54,7 +54,7 @@ class MyOrdersView(generics.ListAPIView):
 
     def get_queryset(self):
         # Бүх захиалга: төлбөр хүлээгдэж буй, баталгаажсан (QR-тай), цуцлагдсан.
-        cancel_expired_orders()
+        # Хугацаа дууссаныг worker цуцална (GET дээр өгөгдөл өөрчлөхгүй).
         return (
             TicketOrder.objects.filter(user=self.request.user)
             .select_related("ticket_type", "ticket")

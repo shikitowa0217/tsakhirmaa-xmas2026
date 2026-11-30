@@ -111,15 +111,22 @@ def create_gift_order(*, ticket_type, quantity, user, note="", issued_by=None) -
     return order
 
 
+@transaction.atomic
 def mark_order_paid(order: TicketOrder) -> Ticket:
     """Төлбөр баталгаажмагц тасалбар (8 оронтой дугаартай) үүсгэнэ.
 
     Имэйлийг энд илгээхгүй: worker (`manage.py run_worker`) email_sent_at хоосон тасалбарыг олж илгээнэ.
     Тэгснээр олон төлбөртэй хуулга импортлоход HTTP хүсэлт SMTP-г хүлээж удаашрахгүй.
+
+    Idempotent: мөрийг түгжиж уншаад, аль хэдийн PAID бол анхны paid_at-ийг хадгалж, байгаа тасалбарыг буцаана.
     """
-    order.status = OrderStatus.PAID
-    order.paid_at = timezone.now()
-    order.save(update_fields=["status", "paid_at"])
+    locked = TicketOrder.objects.select_for_update().get(pk=order.pk)
+    if locked.status != OrderStatus.PAID or locked.paid_at is None:
+        locked.status = OrderStatus.PAID
+        locked.paid_at = locked.paid_at or timezone.now()
+        locked.save(update_fields=["status", "paid_at"])
+    # Дуудагчийн объект ч шинэ төлөвийг харна.
+    order.status, order.paid_at = locked.status, locked.paid_at
     ticket, _ = Ticket.objects.get_or_create(
         order=order,
         defaults={
