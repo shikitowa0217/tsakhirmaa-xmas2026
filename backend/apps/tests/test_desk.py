@@ -10,9 +10,15 @@ from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
-from apps.contest.models import ContestRegistration
+from apps.contest.models import ContestRegistration, RegistrationFile
 
 from .test_flows import API, BaseCase
+
+
+def save_file(reg, name, data=b"ID3 test"):
+    rf, _ = RegistrationFile.objects.get_or_create(registration=reg, slot="audio", defaults={"label": "Ая"})
+    rf.file.save(name, ContentFile(data), save=True)
+    return rf
 
 DESK = f"{API}/contest/desk"
 
@@ -68,7 +74,7 @@ class DeskTests(BaseCase):
         self.as_user(self.manager)
         url = f"{DESK}/registrations/{self.reg.id}/review/"
         self.assertEqual(self.client.post(url, {"status": "approved"}, format="json").status_code, 400)  # файлгүй
-        self.reg.audio_file.save("audio.mp3", ContentFile(b"ID3 test"), save=True)
+        save_file(self.reg, "audio.mp3")
         self.assertEqual(self.client.post(url, {"status": "rejected"}, format="json").status_code, 400)  # тайлбаргүй
         r = self.client.post(url, {"status": "rejected", "note": "Ая тасарч байна"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
@@ -86,7 +92,7 @@ class DeskTests(BaseCase):
         from apps.accounts.models import OutgoingMessage
         from apps.contest.notify import SMS_MAX_LENGTH, to_latin
 
-        self.reg.audio_file.save("audio.mp3", ContentFile(b"ID3 test"), save=True)
+        save_file(self.reg, "audio.mp3")
         self.as_user(self.manager)
         url = f"{DESK}/registrations/{self.reg.id}/review/"
         self.client.post(url, {"status": "approved"}, format="json")
@@ -127,7 +133,7 @@ class DeskTests(BaseCase):
     def test_cannot_review_cancelled(self):
         from apps.accounts.models import OutgoingMessage
 
-        self.reg.audio_file.save("audio.mp3", ContentFile(b"ID3 test"), save=True)
+        save_file(self.reg, "audio.mp3")
         ContestRegistration.objects.update(status="cancelled")
         staff = User.objects.create_user("st@gmail.com", "88990022", "Str0ng-pass!", is_staff=True)
         self.as_user(staff)
@@ -141,7 +147,7 @@ class DeskTests(BaseCase):
     def test_download_link(self):
         from django.core import signing
 
-        self.reg.audio_file.save("audio.mp3", ContentFile(b"ID3 test"), save=True)
+        save_file(self.reg, "audio.mp3")
         link = f"{API}/contest/registrations/{self.reg.id}/materials/audio/link/"
         self.assertEqual(self.client.get(link).status_code, 401)  # нэвтрээгүй
         self.as_user(self.manager)
@@ -163,11 +169,11 @@ class DeskTests(BaseCase):
         self.assertIn("attachment", r["Content-Disposition"])
 
         self.assertEqual(anon.get(f"{API}/contest/materials/file/{token}x/").status_code, 404)  # хуурамч
-        forged = signing.dumps({"r": self.reg.pk, "k": "audio", "f": self.reg.audio_file.name}, salt="other")
+        forged = signing.dumps({"r": self.reg.pk, "k": "audio", "f": self.reg.files.get(slot="audio").file.name}, salt="other")
         self.assertEqual(anon.get(f"{API}/contest/materials/file/{forged}/").status_code, 404)
 
         # Файл солигдвол хуучин холбоос хүчингүй.
-        self.reg.audio_file.save("new.mp3", ContentFile(b"ID3 new"), save=True)
+        save_file(self.reg, "new.mp3", b"ID3 new")
         self.assertEqual(anon.get(file_url).status_code, 404)
 
         # Хугацаа дууссан.

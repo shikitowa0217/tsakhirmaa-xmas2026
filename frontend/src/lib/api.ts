@@ -44,6 +44,20 @@ export function errorText(value: unknown): string | undefined {
   return undefined;
 }
 
+/** Тэмцээний материалын нэг файлын хэсэг (backend apps/contest/materials.py). */
+export type FileType = "audio" | "video" | "document" | "image";
+export type MaterialSlot = {
+  key: string;
+  label: string;
+  types: FileType[];
+  max_mb: number;
+  extensions: string[];
+  /** <input accept>-д бэлэн: ".mp3,.wav,..." */
+  accept: string;
+};
+/** Илгээсэн файл */
+export type MaterialFile = { key: string; label: string; name: string; uploaded_at: string };
+
 export type ContestPrize = { place: number; amount: number; extras: string[] };
 
 /** Шүүлтийн нэг шалгуур. Оноо 0 бол сайтад оноо харагдахгүй. */
@@ -69,6 +83,7 @@ export type Contest = {
   slug: string;
   name: string;
   rules: ContestRules;
+  material_slots: MaterialSlot[];
   form_type: string;
   /** Нэг гишүүний оролцогчийн хураамж */
   fee: number;
@@ -98,8 +113,10 @@ export type MaterialsInfo = {
   note: string;
   deadline: string | null;
   submitted_at: string | null;
-  audio: string | null;
-  script: string | null;
+  /** Байршуулах хэсгүүд (тэмцээний тохиргоо) */
+  slots: MaterialSlot[];
+  /** Илгээсэн файлууд (хэсэг тус бүрт нэг) */
+  files: MaterialFile[];
 };
 
 export type ContestRegistration = {

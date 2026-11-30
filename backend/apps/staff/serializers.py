@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.contest.models import Contest, ContestMember, ContestRegistration
+from apps.contest.materials import MAX_MB, clean_slots, files_data, public_slot
 from apps.contest.rules import clean_rules
 from apps.events.maps import embed_src, map_link
 from apps.events.models import Event, FaqItem, ProgramItem
@@ -59,6 +60,10 @@ class ContestSerializer(serializers.ModelSerializer):
     form_type_label = serializers.CharField(source="get_form_type_display", read_only=True)
     state = serializers.SerializerMethodField()
     rules = serializers.JSONField(required=False)
+    material_slots = serializers.JSONField(required=False)
+
+    def validate_material_slots(self, value):
+        return clean_slots(value)
 
     def validate_rules(self, value):
         # Хэсэгчлэн засна: ирсэн түлхүүрийг шинэчилж, бусдыг нь хадгална.
@@ -70,6 +75,8 @@ class ContestSerializer(serializers.ModelSerializer):
     def to_representation(self, obj):
         data = super().to_representation(obj)
         data["rules"] = obj.effective_rules
+        data["material_slots"] = [public_slot(s) for s in obj.material_slots or []]
+        data["material_max_mb"] = MAX_MB
         return data
 
     def get_state(self, obj):
@@ -92,7 +99,7 @@ class ContestSerializer(serializers.ModelSerializer):
         model = Contest
         fields = [
             "id", "name", "slug", "rules", "form_type", "form_type_label", "fee",
-            "registration_open", "registration_deadline", "materials_deadline", "max_teams", "is_published",
+            "registration_open", "registration_deadline", "materials_deadline", "material_slots", "max_teams", "is_published",
             "position", "registered", "paid", "state",
         ]
 
@@ -126,8 +133,7 @@ class RegistrationSerializer(serializers.ModelSerializer):
     members = MemberSerializer(many=True, read_only=True)
     payments = serializers.SerializerMethodField()
     materials_status_label = serializers.CharField(source="get_materials_status_display", read_only=True)
-    has_audio = serializers.SerializerMethodField()
-    has_script = serializers.SerializerMethodField()
+    files = serializers.SerializerMethodField()
 
     class Meta:
         model = ContestRegistration
@@ -136,17 +142,14 @@ class RegistrationSerializer(serializers.ModelSerializer):
             "member_count", "performance_label", "members", "payment_code", "fee_per_member", "amount_due",
             "paid_amount", "remaining_amount", "covered_members", "status", "status_label", "created_at", "paid_at", "payments",
             "materials_status", "materials_status_label", "materials_note", "materials_submitted_at",
-            "has_audio", "has_script",
+            "files",
         ]
 
     def get_payments(self, obj):
         return _payments(obj)
 
-    def get_has_audio(self, obj):
-        return bool(obj.audio_file)
-
-    def get_has_script(self, obj):
-        return bool(obj.script_file)
+    def get_files(self, obj):
+        return files_data(obj)
 
 
 class TicketTypeSerializer(serializers.ModelSerializer):

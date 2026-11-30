@@ -47,8 +47,8 @@ Docker + nginx + Let's Encrypt-ээр deploy хийх заавар: **[DEPLOY.md
 location /xmas2026/api/    { proxy_pass http://127.0.0.1:8000; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }
 location /xmas2026/django-admin/ { proxy_pass http://127.0.0.1:8000; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }
 location /xmas2026/static/ { alias /path/backend/staticfiles/; }
-# Үзүүлбэрийн бичлэг (150MB) + зохиол (10MB)-ыг нэг дор байршуулахад хэрэгтэй. backend/media-г nginx-ээр бүү үйлчил — файлууд зөвхөн API-аар татагдана.
-client_max_body_size 170m;
+# Тэмцээний материалын файл (нэг хүсэлтэд нэг файл, 195MB хүртэл) байршуулахад хэрэгтэй. backend/media-г nginx-ээр бүү үйлчил — файлууд зөвхөн API-аар татагдана.
+client_max_body_size 200m;
 location /xmas2026         { proxy_pass http://127.0.0.1:3000; proxy_set_header Host $host; }
 ```
 

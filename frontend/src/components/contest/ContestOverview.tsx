@@ -26,7 +26,7 @@ function steps(reg: ContestRegistration): { label: string; sub: string; state: S
       state: paid ? "done" : "current",
     },
     {
-      label: "Ая/бичлэг, зохиол илгээгдсэн",
+      label: "Материал илгээгдсэн",
       sub:
         m.status === "rejected"
           ? "Засах шаардлагатай"
@@ -39,7 +39,7 @@ function steps(reg: ContestRegistration): { label: string; sub: string; state: S
     },
     {
       label: "Бүртгэл дууссан",
-      sub: paid && m.status === "approved" ? "Тэмцээнд оролцоход бэлэн" : "Хураамж, ая/бичлэг, зохиол баталгаажсаны дараа",
+      sub: paid && m.status === "approved" ? "Тэмцээнд оролцоход бэлэн" : "Хураамж, материал баталгаажсаны дараа",
       state: paid && m.status === "approved" ? "done" : "todo",
     },
   ];

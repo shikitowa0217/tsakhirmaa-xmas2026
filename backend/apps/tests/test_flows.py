@@ -540,6 +540,31 @@ class MaterialsTests(BaseCase):
         Contest.objects.filter(pk=self.cosplay.pk).update(materials_deadline=timezone.now() - timedelta(minutes=1))
         self.assertEqual(self.upload(reg["id"], audio="song2.mp3").status_code, 400)
 
+    def test_configured_slots(self):
+        """Тэмцээний тохиргоогоор: зөвхөн тохируулсан хэсэг, төрөл, хэмжээ."""
+        Contest.objects.filter(pk=self.cosplay.pk).update(material_slots=[
+            {"key": "photo", "label": "Дүрийн зураг", "types": ["image"], "max_mb": 1},
+        ])
+        reg = self.contest(3).json()
+        slots = self.client.get(f"{API}/contest/my/").json()[0]["materials"]["slots"]
+        self.assertEqual([(s["key"], s["accept"]) for s in slots], [("photo", ".jpg,.jpeg,.png,.webp,.heic")])
+        self.assertEqual(self.upload(reg["id"], audio="song.mp3").status_code, 400)  # тохируулаагүй хэсэг
+        self.assertEqual(self.upload(reg["id"], photo="me.pdf").status_code, 400)  # буруу төрөл
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        big = SimpleUploadedFile("me.png", b"x" * (1024 * 1024 + 1))
+        r = self.client.post(f"{API}/contest/registrations/{reg['id']}/materials/", {"photo": big}, format="multipart")
+        self.assertEqual(r.status_code, 400)  # 1MB-аас их
+        r = self.upload(reg["id"], photo="me.png")
+        self.assertEqual(r.status_code, 200, r.content)
+        files = r.json()["materials"]["files"]
+        self.assertEqual([(f["key"], f["label"], f["name"]) for f in files], [("photo", "Дүрийн зураг", "photo.png")])
+        # Дахин илгээвэл солигдоно (нэг хэсэгт нэг файл).
+        r = self.upload(reg["id"], photo="me2.jpg")
+        self.assertEqual([f["name"] for f in r.json()["materials"]["files"]], ["photo.jpg"])
+        self.assertEqual(self.client.get(f"{API}/contest/registrations/{reg['id']}/materials/photo/").status_code, 200)
+
 
 class CodeTests(TestCase):
     def test_find_payment_codes(self):

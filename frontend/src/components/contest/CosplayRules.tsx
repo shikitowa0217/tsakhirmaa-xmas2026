@@ -6,6 +6,7 @@ import { FALLBACK_EVENT, SOON } from "@/lib/event";
 import { useEventInfo } from "@/lib/useEvent";
 import { dateOnly, money } from "@/lib/format";
 import { criteriaRows, totalPoints } from "@/lib/criteria";
+import { slotsLabel } from "@/lib/materials";
 import r from "./CosplayRules.module.css";
 
 /*
@@ -84,9 +85,9 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
       text: "Гишүүн бүрийн хураамжийг шилжүүлснээр бүртгэл баталгаажна.",
     },
     {
-      date: contest.materials_deadline,
-      title: "Ая, зохиол",
-      text: "Үзүүлбэрийн ая болон зохиолоо сайтын «Бүртгэл» хэсэгт байршуулна.",
+      date: contest.material_slots.length > 0 ? contest.materials_deadline : null,
+      title: slotsLabel(contest.material_slots),
+      text: "Сайтын «Бүртгэл» хэсэгт байршуулна.",
     },
     {
       date: event.startsAt,
@@ -173,15 +174,17 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
               <p>{rich(req)}</p>
             </li>
           ))}
-          {/* Ая, зохиолын хугацаа тохиргооноос автоматаар */}
-          <li>
-            <span>{ICONS.check}</span>
-            <p>
-              Үзүүлбэрийн <strong>ая, зохиолоо</strong>
-              {contest.materials_deadline ? ` ${dateOnly(contest.materials_deadline)}-ны дотор` : ""} сайтын
-              «Бүртгэл» хэсэгт байршуулна.
-            </p>
-          </li>
+          {/* Материалын нэрс, хугацаа тохиргооноос автоматаар */}
+          {contest.material_slots.length > 0 && (
+            <li>
+              <span>{ICONS.check}</span>
+              <p>
+                <strong>Материал</strong> ({slotsLabel(contest.material_slots)})
+                {contest.materials_deadline ? ` — ${dateOnly(contest.materials_deadline)}-ны дотор` : ""} сайтын
+                «Бүртгэл» хэсэгт байршуулна.
+              </p>
+            </li>
+          )}
         </ul>
       </Section>
 

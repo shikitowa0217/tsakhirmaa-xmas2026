@@ -68,12 +68,12 @@ export default function SharedRegistration({ slug }: { slug: string }) {
       <section className={styles.card} aria-labelledby="mat-title">
         <div className={styles.statusHead}>
           <h2 id="mat-title" className={styles.h2}>
-            Үзүүлбэрийн ая / бичлэг, зохиол
+            Материал
           </h2>
           <span className={`${d.badge} ${tone}`}>{m.status_label}</span>
         </div>
         <p className={styles.muted}>
-          Ая, зохиолыг багийн ахлагч өөрийн бүртгэлээр нэвтэрч илгээнэ.
+          Материалыг багийн ахлагч өөрийн бүртгэлээр нэвтэрч илгээнэ.
           {m.deadline && (
             <>
               {" "}

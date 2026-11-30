@@ -13,7 +13,7 @@ server {
     listen 80 default_server;
     server_name _;
 
-    client_max_body_size 170m;
+    client_max_body_size 200m;
 
     # HSTS-ийг HTTPS хариуцсан host nginx тавина.
     add_header X-Content-Type-Options nosniff always;

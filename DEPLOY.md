@@ -240,7 +240,7 @@ UptimeRobot, Better Stack (үнэгүй) зэрэгт энэ URL-ийг 1-5 ми
 |---|---|
 | Сертификат авч чадахгүй | DNS серверийн IP руу заасан эсэх, 80 порт нээлттэй эсэх, `$C logs certbot` |
 | 502 Bad Gateway | `$C ps` — backend/frontend асаагүй байж магадгүй; `$C logs backend` |
-| Файл байршуулахад 413 | nginx `client_max_body_size` (170m) |
+| Файл байршуулахад 413 | nginx `client_max_body_size` (200m) |
 | Имэйл / OTP явахгүй | `/api/health/`, `$C logs scheduler` (worker асаалттай эсэх), `send_test_email`, App password |
 | Тасалбарын QR хүчингүй | `TICKET_QR_KEY` солигдсон эсэх |
 | DB-д холбогдохгүй (`connection refused` / `timeout`) | `listen_addresses`, `pg_hba.conf`-ийн `172.16.0.0/12` мөр, `ufw` 5432 дүрэм; `POSTGRES_PASSWORD` таарч байгаа эсэх |

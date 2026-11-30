@@ -218,7 +218,7 @@ class RegistrationViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = ContestRegistration.objects.select_related("contest", "user").prefetch_related(
-            "members", "payments__transaction"
+            "members", "payments__transaction", "files"
         )
         qs = _filter(qs, self.request, "contest", "status", "member_count", "materials_status")
         return _search(qs, self.request, "team_name", "payment_code", "contact_phone", "contact_email", "members__name")
@@ -234,7 +234,7 @@ class RegistrationViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="materials-review")
     def materials_review(self, request, pk=None):
-        """Ая, зохиолыг баталгаажуулах эсвэл засуулахаар буцаах."""
+        """Материалыг баталгаажуулах эсвэл засуулахаар буцаах."""
         reg = self.get_object()
         review_materials(reg, request.data.get("status"), request.data.get("note"))
         return Response(self.get_serializer(reg).data)

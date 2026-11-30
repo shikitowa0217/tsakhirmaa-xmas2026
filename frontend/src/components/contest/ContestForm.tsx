@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, errorText, type ApiErrors, type Contest, type ContestRegistration } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money } from "@/lib/format";
+import { slotsLabel } from "@/lib/materials";
 import Field, { FormError, fieldStyles } from "../ui/Field";
 import styles from "./ContestForm.module.css";
 import { useMyRegistration } from "./useContest";
@@ -188,7 +189,7 @@ export default function ContestForm({ slug }: { slug: string }) {
           </Field>
         </div>
         <p className={styles.contactNote} role="note">
-          Тэмцээнтэй холбоотой мэдээлэл энэ имэйл, утас руу очно. Жишээ нь ая, зохиолыг засуулахаар буцаасан тухай
+          Тэмцээнтэй холбоотой мэдээлэл энэ имэйл, утас руу очно. Жишээ нь материалыг засуулахаар буцаасан тухай
           мэдэгдэл. Тиймээс байнга шалгадаг имэйл, утсаа бичээрэй. Өөрийн утасгүй бол эцэг эхийнхээ утсыг бичиж болно.
         </p>
       </fieldset>
@@ -250,9 +251,9 @@ export default function ContestForm({ slug }: { slug: string }) {
               төлөгдсөний дараа бүртгэл баталгаажна.
             </li>
           )}
-          {contest.materials_deadline && (
+          {contest.materials_deadline && contest.material_slots.length > 0 && (
             <li>
-              Үзүүлбэрийн ая эсвэл бичлэгийн аль нэгийг, мөн зохиолоо <strong>{dateTime(contest.materials_deadline)}</strong>-с
+              Материалаа ({slotsLabel(contest.material_slots)}) <strong>{dateTime(contest.materials_deadline)}</strong>-с
               өмнө «Миний бүртгэл» хэсэгт байршуулах шаардлагатай.
             </li>
           )}

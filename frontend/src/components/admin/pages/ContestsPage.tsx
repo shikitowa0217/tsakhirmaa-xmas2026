@@ -7,7 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { downloadMaterial } from "@/lib/download";
 import { dateTime, fromLocalInput, money, toLocalInput } from "@/lib/format";
 import { useConfirm } from "@/components/ui/useConfirm";
-import type { ContestRules } from "@/lib/api";
+import type { ContestRules, MaterialFile, MaterialSlot } from "@/lib/api";
+import ContestMaterialsEditor from "./ContestMaterialsEditor";
 import ContestRulesEditor from "./ContestRulesEditor";
 
 type Contest = {
@@ -21,6 +22,7 @@ type Contest = {
   registration_open: boolean;
   registration_deadline: string | null;
   materials_deadline: string | null;
+  material_slots: MaterialSlot[];
   max_teams: number | null;
   is_published: boolean;
   registered: number;
@@ -55,8 +57,7 @@ type Registration = {
   materials_status_label: string;
   materials_note: string;
   materials_submitted_at: string | null;
-  has_audio: boolean;
-  has_script: boolean;
+  files: MaterialFile[];
   status: string;
   status_label: string;
   created_at: string;
@@ -94,6 +95,12 @@ export default function ContestsAdminPage() {
         {panel.mode === "edit" ? (
           <>
             <ContestCard contest={selected} onSaved={contests.reload} />
+            <ContestMaterialsEditor
+              key={`m-${selected.id}`}
+              contestId={selected.id}
+              slots={selected.material_slots}
+              onSaved={contests.reload}
+            />
             <ContestRulesEditor key={selected.id} contestId={selected.id} rules={selected.rules} onSaved={contests.reload} />
           </>
         ) : (
@@ -243,7 +250,7 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
           />
         </label>
         <label>
-          Ая, зохиол байршуулах хугацаа
+          Материал байршуулах хугацаа
           <input
             className={a.input}
             type="datetime-local"
@@ -405,7 +412,7 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
           value={filters.materials_status}
           onChange={(e) => setFilter("materials_status", e.target.value)}
         >
-          <option value="">Ая, зохиол: бүгд</option>
+          <option value="">Материал: бүгд</option>
           <option value="none">Илгээгээгүй</option>
           <option value="submitted">Хянах шаардлагатай</option>
           <option value="approved">Баталгаажсан</option>
@@ -425,7 +432,7 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
               <th>Код</th>
               <th className={a.num}>Төлсөн / Дүн</th>
               <th>Төлөв</th>
-              <th>Ая, зохиол</th>
+              <th>Материал</th>
               <th>Огноо</th>
             </tr>
           </thead>
@@ -498,7 +505,7 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
                         </div>
                         {r.status === "cancelled" ? (
                           <div>
-                            <h3>Ая, зохиол</h3>
+                            <h3>Материал</h3>
                             <p className={a.muted}>Бүртгэл цуцлагдсан тул хянах шаардлагагүй.</p>
                           </div>
                         ) : (
@@ -539,7 +546,7 @@ function Materials({ reg, onChange }: { reg: Registration; onChange: () => void 
   const [note, setNote] = useState(reg.materials_note);
   const [error, setError] = useState("");
 
-  const download = async (kind: "audio" | "script") => {
+  const download = async (kind: string) => {
     setError("");
     try {
       await downloadMaterial(authApi, reg.id, kind);
@@ -563,24 +570,19 @@ function Materials({ reg, onChange }: { reg: Registration; onChange: () => void 
 
   return (
     <div>
-      <h3>Ая, зохиол</h3>
+      <h3>Материал</h3>
       <p>
         <Badge status={MATERIAL_TONE[reg.materials_status]} label={reg.materials_status_label} />
         {reg.materials_submitted_at && <span className={a.muted}> · {dateTime(reg.materials_submitted_at)}</span>}
       </p>
-      {(reg.has_audio || reg.has_script) && (
+      {reg.files.length > 0 && (
         <>
           <div className={a.actions} style={{ margin: "10px 0" }}>
-            {reg.has_audio && (
-              <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => download("audio")}>
-                Ая / бичлэг татах
+            {reg.files.map((f) => (
+              <button key={f.key} type="button" className={`btn btn-ghost ${a.small}`} onClick={() => download(f.key)}>
+                {f.label} татах
               </button>
-            )}
-            {reg.has_script && (
-              <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => download("script")}>
-                Зохиол татах
-              </button>
-            )}
+            ))}
           </div>
           <input
             className={a.input}

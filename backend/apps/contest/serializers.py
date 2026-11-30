@@ -7,6 +7,7 @@ from rest_framework import serializers
 from apps.accounts.validators import normalize_phone, validate_phone
 from apps.events.services import bank_info
 
+from .materials import files_data, public_slot
 from .models import MAX_MEMBERS, Contest, ContestMember, ContestRegistration, FormType
 
 
@@ -54,13 +55,17 @@ class ContestSerializer(serializers.ModelSerializer):
     is_accepting = serializers.BooleanField(read_only=True)
     is_full = serializers.BooleanField(read_only=True)
     rules = serializers.JSONField(source="effective_rules", read_only=True)
+    material_slots = serializers.SerializerMethodField()
 
     class Meta:
         model = Contest
         fields = [
             "slug", "name", "rules", "form_type", "fee", "registration_deadline", "materials_deadline",
-            "max_teams", "is_full", "is_accepting",
+            "material_slots", "max_teams", "is_full", "is_accepting",
         ]
+
+    def get_material_slots(self, obj):
+        return [public_slot(s) for s in obj.material_slots or []]
 
 
 class ContestMemberSerializer(serializers.ModelSerializer):
@@ -98,16 +103,15 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
         return bank_info()
 
     def get_materials(self, obj):
-        import os
-
         return {
             "status": obj.materials_status,
             "status_label": obj.get_materials_status_display(),
             "note": obj.materials_note,
             "deadline": obj.contest.materials_deadline,
             "submitted_at": obj.materials_submitted_at,
-            "audio": os.path.basename(obj.audio_file.name) if obj.audio_file else None,
-            "script": os.path.basename(obj.script_file.name) if obj.script_file else None,
+            # Байршуулах хэсгүүд (тэмцээний тохиргоо) ба илгээсэн файлууд
+            "slots": [public_slot(s) for s in obj.contest.material_slots or []],
+            "files": files_data(obj),
         }
 
     def validate_contact_phone(self, value):

@@ -1,24 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ApiError, errorText, type ContestRegistration, type SharedRegistration } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { downloadMaterial } from "@/lib/download";
 import { dateTime, money } from "@/lib/format";
+import { checkFile, slotHint, slotIcon, slotsLabel } from "@/lib/materials";
 import CopyCode from "../ui/CopyCode";
 import { FormError } from "../ui/Field";
 import styles from "./Contest.module.css";
 import d from "./RegistrationDetail.module.css";
 import { useMyRegistration } from "./useContest";
-
-const AUDIO_ACCEPT = ".mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,.mov,.m4v,.webm,.mkv";
-const VIDEO_RE = /\.(mp4|mov|m4v|webm|mkv)$/i;
-const SCRIPT_ACCEPT = ".pdf,.doc,.docx,.txt,.odt";
-// Backend-ийн MAX_AUDIO_BYTES / MAX_SCRIPT_BYTES-тэй ижил.
-const MAX_AUDIO = 30 * 1024 * 1024;
-const MAX_VIDEO = 150 * 1024 * 1024;
-const MAX_SCRIPT = 10 * 1024 * 1024;
 
 export default function RegistrationDetail({ slug }: { slug: string }) {
   const { user, ready, openAuth } = useAuth();
@@ -242,55 +235,66 @@ export function Payment({ reg }: { reg: ContestRegistration | SharedRegistration
 
 function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r: ContestRegistration) => void }) {
   const { authApi } = useAuth();
-  const audio = useRef<HTMLInputElement>(null);
-  const script = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  // Хэсэг бүрт сонгосон файл (түлхүүрээр). Input-ийг key солиж цэвэрлэнэ.
+  const [picked, setPicked] = useState<Record<string, File>>({});
+  const [inputKey, setInputKey] = useState(0);
+  const [busy, setBusy] = useState("");
   const [errors, setErrors] = useState<Record<string, unknown>>({});
   const [done, setDone] = useState(false);
   const [now] = useState(() => Date.now());
   const m = reg.materials;
   const closed = m.deadline ? new Date(m.deadline).getTime() < now : false;
+  const uploaded = Object.fromEntries(m.files.map((f) => [f.key, f]));
+
+  const pick = (key: string, file: File | undefined) => {
+    const next = { ...picked };
+    if (file) next[key] = file;
+    else delete next[key];
+    setPicked(next);
+    const slot = m.slots.find((s) => s.key === key);
+    const err = slot && file ? checkFile(slot, file) : null;
+    setErrors((prev) => ({ ...prev, [key]: err ?? undefined, detail: undefined }));
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const body = new FormData();
-    const a = audio.current?.files?.[0];
-    const s = script.current?.files?.[0];
-    if (a) body.append("audio", a);
-    if (s) body.append("script", s);
-    if (!a && !s) {
-      setErrors({ detail: "Ая/бичлэг эсвэл зохиолын файл сонгоно уу." });
+    const chosen = m.slots.filter((s) => picked[s.key]);
+    if (!chosen.length) {
+      setErrors({ detail: "Илгээх файлаа сонгоно уу." });
       return;
     }
-    // Том файлыг илгээхээс өмнө шууд шалгана.
-    const tooBig: Record<string, string> = {};
-    if (a) {
-      const video = VIDEO_RE.test(a.name);
-      const limit = video ? MAX_VIDEO : MAX_AUDIO;
-      if (a.size > limit)
-        tooBig.audio = `Файл ${(a.size / 1048576).toFixed(1)}MB байна — ${video ? "бичлэг" : "ая"} ${limit / 1048576}MB-аас ихгүй байх ёстой.`;
-    }
-    if (s && s.size > MAX_SCRIPT) tooBig.script = `Файл ${(s.size / 1048576).toFixed(1)}MB байна — 10MB-аас ихгүй байх ёстой.`;
-    if (Object.keys(tooBig).length) {
-      setErrors(tooBig);
+    // Илгээхээс өмнө төрөл, хэмжээг шууд шалгана.
+    const invalid = Object.fromEntries(
+      chosen.map((s) => [s.key, checkFile(s, picked[s.key])]).filter(([, err]) => err),
+    );
+    if (Object.keys(invalid).length) {
+      setErrors(invalid);
       return;
     }
-    setBusy(true);
     setErrors({});
     setDone(false);
+    // Файл бүрийг тусдаа хүсэлтээр — нэг хүсэлт серверийн 200MB хязгаарт багтана.
+    const left = { ...picked };
     try {
-      onUpdated(await authApi<ContestRegistration>(`/contest/registrations/${reg.id}/materials/`, { method: "POST", body }));
-      if (audio.current) audio.current.value = "";
-      if (script.current) script.current.value = "";
+      for (const slot of chosen) {
+        setBusy(slot.label);
+        const body = new FormData();
+        body.append(slot.key, picked[slot.key]);
+        onUpdated(await authApi<ContestRegistration>(`/contest/registrations/${reg.id}/materials/`, { method: "POST", body }));
+        delete left[slot.key];
+      }
       setDone(true);
     } catch (err) {
       setErrors(err instanceof ApiError ? err.errors : { detail: "Алдаа гарлаа." });
     } finally {
-      setBusy(false);
+      // Амжилттай илгээгдсэнийг жагсаалтаас хасна; алдаатай нь сонгогдсон хэвээр.
+      setPicked(left);
+      if (!Object.keys(left).length) setInputKey((k) => k + 1);
+      setBusy("");
     }
   };
 
-  const download = async (kind: "audio" | "script") => {
+  const download = async (kind: string) => {
     try {
       await downloadMaterial(authApi, reg.id, kind);
     } catch {
@@ -304,7 +308,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
     <section className={styles.card} aria-labelledby="mat-title">
       <div className={styles.statusHead}>
         <h2 id="mat-title" className={styles.h2}>
-          Үзүүлбэрийн ая / бичлэг, зохиол
+          {slotsLabel(m.slots)}
         </h2>
         <span className={`${d.badge} ${tone}`}>{m.status_label}</span>
       </div>
@@ -319,54 +323,51 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
           <strong>Зохион байгуулагчийн тайлбар:</strong> {m.note}
         </div>
       )}
-      {m.status === "approved" && <div className={d.okBox}>Ая/бичлэг, зохиол тань баталгаажсан.</div>}
+      {m.status === "approved" && <div className={d.okBox}>Илгээсэн материал тань баталгаажсан.</div>}
 
-      <p className={styles.muted}>
-        Үзүүлбэрийнхээ <strong className={d.strong}>ая (хөгжим) эсвэл бичлэгийн аль нэгийг</strong> илгээнэ. Хоёуланг нь
-        илгээх шаардлагагүй. Үүнээс гадна зохиолоо илгээнэ.
-      </p>
-
-      {(m.audio || m.script) && (
+      {m.files.length > 0 && (
         <ul className={d.files}>
-          {m.audio && (
-            <li>
-              <span>
-                {/\.(mp4|mov|m4v|webm|mkv)$/i.test(m.audio) ? "🎬 Бичлэг" : "🎵 Ая"}: {m.audio}
-              </span>
-              <button type="button" className={d.link} onClick={() => download("audio")}>
-                Татах
-              </button>
-            </li>
-          )}
-          {m.script && (
-            <li>
-              <span>📄 Зохиол: {m.script}</span>
-              <button type="button" className={d.link} onClick={() => download("script")}>
-                Татах
-              </button>
-            </li>
-          )}
+          {m.files.map((f) => {
+            const slot = m.slots.find((s) => s.key === f.key);
+            return (
+              <li key={f.key}>
+                <span>
+                  {slot ? slotIcon(slot.types) : "📎"} {f.label}: {f.name}
+                </span>
+                <button type="button" className={d.link} onClick={() => download(f.key)}>
+                  Татах
+                </button>
+              </li>
+            );
+          })}
           {m.submitted_at && <li className={styles.muted}>Илгээсэн: {dateTime(m.submitted_at)}</li>}
         </ul>
       )}
 
-      {!closed && reg.status !== "cancelled" && (
+      {!closed && reg.status !== "cancelled" && m.slots.length > 0 && (
         <form className={d.upload} onSubmit={submit}>
-          <label>
-            <span>Ая эсвэл бичлэг — аль нэг нь (ая: mp3, wav, m4a… 30MB хүртэл · бичлэг: mp4, mov, webm… 150MB хүртэл)</span>
-            <input ref={audio} type="file" accept={AUDIO_ACCEPT} />
-            {errorText(errors.audio) && <small className={d.err}>{errorText(errors.audio)}</small>}
-          </label>
-          <label>
-            <span>Зохиол (pdf, docx, txt · 10MB хүртэл)</span>
-            <input ref={script} type="file" accept={SCRIPT_ACCEPT} />
-            {errorText(errors.script) && <small className={d.err}>{errorText(errors.script)}</small>}
-          </label>
+          {m.slots.map((slot) => (
+            <label key={slot.key}>
+              <span>
+                {slotIcon(slot.types)} {slot.label}{" "}
+                <small className={styles.muted}>
+                  ({slotHint(slot)}){uploaded[slot.key] ? " — илгээсэн, шинээр сонговол солигдоно" : ""}
+                </small>
+              </span>
+              <input
+                key={`${slot.key}-${inputKey}`}
+                type="file"
+                accept={slot.accept}
+                onChange={(e) => pick(slot.key, e.target.files?.[0])}
+              />
+              {errorText(errors[slot.key]) && <small className={d.err}>{errorText(errors[slot.key])}</small>}
+            </label>
+          ))}
           <FormError>{errorText(errors.detail) ?? errorText(errors.non_field_errors)}</FormError>
           {done && <p className={d.okText}>Амжилттай илгээгдлээ. Зохион байгуулагч хянаж баталгаажуулна.</p>}
           <div>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? "Илгээж байна..." : m.audio || m.script ? "Шинэчилж илгээх" : "Илгээх"}
+            <button type="submit" className="btn btn-primary" disabled={!!busy}>
+              {busy ? `Илгээж байна: ${busy}...` : m.files.length ? "Шинэчилж илгээх" : "Илгээх"}
             </button>
           </div>
           {(m.status === "approved" || m.status === "submitted") && (

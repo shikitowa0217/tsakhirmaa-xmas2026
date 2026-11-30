@@ -16,11 +16,8 @@ from rest_framework.views import APIView
 
 from apps.events.services import current_event
 
-from .models import (
-    AUDIO_EXTENSIONS, MAX_AUDIO_BYTES, MAX_SCRIPT_BYTES, MAX_VIDEO_BYTES, SCRIPT_EXTENSIONS, VIDEO_EXTENSIONS,
-    Contest, ContestRegistration,
-    MaterialsStatus,
-)
+from .materials import check_upload
+from .models import Contest, ContestRegistration, MaterialsStatus, RegistrationFile
 from .desk import can_manage_contests
 from .serializers import FORM_SERIALIZERS, ContestSerializer, shared_registration_data
 
@@ -31,7 +28,7 @@ def _contest(slug) -> Contest:
 
 def _registrations():
     return ContestRegistration.objects.select_related("contest").prefetch_related(
-        "members", "payments"
+        "members", "payments", "files"
     )
 
 
@@ -80,16 +77,11 @@ class SharedRegistrationView(APIView):
         return Response(shared_registration_data(reg))
 
 
-def _check_file(f, extensions, max_bytes, label):
-    ext = os.path.splitext(f.name)[1].lower()
-    if ext not in extensions:
-        raise ValidationError({label: f"Зөвшөөрөгдөх төрөл: {', '.join(extensions)}"})
-    if f.size > max_bytes:
-        raise ValidationError({label: f"Файлын хэмжээ {max_bytes // (1024 * 1024)}MB-аас ихгүй байх ёстой."})
-
-
 class MaterialsUploadView(APIView):
-    """Үзүүлбэрийн ая (audio), зохиол (script) байршуулах. Эцсийн хугацаанаас өмнө, өөрийн бүртгэлд."""
+    """Материалын файл байршуулах (тэмцээний material_slots-ийн түлхүүрээр). Эцсийн хугацаанаас өмнө, өөрийн бүртгэлд.
+
+    Хүсэлтийн талбарын нэр = хэсгийн түлхүүр. Сайт файл бүрийг тусдаа хүсэлтээр илгээнэ (nginx 200MB хязгаар).
+    """
 
     permission_classes = [permissions.IsAuthenticated]
     parser_classes = [MultiPartParser]
@@ -101,27 +93,25 @@ class MaterialsUploadView(APIView):
             raise ValidationError("Цуцлагдсан бүртгэл байна.")
         deadline = reg.contest.materials_deadline
         if deadline and timezone.now() > deadline:
-            raise ValidationError("Ая, зохиол байршуулах хугацаа дууссан.")
-        audio, script = request.FILES.get("audio"), request.FILES.get("script")
-        if not audio and not script:
-            raise ValidationError("Ая/бичлэг эсвэл зохиолын файл сонгоно уу.")
-        if audio:
-            # Ая (аудио) эсвэл үзүүлбэрийн бичлэг (видео) — төрлөөс хамаарч хэмжээний хязгаар өөр.
-            is_video = os.path.splitext(audio.name)[1].lower() in VIDEO_EXTENSIONS
-            _check_file(
-                audio,
-                AUDIO_EXTENSIONS + VIDEO_EXTENSIONS,
-                MAX_VIDEO_BYTES if is_video else MAX_AUDIO_BYTES,
-                "audio",
-            )
-        if script:
-            _check_file(script, SCRIPT_EXTENSIONS, MAX_SCRIPT_BYTES, "script")
-        for field, f in (("audio_file", audio), ("script_file", script)):
-            if f:
-                old = getattr(reg, field)
-                if old:
-                    old.delete(save=False)
-                getattr(reg, field).save(f"{field.split('_')[0]}{os.path.splitext(f.name)[1].lower()}", f, save=False)
+            raise ValidationError("Материал байршуулах хугацаа дууссан.")
+        slots = {s["key"]: s for s in reg.contest.material_slots or []}
+        uploads = [(slots.get(key), f) for key, f in request.FILES.items()]
+        if not uploads:
+            raise ValidationError("Илгээх файлаа сонгоно уу.")
+        for slot, f in uploads:
+            if slot is None:
+                raise ValidationError("Энэ тэмцээнд ийм файл авахгүй.")
+            check_upload(slot, f)
+        existing = {rf.slot: rf for rf in reg.files.all()}
+        for slot, f in uploads:
+            rf = existing.get(slot["key"]) or RegistrationFile(registration=reg, slot=slot["key"])
+            if rf.file:
+                rf.file.delete(save=False)
+            rf.label = slot["label"]
+            rf.file.save(f"{slot['key']}{os.path.splitext(f.name)[1].lower()}", f, save=False)
+            rf.save()
+        # prefetch-ийн хуучин жагсаалтыг хаяж, хариунд шинэ файлууд харагдана.
+        getattr(reg, "_prefetched_objects_cache", {}).pop("files", None)
         # Шинэ файл орвол админ дахин хянана.
         reg.materials_status = MaterialsStatus.SUBMITTED
         reg.materials_note = ""
@@ -135,19 +125,21 @@ MATERIALS_LINK_MAX_AGE = 5 * 60  # секунд — холбоосыг дарм�
 
 
 def _material(reg: ContestRegistration, kind: str):
-    f = {"audio": reg.audio_file, "script": reg.script_file}.get(kind)
-    if not f:
+    rf = reg.files.filter(slot=kind).first()
+    if not rf or not rf.file:
         raise ValidationError("Файл байхгүй.")
-    return f
+    return rf
 
 
-def _serve_material(reg: ContestRegistration, kind: str, f):
+def _serve_material(reg: ContestRegistration, rf: RegistrationFile):
     """Файлыг хадгалах цонхтой татуулна.
 
     Production-д (MEDIA_X_ACCEL) nginx файлыг дискнээс шууд дамжуулна: gunicorn worker эзлэгдэхгүй,
     Range дэмжинэ (тасарсан татах үргэлжилнэ). Local/test-д Django өөрөө stream хийнэ.
     """
-    name = f"{reg.team_name}-{kind}{os.path.splitext(f.name)[1]}"
+    f = rf.file
+    label = next((s["label"] for s in reg.contest.material_slots or [] if s["key"] == rf.slot), rf.label)
+    name = f"{reg.team_name}-{label}{os.path.splitext(f.name)[1]}".replace("/", "-").replace("\\", "-")
     if not settings.MEDIA_X_ACCEL:
         return FileResponse(f.open("rb"), as_attachment=True, filename=name)
     response = HttpResponse()
@@ -159,7 +151,7 @@ def _serve_material(reg: ContestRegistration, kind: str, f):
 
 
 class MaterialsDownloadView(APIView):
-    """Ая/бичлэг, зохиол татах — бүртгэл эзэмшигч, админ эсвэл тэмцээн хариуцагч."""
+    """Материалын файл татах — бүртгэл эзэмшигч, админ эсвэл тэмцээн хариуцагч."""
 
     permission_classes = [permissions.IsAuthenticated]
 
@@ -167,7 +159,7 @@ class MaterialsDownloadView(APIView):
         reg = get_object_or_404(ContestRegistration, pk=pk)
         if reg.user_id != request.user.id and not can_manage_contests(request.user):
             raise PermissionDenied()
-        return _serve_material(reg, kind, _material(reg, kind))
+        return _serve_material(reg, _material(reg, kind))
 
 
 class MaterialsLinkView(APIView):
@@ -183,7 +175,7 @@ class MaterialsLinkView(APIView):
         reg = get_object_or_404(ContestRegistration, pk=pk)
         if reg.user_id != request.user.id and not can_manage_contests(request.user):
             raise PermissionDenied()
-        f = _material(reg, kind)
+        f = _material(reg, kind).file
         # Файлын нэрийг оруулснаар файл солигдвол хуучин холбоос хүчингүй болно.
         token = signing.dumps({"r": reg.pk, "k": kind, "f": f.name}, salt=MATERIALS_LINK_SALT, compress=True)
         return Response({"token": token, "expires_in": MATERIALS_LINK_MAX_AGE})
@@ -202,7 +194,7 @@ class MaterialsLinkDownloadView(APIView):
             raise Http404()  # хугацаа дууссан (SignatureExpired) ч мөн адил
         reg = get_object_or_404(ContestRegistration, pk=data.get("r"))
         kind = data.get("k")
-        f = {"audio": reg.audio_file, "script": reg.script_file}.get(kind)
-        if not f or f.name != data.get("f"):
+        rf = reg.files.filter(slot=kind).first()
+        if not rf or not rf.file or rf.file.name != data.get("f"):
             raise Http404()
-        return _serve_material(reg, kind, f)
+        return _serve_material(reg, rf)

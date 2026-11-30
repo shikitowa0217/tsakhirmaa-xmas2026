@@ -1,4 +1,4 @@
-"""Ая, зохиолыг засуулахаар буцаасныг багт имэйл, SMS-ээр мэдэгдэх.
+"""Материалыг (ая, зохиол г.м.) засуулахаар буцаасныг багт имэйл, SMS-ээр мэдэгдэх.
 
 Шууд илгээхгүй — `accounts.outbox` дараалалд нэмж worker (`manage.py run_worker`) илгээнэ: хариу удахгүй,
 SMTP/SMS түр унасан ч дахин оролдоно. Тайлбар (хувийн мэдээлэл байж болно) payload-д шифрлэгдэж хадгалагдана.
@@ -81,18 +81,18 @@ def rejected_sms_text(data: dict) -> str:
 
 def send_rejected_email(email: str, data: dict) -> None:
     team, contest, note, url = data["team"], data["contest"], data["note"], data["url"]
-    subject = f"{contest}: ая, зохиолоо засна уу"
+    subject = f"{contest}: материалаа засна уу"
     text = (
         f"Сайн байна уу,\n\n"
-        f"«{team}» багийн илгээсэн ая/бичлэг, зохиолыг засуулахаар буцаалаа.\n\n"
+        f"«{team}» багийн илгээсэн материалыг засуулахаар буцаалаа.\n\n"
         f"Шалтгаан:\n{note}\n\n"
         f"Засаад дахин илгээнэ үү: {url}\n\n"
         f"{settings.EVENT_ORGANIZER}"
     )
     html = f"""
 <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#012554">
-  <h2 style="margin:0 0 12px">Ая, зохиолоо засна уу</h2>
-  <p>«{escape(team)}» багийн {escape(contest)}-д илгээсэн ая/бичлэг, зохиолыг засуулахаар буцаалаа.</p>
+  <h2 style="margin:0 0 12px">Материалаа засна уу</h2>
+  <p>«{escape(team)}» багийн {escape(contest)}-д илгээсэн материалыг засуулахаар буцаалаа.</p>
   <p style="margin:0 0 4px;font-weight:bold">Шалтгаан:</p>
   <p style="white-space:pre-line;padding:12px 16px;border:1px solid #b7c3d4;border-radius:12px;margin:0 0 16px">{escape(note)}</p>
   <p><a href="{escape(url)}" style="display:inline-block;padding:10px 18px;background:#012554;color:#fff;border-radius:999px;text-decoration:none">Засаад дахин илгээх</a></p>

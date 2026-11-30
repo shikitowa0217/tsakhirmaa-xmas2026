@@ -7,6 +7,8 @@ from django.db import models
 from apps.accounts.validators import validate_phone
 from apps.codes import CONTEST_PAYMENT_PREFIX, PAYMENT_CODE_BODY_LENGTH, unique_code
 
+from .materials import default_slots
+
 
 class MemberCount(models.IntegerChoices):
     THREE = 3, "3"
@@ -52,6 +54,8 @@ class Contest(models.Model):
         default=datetime(2026, 11, 30, 23, 59, tzinfo=ZoneInfo("Asia/Ulaanbaatar")),
     )
     max_teams = models.PositiveIntegerField("Бүртгүүлэх багийн дээд тоо", null=True, blank=True)
+    # Оролцогчоос авах файлууд (нэр, төрөл, хэмжээ) — apps.contest.materials, зөвхөн админ панелаас засна.
+    material_slots = models.JSONField("Материалын файлууд", default=default_slots, blank=True)
     is_published = models.BooleanField("Сайтад харуулах", default=True)
     position = models.PositiveSmallIntegerField("Дараалал", default=0)
 
@@ -96,18 +100,10 @@ class MaterialsStatus(models.TextChoices):
     REJECTED = "rejected", "Засах шаардлагатай"
 
 
-AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac")
-# Үзүүлбэрийн ая нь видео бичлэг ч байж болно.
-VIDEO_EXTENSIONS = (".mp4", ".mov", ".m4v", ".webm", ".mkv")
-SCRIPT_EXTENSIONS = (".pdf", ".doc", ".docx", ".txt", ".odt")
-MAX_AUDIO_BYTES = 30 * 1024 * 1024
-MAX_VIDEO_BYTES = 150 * 1024 * 1024
-MAX_SCRIPT_BYTES = 10 * 1024 * 1024
-
-
 def materials_path(instance, filename):
     # Нийтэд нээлттэй биш (media нь nginx-ээр үйлчлэгдэхгүй), зөвхөн API-аар татна.
-    return f"contest/{instance.pk}/{filename}"
+    # instance нь RegistrationFile (хуучин migration-уудад ContestRegistration).
+    return f"contest/{getattr(instance, 'registration_id', instance.pk)}/{filename}"
 
 
 def new_share_token() -> str:
@@ -134,13 +130,11 @@ class ContestRegistration(models.Model):
     amount_due = models.PositiveIntegerField("Нийт төлөх дүн (₮)", help_text="Нэг гишүүний хураамж × гишүүдийн тоо")
     status = models.CharField("Төлөв", max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     paid_at = models.DateTimeField("Төлсөн огноо", null=True, blank=True)
-    audio_file = models.FileField("Үзүүлбэрийн ая / бичлэг", upload_to=materials_path, blank=True, max_length=255)
-    script_file = models.FileField("Зохиол", upload_to=materials_path, blank=True, max_length=255)
     materials_status = models.CharField(
-        "Ая, зохиолын төлөв", max_length=20, choices=MaterialsStatus.choices, default=MaterialsStatus.NONE
+        "Материалын төлөв", max_length=20, choices=MaterialsStatus.choices, default=MaterialsStatus.NONE
     )
     materials_note = models.CharField("Админы тайлбар", max_length=500, blank=True)
-    materials_submitted_at = models.DateTimeField("Ая, зохиол илгээсэн", null=True, blank=True)
+    materials_submitted_at = models.DateTimeField("Материал илгээсэн", null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -188,6 +182,25 @@ class ContestRegistration(models.Model):
 
     def __str__(self):
         return f"{self.contest}: {self.team_name} [{self.payment_code}]"
+
+
+class RegistrationFile(models.Model):
+    """Бүртгэлийн нэг материалын файл — тэмцээний material_slots-ийн нэг хэсэгт нэг файл."""
+
+    registration = models.ForeignKey(ContestRegistration, on_delete=models.CASCADE, related_name="files")
+    slot = models.CharField("Хэсгийн түлхүүр", max_length=40)
+    # Хэсгийг тохиргооноос хассан ч файл ямар нэртэй байсан нь харагдана.
+    label = models.CharField("Хэсгийн нэр", max_length=150)
+    file = models.FileField("Файл", upload_to=materials_path, max_length=255)
+    uploaded_at = models.DateTimeField("Илгээсэн", auto_now=True)
+
+    class Meta:
+        verbose_name = "Материалын файл"
+        verbose_name_plural = "Материалын файлууд"
+        constraints = [models.UniqueConstraint("registration", "slot", name="unique_file_per_slot")]
+
+    def __str__(self):
+        return f"{self.registration.team_name}: {self.label}"
 
 
 class ContestMember(models.Model):

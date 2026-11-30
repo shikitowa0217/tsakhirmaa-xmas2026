@@ -151,6 +151,31 @@ class StaffApiTests(TestCase):
                     {"criteria": [{"title": "A", "items": [{"name": "x", "points": "abc"}]}]}):
             self.assertEqual(self.client.patch(url, {"rules": bad}, format="json").status_code, 400, bad)
 
+    def test_contest_material_slots_editable(self):
+        self.client.force_authenticate(self.staff)
+        contest = next(c for c in self.client.get(f"{API}/contests/").json() if c["slug"] == "cosplay")
+        # Анхдагч: ая/бичлэг, зохиол
+        self.assertEqual([s["key"] for s in contest["material_slots"]], ["audio", "script"])
+        url = f"{API}/contests/{contest['id']}/"
+        r = self.client.patch(url, {"material_slots": [
+            {"key": "audio", "label": "  Ая ", "types": ["audio"], "max_mb": "40"},
+            {"label": "Бичлэг", "types": ["video", "audio"], "max_mb": 195},
+        ]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        slots = r.json()["material_slots"]
+        self.assertEqual(slots[0]["key"], "audio")
+        self.assertEqual((slots[0]["label"], slots[0]["max_mb"]), ("Ая", 40))
+        self.assertTrue(slots[1]["key"].startswith("f"))  # шинэ хэсэгт түлхүүр автоматаар
+        self.assertEqual(slots[1]["types"], ["audio", "video"])
+        for bad in (
+            [{"label": "", "types": ["audio"], "max_mb": 10}],
+            [{"label": "A", "types": [], "max_mb": 10}],
+            [{"label": "A", "types": ["exe"], "max_mb": 10}],
+            [{"label": "A", "types": ["audio"], "max_mb": 196}],
+            "x",
+        ):
+            self.assertEqual(self.client.patch(url, {"material_slots": bad}, format="json").status_code, 400, bad)
+
     def test_contest_rules_legacy_criteria(self):
         """Хуучин хэлбэрээр (текстийн жагсаалт) хадгалагдсан шалгуур нэг гарчиггүй бүлэг болж харагдана."""
         from apps.contest.models import Contest

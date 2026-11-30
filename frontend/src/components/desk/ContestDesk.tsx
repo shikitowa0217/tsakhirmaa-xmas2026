@@ -36,8 +36,7 @@ type Registration = {
   materials_status_label: string;
   materials_note: string;
   materials_submitted_at: string | null;
-  has_audio: boolean;
-  has_script: boolean;
+  files: { key: string; label: string; name: string }[];
   created_at: string;
 };
 
@@ -61,8 +60,8 @@ const MATERIAL_TONE: Record<Registration["materials_status"], string> = {
 
 const FILTERS: { key: string; label: string; test: (r: Registration) => boolean }[] = [
   { key: "all", label: "Бүгд", test: () => true },
-  { key: "review", label: "Шалгах ая, зохиол", test: (r) => r.materials_status === "submitted" },
-  { key: "missing", label: "Ая, зохиол дутуу", test: (r) => r.materials_status === "none" || r.materials_status === "rejected" },
+  { key: "review", label: "Шалгах материал", test: (r) => r.materials_status === "submitted" },
+  { key: "missing", label: "Материал дутуу", test: (r) => r.materials_status === "none" || r.materials_status === "rejected" },
   { key: "unpaid", label: "Төлбөр дутуу", test: (r) => r.status !== "paid" },
 ];
 
@@ -171,12 +170,12 @@ function Board() {
           <Stat label="Бүртгүүлсэн баг" value={sum.max_teams ? `${sum.teams} / ${sum.max_teams}` : sum.teams} sub={`${sum.members} оролцогч`} />
           <Stat label="Төлбөр баталгаажсан" value={`${sum.paid} / ${sum.teams}`} sub="баг" />
           <Stat
-            label="Шалгах ая, зохиол"
+            label="Шалгах материал"
             value={sum.materials_review}
             sub={sum.materials_review ? "таны хариуг хүлээж байна" : "шалгах зүйлгүй"}
             alert={sum.materials_review > 0}
           />
-          <Stat label="Ая, зохиол батлагдсан" value={`${sum.materials_approved} / ${sum.teams}`} sub="баг" />
+          <Stat label="Материал батлагдсан" value={`${sum.materials_approved} / ${sum.teams}`} sub="баг" />
         </div>
       )}
 
@@ -281,7 +280,7 @@ function Materials({ reg, onChange }: { reg: Registration; onChange: () => void 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const download = async (kind: "audio" | "script") => {
+  const download = async (kind: string) => {
     setError("");
     try {
       await downloadMaterial(authApi, reg.id, kind);
@@ -310,29 +309,24 @@ function Materials({ reg, onChange }: { reg: Registration; onChange: () => void 
     }
   };
 
-  const hasFiles = reg.has_audio || reg.has_script;
+  const hasFiles = reg.files.length > 0;
 
   return (
     <div className={s.materials}>
-      <h3>Ая, зохиол</h3>
+      <h3>Материал</h3>
       {!hasFiles ? (
-        <p className={s.muted}>Баг ая, зохиолоо хараахан байршуулаагүй байна.</p>
+        <p className={s.muted}>Баг материалаа хараахан байршуулаагүй байна.</p>
       ) : (
         <>
           <p className={s.muted}>
             {reg.materials_submitted_at ? `Илгээсэн: ${dateTime(reg.materials_submitted_at)}` : ""}
           </p>
           <div className={s.row}>
-            {reg.has_audio && (
-              <button type="button" className="btn btn-ghost" onClick={() => download("audio")}>
-                Ая / бичлэг татах
+            {reg.files.map((f) => (
+              <button key={f.key} type="button" className="btn btn-ghost" onClick={() => download(f.key)}>
+                {f.label} татах
               </button>
-            )}
-            {reg.has_script && (
-              <button type="button" className="btn btn-ghost" onClick={() => download("script")}>
-                Зохиол татах
-              </button>
-            )}
+            ))}
           </div>
           <label className={s.noteField}>
             <span>Багт өгөх тайлбар (буцаахад заавал — багийн имэйл, утас руу илгээгдэнэ)</span>

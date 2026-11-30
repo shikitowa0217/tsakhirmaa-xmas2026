@@ -139,7 +139,7 @@ export default function ContestRulesEditor({
         <label className={a.wide}>
           Анхаарах зүйлс
           <span className={a.hint}>
-            Мөр бүр нэг зүйл. «Ая, зохиол байршуулах» мөр хугацаатайгаа автоматаар нэмэгдэнэ.
+            Мөр бүр нэг зүйл. «Материал байршуулах» мөр (файлын нэрс, хугацаатай) автоматаар нэмэгдэнэ.
           </span>
           <textarea className={a.textarea} rows={4} {...text("requirements")} />
         </label>

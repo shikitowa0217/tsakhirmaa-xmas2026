@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 from apps.events.services import current_event
 
 from . import notify
+from .materials import files_data
 from .models import ContestMember, ContestRegistration, MaterialsStatus, PaymentStatus
 
 
@@ -34,12 +35,12 @@ class IsContestManager(permissions.BasePermission):
 
 
 def review_materials(reg: ContestRegistration, decision, note) -> None:
-    """Ая, зохиолыг баталгаажуулах эсвэл засуулахаар буцаах (админ болон самбарт ижил дүрэм)."""
+    """Материалыг баталгаажуулах эсвэл засуулахаар буцаах (админ болон самбарт ижил дүрэм)."""
     if decision not in (MaterialsStatus.APPROVED, MaterialsStatus.REJECTED):
         raise ValidationError({"status": "approved эсвэл rejected байна."})
     if reg.status == PaymentStatus.CANCELLED:
-        raise ValidationError("Цуцлагдсан бүртгэлийн ая, зохиолыг хянах боломжгүй.")
-    if not (reg.audio_file or reg.script_file):
+        raise ValidationError("Цуцлагдсан бүртгэлийн материалыг хянах боломжгүй.")
+    if not reg.files.exists():
         raise ValidationError("Илгээсэн файл алга.")
     note = (note or "").strip()
     if decision == MaterialsStatus.REJECTED and not note:
@@ -58,7 +59,7 @@ def _registrations():
         ContestRegistration.objects.filter(contest__event=current_event())
         .exclude(status=PaymentStatus.CANCELLED)
         .select_related("contest")
-        .prefetch_related("members", "payments")
+        .prefetch_related("members", "payments", "files")
         .order_by("created_at")
     )
 
@@ -77,8 +78,7 @@ class DeskRegistrationSerializer(serializers.ModelSerializer):
     paid_amount = serializers.IntegerField(read_only=True)
     covered_members = serializers.IntegerField(read_only=True)
     materials_status_label = serializers.CharField(source="get_materials_status_display", read_only=True)
-    has_audio = serializers.SerializerMethodField()
-    has_script = serializers.SerializerMethodField()
+    files = serializers.SerializerMethodField()
 
     class Meta:
         model = ContestRegistration
@@ -87,14 +87,11 @@ class DeskRegistrationSerializer(serializers.ModelSerializer):
             "contact_phone", "contact_email", "payment_code", "status", "status_label",
             "amount_due", "paid_amount", "covered_members",
             "materials_status", "materials_status_label", "materials_note", "materials_submitted_at",
-            "has_audio", "has_script", "created_at",
+            "files", "created_at",
         ]
 
-    def get_has_audio(self, obj):
-        return bool(obj.audio_file)
-
-    def get_has_script(self, obj):
-        return bool(obj.script_file)
+    def get_files(self, obj):
+        return files_data(obj)
 
 
 class DeskRegistrationsView(APIView):
@@ -140,7 +137,7 @@ class DeskExportView(APIView):
         teams.title = "Багууд"
         teams.append([
             "№", "Багийн нэр", "Тэмцээн", "Гишүүд", "Үзүүлбэр", "Утас", "Имэйл", "Багийн код",
-            "Төлбөр", "Төлсөн (₮)", "Нийт дүн (₮)", "Ая, зохиол", "Тайлбар", "Бүртгүүлсэн",
+            "Төлбөр", "Төлсөн (₮)", "Нийт дүн (₮)", "Материал", "Тайлбар", "Бүртгүүлсэн",
         ])
         members = wb.create_sheet("Гишүүд")
         members.append(["№", "Багийн нэр", "Гишүүн", "Нэр", "Дүр", "Фэндом"])
