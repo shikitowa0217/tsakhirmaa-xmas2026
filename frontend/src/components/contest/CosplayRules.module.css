@@ -312,22 +312,57 @@
   font-size: 0.85rem;
 }
 
+/* Утсан дээр: «Юуг үнэлэх вэ» багана нуугдаж, мөр бүр №·Шалгуур·Оноо гэсэн 3 баганат grid болно.
+   Хүснэгтийн colSpan нуусан баганатай зөрж эвдрэхгүйн тулд table layout-ыг бүрэн орлуулна. */
 @media (max-width: 640px) {
+  .criteria,
+  .criteria thead,
+  .criteria tbody,
+  .criteria tfoot {
+    display: block;
+  }
+
+  .criteria tr {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 48px;
+    align-items: start;
+    border-top: 1px solid var(--line);
+  }
+
+  .criteria thead tr {
+    border-top: 0;
+  }
+
+  .criteria tfoot tr {
+    border-top: 2px solid var(--line);
+  }
+
   .criteria th,
   .criteria td {
-    padding: 10px 8px;
+    display: block;
+    padding: 10px 6px;
+    border-top: 0 !important;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
-  .colNum {
-    width: 40px;
-  }
-
+  .colNum,
   .colPts {
-    width: 52px;
+    width: auto;
   }
 
   .colDesc {
-    display: none;
+    display: none !important;
+  }
+
+  .groupRow {
+    background: rgba(244, 197, 66, 0.08);
+  }
+
+  .groupRow th,
+  .groupRow td {
+    background: none;
+    letter-spacing: 0.03em;
   }
 
   .descInline {
