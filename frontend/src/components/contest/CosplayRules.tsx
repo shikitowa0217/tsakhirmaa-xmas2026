@@ -5,6 +5,7 @@ import type { Contest, ContestPrize } from "@/lib/api";
 import { FALLBACK_EVENT, SOON } from "@/lib/event";
 import { useEventInfo } from "@/lib/useEvent";
 import { dateOnly, money } from "@/lib/format";
+import { criteriaRows, totalPoints } from "@/lib/criteria";
 import r from "./CosplayRules.module.css";
 
 /*
@@ -73,6 +74,9 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
   const event = useEventInfo() ?? FALLBACK_EVENT;
   const rules = contest.rules;
   const prizes = podiumOrder(rules.prizes);
+  const criteria = criteriaRows(rules.criteria);
+  const total = totalPoints(rules.criteria);
+  const hasDesc = rules.criteria.some((g) => g.items.some((it) => it.description));
   const timeline = [
     {
       date: contest.registration_deadline,
@@ -181,17 +185,55 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
         </ul>
       </Section>
 
-      {(rules.criteria.length > 0 || rules.scoring_note) && (
+      {(criteria.length > 0 || rules.scoring_note) && (
         <Section eyebrow="Шүүлт" title="Шүүлтийн шалгуур">
-          {rules.criteria.length > 0 && (
-            <ol className={r.criteria}>
-              {rules.criteria.map((c, i) => (
-                <li key={`${i}-${c}`}>
-                  <span className={r.num}>{i + 1}</span>
-                  {c}
-                </li>
-              ))}
-            </ol>
+          {criteria.length > 0 && (
+            <div className={r.tableWrap}>
+              <table className={r.criteria}>
+                <thead>
+                  <tr>
+                    <th scope="col" className={r.colNum}>№</th>
+                    <th scope="col">Шалгуур</th>
+                    {hasDesc && <th scope="col" className={r.colDesc}>Юуг үнэлэх вэ</th>}
+                    {total > 0 && <th scope="col" className={r.colPts}>Оноо</th>}
+                  </tr>
+                </thead>
+                {criteria.map((g) => (
+                  <tbody key={g.letter}>
+                    {g.title && (
+                      <tr className={r.groupRow}>
+                        <th scope="row" className={r.colNum}>{g.letter}</th>
+                        <th scope="rowgroup" colSpan={hasDesc ? 2 : 1}>{g.title}</th>
+                        {total > 0 && <td className={r.colPts}>{g.points}</td>}
+                      </tr>
+                    )}
+                    {g.items.map((it) => (
+                      <tr key={it.num}>
+                        <td className={r.colNum}>
+                          <span className={r.num}>{it.num}</span>
+                        </td>
+                        <td className={r.critName}>
+                          {it.name}
+                          {/* Утсан дээр «Юуг үнэлэх вэ» багана нуугдаж нэрийн доор харагдана */}
+                          {it.description && <span className={r.descInline}>{it.description}</span>}
+                        </td>
+                        {hasDesc && <td className={`${r.colDesc} ${r.muted}`}>{it.description}</td>}
+                        {total > 0 && <td className={r.colPts}>{it.points || ""}</td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+                {total > 0 && (
+                  <tfoot>
+                    <tr>
+                      <td className={r.colNum} />
+                      <th scope="row" colSpan={hasDesc ? 2 : 1}>НИЙТ</th>
+                      <td className={r.colPts}>{total}</td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
           )}
           {rules.scoring_note && <p className={r.muted}>{rich(rules.scoring_note, r.strong)}</p>}
         </Section>

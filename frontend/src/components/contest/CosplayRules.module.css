@@ -234,35 +234,109 @@
 }
 
 /* ---------- Criteria ---------- */
-.criteria {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 10px;
-  list-style: none;
-}
-
-.criteria li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: var(--radius);
+.tableWrap {
+  border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   background: rgba(1, 14, 36, 0.4);
+  overflow: hidden;
+}
+
+.criteria {
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.45;
+}
+
+.criteria th,
+.criteria td {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+}
+
+.criteria thead th {
+  border-top: 0;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.groupRow th,
+.groupRow td {
+  background: rgba(244, 197, 66, 0.08);
+  color: var(--gold);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.criteria tfoot th,
+.criteria tfoot td {
+  border-top: 2px solid var(--line);
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
+.colNum {
+  width: 56px;
+  text-align: center !important;
+}
+
+.colPts {
+  width: 72px;
+  text-align: right !important;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.critName {
   font-weight: 600;
-  line-height: 1.4;
+}
+
+.descInline {
+  display: none;
 }
 
 .num {
-  flex-shrink: 0;
-  display: grid;
+  display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius);
   background: var(--btn);
   color: var(--navy-900);
   font-weight: 800;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .criteria th,
+  .criteria td {
+    padding: 10px 8px;
+  }
+
+  .colNum {
+    width: 40px;
+  }
+
+  .colPts {
+    width: 52px;
+  }
+
+  .colDesc {
+    display: none;
+  }
+
+  .descInline {
+    display: block;
+    margin-top: 4px;
+    font-weight: 400;
+    font-size: 0.85rem;
+    color: var(--text-dim);
+  }
 }
 
 /* ---------- Podium ---------- */

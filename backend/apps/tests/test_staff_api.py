@@ -121,22 +121,45 @@ class StaffApiTests(TestCase):
 
         url = f"{API}/contests/{contest['id']}/"
         r = self.client.patch(url, {"rules": {
-            "criteria": ["Хийц", "  ", "Үзүүлбэр"],
+            "criteria": [
+                {"title": "Хувцас", "items": [
+                    {"name": "Эх дүртэй төстэй байдал", "description": "Хувцас, үс", "points": "15"},
+                    {"name": "  ", "description": "хоосон нэртэй мөр хасагдана", "points": 5},
+                ]},
+                {"title": "Хоосон бүлэг", "items": []},
+                {"title": "Үзүүлбэр", "items": [{"name": "Шинэлэг санаа", "points": 10}]},
+            ],
             "prizes": [{"place": 2, "amount": 300000, "extras": ["Өргөмжлөл"]}, {"place": 1, "amount": "800000", "extras": []}],
         }}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         rules = r.json()["rules"]
-        self.assertEqual(rules["criteria"], ["Хийц", "Үзүүлбэр"])
+        criteria = [
+            {"title": "Хувцас", "items": [{"name": "Эх дүртэй төстэй байдал", "description": "Хувцас, үс", "points": 15}]},
+            {"title": "Үзүүлбэр", "items": [{"name": "Шинэлэг санаа", "description": "", "points": 10}]},
+        ]
+        self.assertEqual(rules["criteria"], criteria)
         self.assertEqual([(p["place"], p["amount"]) for p in rules["prizes"]], [(1, 800000), (2, 300000)])
         self.assertEqual(rules["organizer"], "")
 
         # Хэсэгчилсэн засвар өмнөх засварыг хадгална; сайт мөн шинэ агуулгыг харна
         self.client.patch(url, {"rules": {"lead": "Шинэ танилцуулга"}}, format="json")
         public = next(c for c in self.client.get("/xmas2026/api/contest/").json() if c["slug"] == "cosplay")["rules"]
-        self.assertEqual((public["lead"], public["criteria"]), ("Шинэ танилцуулга", ["Хийц", "Үзүүлбэр"]))
+        self.assertEqual((public["lead"], public["criteria"]), ("Шинэ танилцуулга", criteria))
 
-        for bad in ({"unknown": "x"}, {"prizes": [{"place": 1, "amount": 1}, {"place": 1, "amount": 2}]}, {"criteria": "x"}):
+        for bad in ({"unknown": "x"}, {"prizes": [{"place": 1, "amount": 1}, {"place": 1, "amount": 2}]}, {"criteria": "x"},
+                    {"criteria": [{"title": "A", "items": [{"name": "x", "points": -1}]}]},
+                    {"criteria": [{"title": "A", "items": [{"name": "x", "points": "abc"}]}]}):
             self.assertEqual(self.client.patch(url, {"rules": bad}, format="json").status_code, 400, bad)
+
+    def test_contest_rules_legacy_criteria(self):
+        """Хуучин хэлбэрээр (текстийн жагсаалт) хадгалагдсан шалгуур нэг гарчиггүй бүлэг болж харагдана."""
+        from apps.contest.models import Contest
+
+        Contest.objects.filter(slug="cosplay").update(rules={"criteria": ["Хийц", "Үзүүлбэр"]})
+        public = next(c for c in self.client.get("/xmas2026/api/contest/").json() if c["slug"] == "cosplay")["rules"]
+        self.assertEqual(public["criteria"], [{"title": "", "items": [
+            {"name": "Хийц", "description": "", "points": 0}, {"name": "Үзүүлбэр", "description": "", "points": 0},
+        ]}])
 
     def test_event_info_map_embed(self):
         self.client.force_authenticate(self.staff)

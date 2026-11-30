@@ -2,6 +2,10 @@
 
 Агуулга зөвхөн админы тохиргооноос (Contest.rules) ирнэ — кодонд анхны текст байхгүй. Хадгалаагүй
 хэсэг хоосон буцаж, сайтад харагдахгүй. Текст дотор **тод** гэж бичвэл сайтад тодоор харагдана.
+
+Шүүлтийн шалгуур (criteria) — бүлгүүдийн жагсаалт:
+    [{"title": "Хувцас", "items": [{"name": "...", "description": "...", "points": 15}, ...]}, ...]
+Бүлгийн оноо, нийт оноо хадгалагдахгүй — мөрүүдийн нийлбэрээс сайт дээр тооцно.
 """
 
 from rest_framework import serializers
@@ -23,10 +27,23 @@ MAX_TEXT = 2000
 MAX_ITEMS = 20
 
 
+MAX_GROUPS = 10
+MAX_POINTS = 1000
+
+
+def _legacy_criteria(value):
+    """Хуучин хэлбэр (мөр бүр нэг шалгуур — текстийн жагсаалт)-ийг нэг гарчиггүй бүлэг болгоно."""
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+        return [{"title": "", "items": [{"name": v, "description": "", "points": 0} for v in value]}]
+    return value
+
+
 def effective_rules(stored) -> dict:
     """Бүх түлхүүртэй бүтэц: хадгалаагүй хэсэг хоосон текст / хоосон жагсаалт."""
     stored = stored if isinstance(stored, dict) else {}
-    return {key: stored.get(key, "" if key in TEXT_KEYS else []) for key in LABELS}
+    rules = {key: stored.get(key, "" if key in TEXT_KEYS else []) for key in LABELS}
+    rules["criteria"] = _legacy_criteria(rules["criteria"])
+    return rules
 
 
 def _text(value, key) -> str:
@@ -68,6 +85,36 @@ def _prizes(value) -> list[dict]:
     return sorted(prizes, key=lambda p: p["place"])
 
 
+def _criteria(value) -> list[dict]:
+    key = "criteria"
+    value = _legacy_criteria(value)
+    if not isinstance(value, list) or len(value) > MAX_GROUPS:
+        raise _error(key, f"Бүлгийн жагсаалт ({MAX_GROUPS} хүртэл) байх ёстой.")
+    groups = []
+    for g in value:
+        if not isinstance(g, dict) or not isinstance(g.get("items", []), list):
+            raise _error(key, "Бүлэг буруу форматтай.")
+        items = []
+        for it in g.get("items") or []:
+            if not isinstance(it, dict):
+                raise _error(key, "Шалгуур буруу форматтай.")
+            name = _text(it.get("name", ""), key)
+            if not name:
+                continue
+            try:
+                points = int(it.get("points") or 0)
+            except (TypeError, ValueError):
+                raise _error(key, "Оноо нь тоо байх ёстой.") from None
+            if not 0 <= points <= MAX_POINTS:
+                raise _error(key, f"Оноо 0–{MAX_POINTS} хооронд байх ёстой.")
+            items.append({"name": name, "description": _text(it.get("description", ""), key), "points": points})
+        if len(items) > MAX_ITEMS:
+            raise _error(key, f"Нэг бүлэгт хамгийн ихдээ {MAX_ITEMS} шалгуур.")
+        if items:
+            groups.append({"title": _text(g.get("title", ""), key), "items": items})
+    return groups
+
+
 def clean_rules(value) -> dict:
     """Админаас ирсэн удирдамжийг шалгана (ирсэн түлхүүрүүдийг л буцаана)."""
     if not isinstance(value, dict):
@@ -81,6 +128,8 @@ def clean_rules(value) -> dict:
             cleaned[key] = _text(v, key)
         elif key == "prizes":
             cleaned[key] = _prizes(v)
+        elif key == "criteria":
+            cleaned[key] = _criteria(v)
         else:
             cleaned[key] = _items(v, key)
     return cleaned

@@ -5,14 +5,19 @@ import { a } from "@/components/admin/ui";
 import { apiMessage } from "@/components/admin/useAdmin";
 import { useAuth } from "@/lib/auth";
 import type { ContestRules } from "@/lib/api";
+import { groupLetter, groupPoints, totalPoints } from "@/lib/criteria";
 
 type PrizeRow = { place: string; amount: string; extras: string };
+type ItemRow = { name: string; description: string; points: string };
+type GroupRow = { title: string; items: ItemRow[] };
 
 type Form = Omit<ContestRules, "requirements" | "criteria" | "prizes"> & {
   requirements: string;
-  criteria: string;
+  criteria: GroupRow[];
   prizes: PrizeRow[];
 };
+
+const emptyItem = (): ItemRow => ({ name: "", description: "", points: "" });
 
 const lines = (text: string) =>
   text
@@ -24,7 +29,10 @@ function toForm(rules: ContestRules): Form {
   return {
     ...rules,
     requirements: rules.requirements.join("\n"),
-    criteria: rules.criteria.join("\n"),
+    criteria: rules.criteria.map((g) => ({
+      title: g.title,
+      items: g.items.map((it) => ({ name: it.name, description: it.description, points: it.points ? String(it.points) : "" })),
+    })),
     prizes: rules.prizes.map((p) => ({ place: String(p.place), amount: String(p.amount), extras: p.extras.join(", ") })),
   };
 }
@@ -33,7 +41,12 @@ function toRules(form: Form): ContestRules {
   return {
     ...form,
     requirements: lines(form.requirements),
-    criteria: lines(form.criteria),
+    criteria: form.criteria.map((g) => ({
+      title: g.title.trim(),
+      items: g.items
+        .filter((it) => it.name.trim())
+        .map((it) => ({ name: it.name.trim(), description: it.description.trim(), points: Number(it.points || 0) })),
+    })),
     prizes: form.prizes
       .filter((p) => p.place !== "")
       .map((p) => ({
@@ -62,12 +75,18 @@ export default function ContestRulesEditor({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const text = (key: keyof Omit<Form, "prizes">) => ({
+  const text = (key: keyof Omit<Form, "prizes" | "criteria">) => ({
     value: form[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value }),
   });
   const setPrize = (i: number, patch: Partial<PrizeRow>) =>
     setForm({ ...form, prizes: form.prizes.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
+
+  const setGroups = (criteria: GroupRow[]) => setForm({ ...form, criteria });
+  const setGroup = (gi: number, patch: Partial<GroupRow>) =>
+    setGroups(form.criteria.map((g, j) => (j === gi ? { ...g, ...patch } : g)));
+  const setItem = (gi: number, ii: number, patch: Partial<ItemRow>) =>
+    setGroup(gi, { items: form.criteria[gi].items.map((it, j) => (j === ii ? { ...it, ...patch } : it)) });
 
   const send = async (payload: Partial<ContestRules>) => {
     setBusy(true);
@@ -124,11 +143,92 @@ export default function ContestRulesEditor({
           </span>
           <textarea className={a.textarea} rows={4} {...text("requirements")} />
         </label>
-        <label className={a.wide}>
-          Шүүлтийн шалгуур
-          <span className={a.hint}>Мөр бүр нэг шалгуур — сайтад дугаарлагдаж харагдана.</span>
-          <textarea className={a.textarea} rows={7} {...text("criteria")} />
-        </label>
+        <div className={a.wide}>
+          <strong>Шүүлтийн шалгуур</strong>
+          <div className={a.hint} style={{ margin: "4px 0 10px" }}>
+            Бүлэг (А, Б …) бүрт шалгуур, юуг үнэлэх, оноог оруулна. Бүлгийн болон нийт оноо автоматаар нийлнэ.
+            Дугаар бүлэг дамжин үргэлжилнэ. Нэргүй мөр хадгалагдахгүй.
+          </div>
+          {form.criteria.map((g, gi) => (
+            <div key={gi} className={a.card} style={{ marginBottom: 10, padding: 12 }}>
+              <div className={a.toolbar}>
+                <strong style={{ minWidth: 20 }}>{groupLetter(gi)}</strong>
+                <input
+                  className={a.input}
+                  aria-label="Бүлгийн нэр"
+                  placeholder="Бүлгийн нэр (ж: Хувцас)"
+                  style={{ flex: "1 1 220px" }}
+                  value={g.title}
+                  onChange={(e) => setGroup(gi, { title: e.target.value })}
+                />
+                <span className={a.muted}>{groupPoints(g)} оноо</span>
+                <button
+                  type="button"
+                  className={`btn btn-ghost ${a.small}`}
+                  onClick={() => setGroups(form.criteria.filter((_, j) => j !== gi))}
+                >
+                  Бүлэг хасах
+                </button>
+              </div>
+              {g.items.map((it, ii) => (
+                <div key={ii} className={a.toolbar}>
+                  <input
+                    className={a.input}
+                    aria-label="Шалгуур"
+                    placeholder="Шалгуур"
+                    style={{ flex: "1 1 200px" }}
+                    value={it.name}
+                    onChange={(e) => setItem(gi, ii, { name: e.target.value })}
+                  />
+                  <input
+                    className={a.input}
+                    aria-label="Юуг үнэлэх вэ"
+                    placeholder="Юуг үнэлэх вэ"
+                    style={{ flex: "2 1 280px" }}
+                    value={it.description}
+                    onChange={(e) => setItem(gi, ii, { description: e.target.value })}
+                  />
+                  <input
+                    className={a.input}
+                    type="number"
+                    min={0}
+                    max={1000}
+                    aria-label="Оноо"
+                    placeholder="Оноо"
+                    style={{ width: 90 }}
+                    value={it.points}
+                    onChange={(e) => setItem(gi, ii, { points: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className={`btn btn-ghost ${a.small}`}
+                    onClick={() => setGroup(gi, { items: g.items.filter((_, j) => j !== ii) })}
+                  >
+                    Хасах
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className={`btn btn-ghost ${a.small}`}
+                onClick={() => setGroup(gi, { items: [...g.items, emptyItem()] })}
+              >
+                + Шалгуур нэмэх
+              </button>
+            </div>
+          ))}
+          <div className={a.toolbar}>
+            <button
+              type="button"
+              className={`btn btn-ghost ${a.small}`}
+              disabled={form.criteria.length >= 10}
+              onClick={() => setGroups([...form.criteria, { title: "", items: [emptyItem()] }])}
+            >
+              + Бүлэг нэмэх
+            </button>
+            {form.criteria.length > 0 && <strong>Нийт: {totalPoints(form.criteria)} оноо</strong>}
+          </div>
+        </div>
         <label className={a.wide}>
           Онооны тайлбар
           <textarea className={a.textarea} rows={2} {...text("scoring_note")} />

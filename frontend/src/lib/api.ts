@@ -46,6 +46,11 @@ export function errorText(value: unknown): string | undefined {
 
 export type ContestPrize = { place: number; amount: number; extras: string[] };
 
+/** Шүүлтийн нэг шалгуур. Оноо 0 бол сайтад оноо харагдахгүй. */
+export type CriterionItem = { name: string; description: string; points: number };
+/** Шалгуурын бүлэг (ж: А. Хувцас). Бүлгийн оноо = мөрүүдийн нийлбэр. */
+export type CriteriaGroup = { title: string; items: CriterionItem[] };
+
 /** Тэмцээний удирдамжийн засагдах агуулга (backend apps/contest/rules.py). Текстэд **тод** бичиж болно. */
 export type ContestRules = {
   lead: string;
@@ -53,7 +58,7 @@ export type ContestRules = {
   format_title: string;
   format_sub: string;
   requirements: string[];
-  criteria: string[];
+  criteria: CriteriaGroup[];
   scoring_note: string;
   prizes: ContestPrize[];
   prize_note: string;
