@@ -12,7 +12,7 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ["id", "email", "phone", "full_name", "is_staff", "is_contest_manager", "is_gate_staff"]
-        # Имэйл, утсыг OTP-оор баталгаажуулдаг тул энд баталгаажуулалтгүйгээр солихгүй.
+        # Имэйлийг OTP-оор баталгаажуулдаг, утас давхцахгүй байх ёстой тул энд солихгүй.
         read_only_fields = ["id", "email", "phone", "is_staff", "is_contest_manager", "is_gate_staff"]
 
 

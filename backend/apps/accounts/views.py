@@ -32,7 +32,7 @@ def _otp_timing():
 
 
 class RegisterStartView(OtpThrottleMixin, APIView):
-    """Бүртгэлийн 1-р алхам: имэйл рүү нэг, утас руу нэг 6 оронтой код илгээнэ."""
+    """Бүртгэлийн 1-р алхам: утас давхцаагүйг шалгаад имэйл рүү 6 оронтой код илгээнэ."""
 
     throttle_scope = "otp_request"
 
@@ -47,18 +47,18 @@ class RegisterResendView(OtpThrottleMixin, APIView):
     throttle_scope = "otp_request"
 
     def post(self, request):
-        registration.resend(request.data.get("token"), request.data.get("channel"), ip=client_ip(request))
+        registration.resend(request.data.get("token"), ip=client_ip(request))
         return Response(_otp_timing())
 
 
 class RegisterVerifyView(OtpThrottleMixin, APIView):
-    """Бүртгэлийн 2-р алхам: хоёр код зөв бол бүртгэл үүсч, шууд нэвтэрнэ."""
+    """Бүртгэлийн 2-р алхам: имэйлийн код зөв бол бүртгэл үүсч, шууд нэвтэрнэ."""
 
     throttle_scope = "otp_confirm"
 
     def post(self, request):
         user = registration.verify(
-            request.data.get("token"), request.data.get("email_code"), request.data.get("phone_code"),
+            request.data.get("token"), request.data.get("email_code"),
         )
         return Response({"user": UserSerializer(user).data, **tokens_for(user)}, status=status.HTTP_201_CREATED)
 

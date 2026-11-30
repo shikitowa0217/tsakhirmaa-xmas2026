@@ -31,37 +31,33 @@ class RegistrationTests(TestCase):
         outbox.process()  # worker-ийн нэг алхам
         return r
 
-    def codes(self):
-        email_code = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
-        phone_code = re.search(r"\b(\d{6})\b", self.sms[-1][1]).group(1)
-        return email_code, phone_code
+    def code(self):
+        return re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
 
-    def verify(self, token, email_code, phone_code):
-        return self.client.post(f"{API}/register/verify/", {
-            "token": token, "email_code": email_code, "phone_code": phone_code,
-        }, format="json")
+    def verify(self, token, email_code):
+        return self.client.post(f"{API}/register/verify/", {"token": token, "email_code": email_code}, format="json")
 
-    def test_user_created_only_after_both_codes(self):
+    def test_user_created_only_after_email_code(self):
         r = self.start()
         self.assertEqual(r.status_code, 200, r.content)
         token = r.json()["token"]
         self.assertFalse(User.objects.exists())
         self.assertEqual(mail.outbox[-1].to, ["bat@gmail.com"])
-        self.assertEqual(self.sms[-1][0], "99001122")
-        email_code, phone_code = self.codes()
+        # Утас руу SMS явахгүй
+        self.assertEqual(self.sms, [])
+        email_code = self.code()
         # Нууц үг, код DB-д ил хадгалагдахгүй
         pending = PendingRegistration.objects.get()
         self.assertNotIn(PASSWORD, pending.password)
         self.assertNotIn(email_code, pending.email_hash)
 
-        wrong = "000000" if phone_code != "000000" else "111111"
-        r = self.verify(token, email_code, wrong)
+        wrong = "000000" if email_code != "000000" else "111111"
+        r = self.verify(token, wrong)
         self.assertEqual(r.status_code, 400)
-        self.assertIn("phone_code", r.json())
-        self.assertNotIn("email_code", r.json())
+        self.assertIn("email_code", r.json())
         self.assertFalse(User.objects.exists())
 
-        r = self.verify(token, email_code, phone_code)
+        r = self.verify(token, email_code)
         self.assertEqual(r.status_code, 201, r.content)
         self.assertIn("access", r.json())
         user = User.objects.get()
@@ -69,14 +65,14 @@ class RegistrationTests(TestCase):
         self.assertTrue(user.check_password(PASSWORD))
         self.assertFalse(PendingRegistration.objects.exists())
         # Токеныг дахин ашиглах боломжгүй
-        self.assertEqual(self.verify(token, email_code, phone_code).status_code, 400)
+        self.assertEqual(self.verify(token, email_code).status_code, 400)
 
     def test_five_wrong_attempts_require_restart(self):
         token = self.start().json()["token"]
-        email_code, phone_code = self.codes()
+        email_code = self.code()
         for _ in range(otp.MAX_ATTEMPTS):
-            self.verify(token, "000000" if email_code != "000000" else "111111", phone_code)
-        r = self.verify(token, email_code, phone_code)
+            self.verify(token, "000000" if email_code != "000000" else "111111")
+        r = self.verify(token, email_code)
         self.assertEqual(r.status_code, 400)
         self.assertIn("Дахин бүртгүүлнэ", str(r.json()))
         self.assertFalse(User.objects.exists())
@@ -86,31 +82,46 @@ class RegistrationTests(TestCase):
         r = self.start()
         self.assertEqual(r.status_code, 400)
         self.assertIn("email", r.json())
+        r = self.start(email="new@gmail.com", phone="88887777")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("phone", r.json())
         r = self.start(email="new@gmail.com", password="12345678")
         self.assertEqual(r.status_code, 400)
         self.assertEqual((len(mail.outbox), len(self.sms)), (0, 0))
 
+    def test_same_phone_pending_does_not_cancel_other(self):
+        """Утас баталгаажаагүй тул ижил дугаараар эхэлсэн өөр хүн нөгөөгийн бүртгэлийг устгахгүй; эхэлж баталгаажсан нь үлдэнэ."""
+        first = self.start().json()["token"]
+        first_code = self.code()
+        second = self.start(email="other@gmail.com").json()["token"]
+        second_code = self.code()
+        self.assertEqual(PendingRegistration.objects.count(), 2)
+        self.assertEqual(self.verify(second, second_code).status_code, 201)
+        r = self.verify(first, first_code)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("дугаараар", str(r.json()))
+        self.assertEqual(User.objects.count(), 1)
+
     def test_resend_and_per_destination_limits(self):
         token = self.start().json()["token"]
         # 60 секундийн дотор дахин илгээхгүй
-        r = self.client.post(f"{API}/register/resend/", {"token": token, "channel": "phone"}, format="json")
+        r = self.client.post(f"{API}/register/resend/", {"token": token}, format="json")
         self.assertEqual(r.status_code, 429)
         OtpDelivery.objects.update(created_at=timezone.now() - timedelta(seconds=61))
-        r = self.client.post(f"{API}/register/resend/", {"token": token, "channel": "phone"}, format="json")
+        r = self.client.post(f"{API}/register/resend/", {"token": token}, format="json")
         outbox.process()
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(len(self.sms), 2)
+        self.assertEqual(len(mail.outbox), 2)
         # Шинэ кодоор баталгаажна
-        email_code, phone_code = self.codes()
-        self.assertEqual(self.verify(token, email_code, phone_code).status_code, 201)
+        self.assertEqual(self.verify(token, self.code()).status_code, 201)
 
-    def test_hourly_limit_blocks_sms_bombing(self):
+    def test_hourly_limit_blocks_email_bombing(self):
         past = timezone.now() - timedelta(minutes=30)
         for _ in range(otp.MAX_PER_HOUR):
-            OtpDelivery.objects.create(channel="sms", destination="99001122", purpose="register", created_at=past)
+            OtpDelivery.objects.create(channel="email", destination="bat@gmail.com", purpose="register", created_at=past)
         r = self.start()
         self.assertEqual(r.status_code, 429)
-        self.assertEqual(len(self.sms), 0)
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_old_register_endpoint_is_gone(self):
         r = self.client.post(f"{API}/register/", {"email": "a@gmail.com", "phone": "99001122", "password": PASSWORD}, format="json")

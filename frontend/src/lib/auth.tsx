@@ -22,7 +22,7 @@ export type AuthMode = "login" | "register" | "reset";
 export type RegisterInput = { full_name: string; email: string; phone: string; password: string };
 export type ResetChannel = "email" | "sms";
 export type ResetRequest = { channel: ResetChannel; expires_in: number; resend_in: number };
-/** Бүртгэлийн 1-р алхмын хариу: имэйл, утас руу код илгээгдсэн. */
+/** Бүртгэлийн 1-р алхмын хариу: имэйл рүү код илгээгдсэн. */
 export type RegisterStart = { token: string; email: string; phone: string; expires_in: number; resend_in: number };
 
 type AuthContextValue = {
@@ -32,11 +32,11 @@ type AuthContextValue = {
   openAuth: (mode?: AuthMode) => void;
   closeAuth: () => void;
   login: (identifier: string, password: string) => Promise<void>;
-  /** Бүртгэл 1: мэдээллийг шалгаад имэйл, утас руу тус бүр 6 оронтой код илгээнэ. */
+  /** Бүртгэл 1: мэдээллийг (утас давхцаагүй эсэх г.м.) шалгаад имэйл рүү 6 оронтой код илгээнэ. */
   startRegister: (input: RegisterInput) => Promise<RegisterStart>;
-  resendRegisterCode: (token: string, channel: "email" | "phone") => Promise<{ resend_in: number }>;
-  /** Бүртгэл 2: хоёр код зөв бол бүртгэл үүсч нэвтэрнэ. */
-  verifyRegister: (token: string, emailCode: string, phoneCode: string) => Promise<void>;
+  resendRegisterCode: (token: string) => Promise<{ resend_in: number }>;
+  /** Бүртгэл 2: имэйлийн код зөв бол бүртгэл үүсч нэвтэрнэ. */
+  verifyRegister: (token: string, emailCode: string) => Promise<void>;
   /** Имэйл эсвэл утас руу нууц үг сэргээх 6 оронтой код илгээнэ. */
   requestPasswordReset: (identifier: string) => Promise<ResetRequest>;
   /** Код зөв бол шинэ нууц үгийг тавьж нэвтэрнэ (бусад төхөөрөмж дээрх нэвтрэлт хүчингүй болно). */
@@ -156,16 +156,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const resendRegisterCode = useCallback(
-    (token: string, channel: "email" | "phone") =>
-      api<{ resend_in: number }>("/auth/register/resend/", { method: "POST", body: JSON.stringify({ token, channel }) }),
+    (token: string) =>
+      api<{ resend_in: number }>("/auth/register/resend/", { method: "POST", body: JSON.stringify({ token }) }),
     [],
   );
 
   const verifyRegister = useCallback(
-    async (token: string, emailCode: string, phoneCode: string) => {
+    async (token: string, emailCode: string) => {
       const res = await api<AuthResponse>("/auth/register/verify/", {
         method: "POST",
-        body: JSON.stringify({ token, email_code: emailCode, phone_code: phoneCode }),
+        body: JSON.stringify({ token, email_code: emailCode }),
       });
       setSession({ access: res.access, refresh: res.refresh }, res.user);
       setModal(null);

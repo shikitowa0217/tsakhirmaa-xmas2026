@@ -1,8 +1,10 @@
-"""Бүртгэл: имэйл болон утсыг OTP-оор баталгаажуулсны дараа л хэрэглэгч үүснэ.
+"""Бүртгэл: имэйлийг OTP-оор баталгаажуулсны дараа л хэрэглэгч үүснэ.
 
-1. start  — мэдээллийг шалгаад PendingRegistration үүсгэж, имэйл рүү нэг, утас руу нэг код илгээнэ.
-2. resend — нэг суваг руу шинэ код (хүлээн авагч тус бүрийн хязгаартай).
-3. verify — хоёр код зөв бол хэрэглэгч үүсгэнэ. Нийт 5 удаа буруу оруулбал дахин эхлүүлнэ.
+Утасны дугаарыг баталгаажуулахгүй — зөвхөн давхцаагүй эсэхийг шалгана (serializer болон verify-д).
+
+1. start  — мэдээллийг шалгаад PendingRegistration үүсгэж, имэйл рүү код илгээнэ.
+2. resend — имэйл рүү шинэ код (хүлээн авагч тус бүрийн хязгаартай).
+3. verify — код зөв бол хэрэглэгч үүсгэнэ. Нийт 5 удаа буруу оруулбал дахин эхлүүлнэ.
 """
 
 import secrets
@@ -11,7 +13,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
+from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import Throttled, ValidationError
 
@@ -27,24 +29,16 @@ class RegistrationExpired(ValidationError):
     default_code = "expired"
 
 
-def _channel_destination(pending, channel):
-    return pending.email if channel == "email" else pending.phone
+def _throttled() -> Throttled:
+    return Throttled(detail="Энэ имэйл рүү хэт олон код илгээсэн байна. Түр хүлээгээд дахин оролдоно уу.")
 
 
-def _throttled(channel: str) -> Throttled:
-    target = "имэйл" if channel == "email" else "утасны дугаар"
-    return Throttled(detail=f"Энэ {target} руу хэт олон код илгээсэн байна. Түр хүлээгээд дахин оролдоно уу.")
-
-
-def _send(pending, channel, now, ip):
+def _send(pending, now, ip):
     code, salt, code_hash = otp.new_code()
-    setattr(pending, f"{channel}_salt", salt)
-    setattr(pending, f"{channel}_hash", code_hash)
-    setattr(pending, f"{channel}_expires_at", now + otp.ttl())
-    destination = _channel_destination(pending, channel)
-    sms_or_email = "email" if channel == "email" else "sms"
-    otp.record_delivery(sms_or_email, destination, "register", now, ip)
-    outbox.enqueue(sms_or_email, destination, "register", code)
+    pending.email_salt, pending.email_hash = salt, code_hash
+    pending.email_expires_at = now + otp.ttl()
+    otp.record_delivery("email", pending.email, "register", now, ip)
+    outbox.enqueue("email", pending.email, "register", code)
 
 
 @transaction.atomic
@@ -52,17 +46,16 @@ def start(*, email, phone, full_name, password, ip=None) -> PendingRegistration:
     """Мэдээлэл (давхцал, нууц үгийн шаардлага) serializer-ээр шалгагдсан байна."""
     now = timezone.now()
     PendingRegistration.objects.filter(expires_at__lt=now - timedelta(days=1)).delete()
-    for channel, destination in (("email", email), ("phone", phone)):
-        if not otp.destination_allowed(destination, now):
-            raise _throttled(channel)
-    # Нэг имэйл/утсанд нэг л баталгаажаагүй бүртгэл.
-    PendingRegistration.objects.filter(Q(email__iexact=email) | Q(phone=phone)).delete()
+    if not otp.destination_allowed(email, now):
+        raise _throttled()
+    # Нэг имэйлд нэг л баталгаажаагүй бүртгэл. Утас баталгаажаагүй тул түүгээр бусдын бүртгэлийг устгахгүй —
+    # ижил дугаартай хоёр бүртгэлээс эхэлж баталгаажсан нь үлдэнэ.
+    PendingRegistration.objects.filter(email__iexact=email).delete()
     pending = PendingRegistration(
         token=secrets.token_urlsafe(32), email=email, phone=phone, full_name=full_name,
         password=make_password(password), created_at=now, expires_at=now + PENDING_LIFETIME, request_ip=ip,
     )
-    _send(pending, "email", now, ip)
-    _send(pending, "phone", now, ip)
+    _send(pending, now, ip)
     pending.save()
     return pending
 
@@ -76,36 +69,30 @@ def _active(token, now, lock=False) -> PendingRegistration:
 
 
 @transaction.atomic
-def resend(token, channel, ip=None) -> PendingRegistration:
-    if channel not in ("email", "phone"):
-        raise ValidationError({"channel": "email эсвэл phone байна."})
+def resend(token, ip=None) -> PendingRegistration:
     now = timezone.now()
     pending = _active(token, now, lock=True)
-    if not otp.destination_allowed(_channel_destination(pending, channel), now):
-        raise _throttled(channel)
-    _send(pending, channel, now, ip)
+    if not otp.destination_allowed(pending.email, now):
+        raise _throttled()
+    _send(pending, now, ip)
     pending.save()
     return pending
 
 
-def verify(token, email_code, phone_code):
-    """Хоёр код зөв бол хэрэглэгч үүсгэж буцаана. Буруу бол талбар тус бүрийн алдаа шиднэ."""
+def verify(token, email_code):
+    """Код зөв бол хэрэглэгч үүсгэж буцаана. Буруу бол алдаа шиднэ."""
     now = timezone.now()
     with transaction.atomic():
         pending = _active(token, now, lock=True)
         # Харьцуулахаас өмнө тоолно — зэрэгцээ хүсэлтээр хязгаарыг тойрох боломжгүй.
         PendingRegistration.objects.filter(pk=pending.pk).update(attempts=F("attempts") + 1)
         email_ok = pending.email_expires_at > now and otp.code_matches(pending.email_salt, pending.email_hash, email_code)
-        phone_ok = pending.phone_expires_at > now and otp.code_matches(pending.phone_salt, pending.phone_hash, phone_code)
-        if not (email_ok and phone_ok):
-            errors = {}
-            if not email_ok:
-                errors["email_code"] = "Имэйлийн код буруу эсвэл хугацаа нь дууссан."
-            if not phone_ok:
-                errors["phone_code"] = "Утасны код буруу эсвэл хугацаа нь дууссан."
+        if not email_ok:
             left = otp.MAX_ATTEMPTS - pending.attempts - 1
-            errors["attempts_left"] = max(left, 0)
-            failure = ValidationError(errors)
+            failure = ValidationError({
+                "email_code": "Имэйлийн код буруу эсвэл хугацаа нь дууссан.",
+                "attempts_left": max(left, 0),
+            })
         else:
             failure = None
     if failure:
@@ -123,5 +110,5 @@ def verify(token, email_code, phone_code):
             user.save()
         except IntegrityError:
             raise ValidationError({"detail": "Энэ имэйл эсвэл дугаараар бүртгэл үүссэн байна. Нэвтэрнэ үү."})
-        PendingRegistration.objects.filter(Q(email__iexact=pending.email) | Q(phone=pending.phone)).delete()
+        PendingRegistration.objects.filter(email__iexact=pending.email).delete()
     return user

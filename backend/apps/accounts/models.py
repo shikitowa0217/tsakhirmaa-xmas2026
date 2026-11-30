@@ -90,9 +90,9 @@ class PasswordResetCode(models.Model):
 
 
 class PendingRegistration(models.Model):
-    """Имэйл, утсаа баталгаажуулж дуусаагүй бүртгэл. Хоёр код зөв бол хэрэглэгч үүснэ.
+    """Имэйлээ баталгаажуулж дуусаагүй бүртгэл. Код зөв бол хэрэглэгч үүснэ.
 
-    Нууц үгийг hash хэлбэрээр, кодуудыг HMAC хэлбэрээр л хадгална.
+    Нууц үгийг hash хэлбэрээр, кодыг HMAC хэлбэрээр л хадгална.
     """
 
     token = models.CharField(max_length=64, unique=True)
@@ -103,9 +103,6 @@ class PendingRegistration(models.Model):
     email_salt = models.CharField(max_length=32)
     email_hash = models.CharField(max_length=64)
     email_expires_at = models.DateTimeField()
-    phone_salt = models.CharField(max_length=32)
-    phone_hash = models.CharField(max_length=64)
-    phone_expires_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     expires_at = models.DateTimeField()

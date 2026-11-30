@@ -142,14 +142,11 @@ function RegisterForm() {
   const { startRegister, resendRegisterCode, verifyRegister, openAuth } = useAuth();
   const [form, setForm] = useState({ full_name: "", email: "", phone: "", password: "", password2: "" });
   const [pending, setPending] = useState<{ token: string; email: string; phone: string; ttl: number } | null>(null);
-  const [codes, setCodes] = useState({ email: "", phone: "" });
+  const [code, setCode] = useState("");
   const [notice, setNotice] = useState("");
   const { errors, setErrors, busy, run, general } = useSubmit();
   const emailTimer = useCountdown();
-  const phoneTimer = useCountdown();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
-  const setCode = (k: "email" | "phone") => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setCodes({ ...codes, [k]: e.target.value.replace(/\D/g, "").slice(0, 6) });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -163,17 +160,16 @@ function RegisterForm() {
       const res = await startRegister(input);
       setPending({ token: res.token, email: res.email, phone: res.phone, ttl: Math.round(res.expires_in / 60) });
       emailTimer.start(res.resend_in);
-      phoneTimer.start(res.resend_in);
     });
   };
 
-  const resend = (channel: "email" | "phone") =>
+  const resend = () =>
     pending &&
     run(async () => {
       setNotice("");
-      const res = await resendRegisterCode(pending.token, channel);
-      (channel === "email" ? emailTimer : phoneTimer).start(res.resend_in);
-      setNotice(channel === "email" ? "Имэйл рүү шинэ код илгээлээ." : "Утас руу шинэ код илгээлээ.");
+      const res = await resendRegisterCode(pending.token);
+      emailTimer.start(res.resend_in);
+      setNotice("Имэйл рүү шинэ код илгээлээ.");
     });
 
   const verify = (e: FormEvent) => {
@@ -181,12 +177,12 @@ function RegisterForm() {
     if (!pending) return;
     run(async () => {
       try {
-        await verifyRegister(pending.token, codes.email, codes.phone);
+        await verifyRegister(pending.token, code);
       } catch (err) {
         // Хугацаа дууссан / олон удаа буруу бол эхний алхам руу буцна (бөглөсөн мэдээлэл хадгалагдана).
-        if (err instanceof ApiError && !err.errors.email_code && !err.errors.phone_code && /Дахин бүртгүүлнэ/.test(String(err.errors.detail))) {
+        if (err instanceof ApiError && !err.errors.email_code && /Дахин бүртгүүлнэ/.test(String(err.errors.detail))) {
           setPending(null);
-          setCodes({ email: "", phone: "" });
+          setCode("");
         }
         throw err;
       }
@@ -201,41 +197,28 @@ function RegisterForm() {
       <form className={styles.form} onSubmit={verify} noValidate>
         <h2 id="auth-title">Баталгаажуулах</h2>
         <p className={styles.hint}>
-          <strong>{pending.email}</strong> имэйл болон <strong>{pending.phone}</strong> дугаар руу тус бүр 6 оронтой код
-          илгээлээ. Код {pending.ttl} минут хүчинтэй.
+          <strong>{pending.email}</strong> имэйл рүү 6 оронтой код илгээлээ. Код {pending.ttl} минут хүчинтэй. Ирэхгүй
+          бол Spam хавтсаа шалгана уу.
         </p>
         <Field label="Имэйлд ирсэн код" error={errorText(errors.email_code)}>
           <input
             className={styles.code}
-            value={codes.email}
-            onChange={setCode("email")}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
             inputMode="numeric"
+            autoComplete="one-time-code"
             placeholder="••••••"
             maxLength={6}
             autoFocus
           />
         </Field>
-        <button type="button" className={styles.resend} onClick={() => resend("email")} disabled={busy || emailTimer.left > 0}>
+        <button type="button" className={styles.resend} onClick={resend} disabled={busy || emailTimer.left > 0}>
           {emailTimer.left > 0 ? `Имэйл рүү дахин илгээх (${emailTimer.left}с)` : "Имэйл рүү дахин илгээх"}
-        </button>
-        <Field label="Утсанд (SMS) ирсэн код" error={errorText(errors.phone_code)}>
-          <input
-            className={styles.code}
-            value={codes.phone}
-            onChange={setCode("phone")}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder="••••••"
-            maxLength={6}
-          />
-        </Field>
-        <button type="button" className={styles.resend} onClick={() => resend("phone")} disabled={busy || phoneTimer.left > 0}>
-          {phoneTimer.left > 0 ? `Утас руу дахин илгээх (${phoneTimer.left}с)` : "Утас руу дахин илгээх"}
         </button>
         {notice && <p className={styles.hint}>{notice}</p>}
         {left !== null && left > 0 && <p className={styles.hint}>Дахин {left} удаа оролдох боломжтой.</p>}
         <FormError>{general}</FormError>
-        <button type="submit" className="btn btn-primary" disabled={busy || codes.email.length !== 6 || codes.phone.length !== 6}>
+        <button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}>
           {busy ? "Түр хүлээнэ үү..." : "Бүртгэл үүсгэх"}
         </button>
         <p className={styles.switch}>
@@ -265,7 +248,7 @@ function RegisterForm() {
       <Field label="Нууц үг давтах" error={errorText(errors.password2)}>
         <input type="password" value={form.password2} onChange={set("password2")} autoComplete="new-password" />
       </Field>
-      <p className={styles.hint}>Имэйл болон утсаа баталгаажуулахын тулд тус бүр рүү нэг удаагийн код илгээнэ.</p>
+      <p className={styles.hint}>Имэйлээ баталгаажуулахын тулд нэг удаагийн код илгээнэ.</p>
       <p className={styles.hint}>
         Бүртгүүлснээр та{" "}
         <Link href="/terms" target="_blank">
