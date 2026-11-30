@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, errorText, type ApiErrors } from "@/lib/api";
 import { useAuth, type AuthMode, type ResetChannel } from "@/lib/auth";
@@ -265,6 +266,17 @@ function RegisterForm() {
         <input type="password" value={form.password2} onChange={set("password2")} autoComplete="new-password" />
       </Field>
       <p className={styles.hint}>Имэйл болон утсаа баталгаажуулахын тулд тус бүр рүү нэг удаагийн код илгээнэ.</p>
+      <p className={styles.hint}>
+        Бүртгүүлснээр та{" "}
+        <Link href="/terms" target="_blank">
+          Үйлчилгээний нөхцөл
+        </Link>{" "}
+        болон{" "}
+        <Link href="/privacy" target="_blank">
+          Нууцлалын бодлого
+        </Link>
+        -г зөвшөөрнө.
+      </p>
       <FormError>{general}</FormError>
       <button type="submit" className="btn btn-primary" disabled={busy}>
         {busy ? "Түр хүлээнэ үү..." : "Үргэлжлүүлэх"}

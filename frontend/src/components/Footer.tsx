@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { CONTACT, COPYRIGHT, EVENT_NAME, ORGANIZER, img, type EventInfo } from "@/lib/event";
 import styles from "./Footer.module.css";
 
@@ -38,7 +39,7 @@ export default function Footer({ event }: { event: EventInfo }) {
       <div className={`container ${styles.top}`}>
         <div className={styles.left}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("badge.svg")} alt="" width={64} height={64} className={styles.badge} />
+          <img src={img("badge.webp")} alt="" width={64} height={64} className={styles.badge} />
           <div>
             <span className={styles.label}>Зохион байгуулагч</span>
             <strong className={styles.org}>{ORGANIZER}</strong>
@@ -78,6 +79,11 @@ export default function Footer({ event }: { event: EventInfo }) {
       <div className={styles.bottom}>
         <div className="container">
           <p>{COPYRIGHT}. Бүх эрх хуулиар хамгаалагдсан.</p>
+          <p className={styles.legal}>
+            <Link href="/privacy">Нууцлалын бодлого</Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/terms">Үйлчилгээний нөхцөл</Link>
+          </p>
         </div>
       </div>
     </footer>

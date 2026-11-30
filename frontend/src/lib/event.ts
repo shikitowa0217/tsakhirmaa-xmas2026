@@ -92,6 +92,9 @@ export const FALLBACK_EVENT = toEventInfo({
 
 export const ORGANIZER = "Цахирмаа Хавар НҮТББ";
 
+/** Canonical домэйн (www биш). nginx www → энэ рүү 301 хийнэ. */
+export const SITE_URL = "https://tsahirmaa-haru.com";
+
 /** Hero постер дээр харагдах сайтын хаяг. */
 export const SITE_LABEL = "tsahirmaa-haru.com/xmas2026";
 export const COPYRIGHT = `© 2026 ${ORGANIZER}`;

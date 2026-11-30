@@ -213,7 +213,9 @@ $C logs -f scheduler          # OTP, тасалбарын имэйлийн worke
 
 ## 8б. Мониторинг
 
-**Uptime / төлөв:** `https://tsahirmaa-haru.com/xmas2026/api/health/` — бүх зүйл хэвийн бол `200`, үгүй бол `503`:
+**Uptime / төлөв:** `https://tsahirmaa-haru.com/xmas2026/api/health/` — бүх зүйл хэвийн бол `200`, үгүй бол `503`.
+Нийтэд зөвхөн `{"status": "ok"}` харагдана. Дэлгэрэнгүйг `.env`-ийн `HEALTH_TOKEN`-оор харна
+(`/xmas2026/api/health/?token=<HEALTH_TOKEN>` эсвэл `X-Health-Token` толгой):
 
 ```json
 {"status": "ok", "checks": {"database": true, "worker": true, "otp_queue": true, "ticket_emails": true}}

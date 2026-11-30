@@ -4,17 +4,33 @@
 proxy_cache_path /var/cache/nginx/ticket_qr levels=1:2 keys_zone=ticket_qr:5m max_size=200m inactive=30d use_temp_path=off;
 
 # HTTP: Let's Encrypt-ийн шалгалт + HTTPS руу шилжүүлэх
+server_tokens off;
+
 server {
     listen 80;
-    server_name ${DOMAIN};
+    server_name ${DOMAIN} www.${DOMAIN};
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
     }
 
     location / {
-        return 301 https://$host$request_uri;
+        return 301 https://${DOMAIN}$request_uri;
     }
+}
+
+# www → apex (canonical). Сертификатад www нэр байх ёстой (init-letsencrypt.sh).
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name www.${DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    return 301 https://${DOMAIN}$request_uri;
 }
 
 server {
@@ -48,6 +64,12 @@ server {
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
+
+    proxy_hide_header X-Powered-By;
+
+    location = /robots.txt {
+        proxy_pass http://frontend:3000/xmas2026/robots.txt;
+    }
 
     # Домэйны үндэс → өдөрлөгийн сайт
     location = / {

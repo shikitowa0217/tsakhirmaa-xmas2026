@@ -127,9 +127,18 @@ class HealthTests(BaseCase):
         cache.clear()
 
     def test_degraded_without_worker_heartbeat(self):
-        r = self.client.get(f"{API}/health/")
+        with self.settings(HEALTH_TOKEN="s3cret"):
+            r = self.client.get(f"{API}/health/", HTTP_X_HEALTH_TOKEN="s3cret")
         self.assertEqual(r.status_code, 503)
         self.assertEqual(r.json()["checks"], {"database": True, "worker": False, "otp_queue": True, "ticket_emails": True})
+
+    def test_public_response_hides_checks(self):
+        with self.settings(HEALTH_TOKEN="s3cret"):
+            anon = self.client.get(f"{API}/health/")
+            wrong = self.client.get(f"{API}/health/?token=nope")
+        self.assertEqual(anon.status_code, 503)
+        self.assertEqual(anon.json(), {"status": "degraded"})
+        self.assertNotIn("checks", wrong.json())
 
     def test_ok_with_heartbeat(self):
         health.beat()
@@ -141,7 +150,8 @@ class HealthTests(BaseCase):
         old = timezone.now() - timedelta(minutes=5)
         OutgoingMessage.objects.create(channel="sms", destination="99112233", purpose="reset",
                                        created_at=old, expires_at=timezone.now() + timedelta(minutes=5))
-        r = self.client.get(f"{API}/health/")
+        with self.settings(HEALTH_TOKEN="s3cret"):
+            r = self.client.get(f"{API}/health/?token=s3cret")
         self.assertEqual(r.status_code, 503)
         self.assertFalse(r.json()["checks"]["otp_queue"])
 

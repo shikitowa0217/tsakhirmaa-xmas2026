@@ -170,6 +170,12 @@
   overflow-wrap: anywhere;
 }
 
+.hint a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .hint strong {
   color: var(--text);
 }

@@ -58,7 +58,7 @@ class ContestSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contest
         fields = [
-            "slug", "name", "description", "rules", "form_type", "fee", "registration_deadline", "materials_deadline",
+            "slug", "name", "rules", "form_type", "fee", "registration_deadline", "materials_deadline",
             "max_teams", "is_full", "is_accepting",
         ]
 

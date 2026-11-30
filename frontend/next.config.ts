@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   basePath: BASE_PATH,
   // Docker-д зөвхөн ажиллахад хэрэгтэй файлуудыг (.next/standalone) гаргана.
   output: "standalone",
+  // X-Powered-By: Next.js толгойг илгээхгүй.
+  poweredByHeader: false,
   env: { NEXT_PUBLIC_BASE_PATH: BASE_PATH },
   // Django-ийн URL-ууд "/"-ээр төгсдөг тул Next-ийн trailing slash redirect-ийг унтраана.
   skipTrailingSlashRedirect: true,

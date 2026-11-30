@@ -164,6 +164,9 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
 }
 
+# /api/health/-ийн дэлгэрэнгүй шалгалтыг харах токен. Хоосон бол дэлгэрэнгүй хэнд ч харагдахгүй.
+HEALTH_TOKEN = env("HEALTH_TOKEN", default="")
+
 # Алдааны мониторинг (Sentry). SENTRY_DSN хоосон бол идэвхгүй.
 # ERROR түвшний log (OTP/имэйл илгээж чадаагүй, worker-ийн алдаа) болон 500 алдаа Sentry-д очно.
 SENTRY_DSN = env("SENTRY_DSN", default="")

@@ -5,6 +5,8 @@
 # Имэйл доторх тасалбарын QR зураг (PNG)-ийг nginx cache-д хадгална — Gmail proxy г.м. давтан татахад backend-д хүрэхгүй.
 proxy_cache_path /var/cache/nginx/ticket_qr levels=1:2 keys_zone=ticket_qr:5m max_size=200m inactive=30d use_temp_path=off;
 
+server_tokens off;
+
 server {
     # default_server: nginx image-ийн анхдагч default.conf-оос түрүүлж бүх хүсэлтийг энд хүлээн авна
     # (host nginx-ээс ирэх Host: tsahirmaa-haru.com, мөн curl 127.0.0.1 г.м.).
@@ -30,6 +32,12 @@ server {
     proxy_set_header X-Forwarded-For $http_x_forwarded_for;
     # Host nginx "https" гэж дамжуулна — Django secure cookie, redirect зөв ажиллана.
     proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+
+    proxy_hide_header X-Powered-By;
+
+    location = /xmas2026/robots.txt {
+        proxy_pass http://frontend:3000;
+    }
 
     # Тасалбарын QR зураг — cache-ээс (throttle тавихгүй: имэйлийн proxy цөөн IP-аас олон хүний зургийг татдаг).
     location /xmas2026/api/tickets/qr/ {

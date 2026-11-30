@@ -61,10 +61,10 @@ export default async function EventIntro() {
       <div className={styles.intro}>
         <div className={styles.brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("cosplay-xmas-full-logo.svg")} alt={EVENT_NAME} width={1510} height={456} className={styles.text} />
+          <img src={img("cosplay-xmas-full-logo.webp")} alt={EVENT_NAME} width={1510} height={456} className={styles.text} />
         </div>
         <p className={styles.lead}>
-          Цахирмаа Хавар НҮТББ-ийн зүгээс япон поп соёл, косплэйд дуртай хүүхэд залуустайгаа хамт шинэ жил, зул
+          Цахирмаа Хавар НҮТББ-ийн зүгээс япон поп соёл, косплейд дуртай хүүхэд залуустайгаа хамт шинэ жил, зул
           сарын баяраа тэмдэглэхээр боллоо! Дуртай дүрдээ хувираад, найзуудаа дагуулаад хүрээд ирээрэй.
         </p>
         <div className={styles.actions}>

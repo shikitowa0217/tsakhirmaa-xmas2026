@@ -58,7 +58,7 @@ staging_arg=""
 "${COMPOSE[@]}" run --rm --entrypoint certbot certbot certonly \
   --webroot -w /var/www/certbot \
   $staging_arg \
-  -d "$DOMAIN" \
+  -d "$DOMAIN" -d "www.$DOMAIN" \
   --email "$LETSENCRYPT_EMAIL" \
   --rsa-key-size 4096 \
   --agree-tos --no-eff-email --non-interactive

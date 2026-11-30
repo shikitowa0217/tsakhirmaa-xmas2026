@@ -283,10 +283,8 @@
     font-size: 0.7rem;
   }
 
-  .venue {
-    font-size: 0.64rem;
-  }
-
+  /* 375px-д «МҮЭ-ИЙН СОЁЛЫН ТӨВ ОРДОН» гамбургерийн доор тасардаг тул compact bar-аас нууна (Hero, footer-т харагдана). */
+  .venue,
   .dim {
     display: none;
   }
@@ -303,10 +301,5 @@
 
   .meta {
     font-size: 0.64rem;
-  }
-
-  .venue {
-    font-size: 0.58rem;
-    letter-spacing: 0.06em;
   }
 }

@@ -71,7 +71,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       <div className={styles.gate} data-theme={theme}>
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("badge.svg")} alt="" width={80} height={80} />
+          <img src={img("badge.webp")} alt="" width={80} height={80} />
           <h1>Удирдлагын хэсэг</h1>
           <p className={styles.muted}>
             {user ? "Танд энэ хэсэгт хандах эрх байхгүй байна." : "Үргэлжлүүлэхийн тулд админ эрхтэй бүртгэлээрээ нэвтэрнэ үү."}
@@ -98,7 +98,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       <aside className={styles.side}>
         <Link href="/admin" className={styles.brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("badge.svg")} alt="" width={36} height={36} />
+          <img src={img("badge.webp")} alt="" width={36} height={36} />
           <span>
             {EVENT_NAME}
             <small>Удирдлага</small>

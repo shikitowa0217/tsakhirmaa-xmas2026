@@ -1,9 +1,10 @@
 from django.urls import path
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import SimpleRouter
 
 from . import views
 
-router = DefaultRouter()
+# SimpleRouter: DefaultRouter-ийн нэвтрэлтгүй нээгддэг API root (/api/admin/) хуудсыг үүсгэхгүй.
+router = SimpleRouter()
 router.register("program", views.ProgramViewSet, basename="staff-program")
 router.register("faq", views.FaqViewSet, basename="staff-faq")
 router.register("contests", views.ContestViewSet, basename="staff-contests")

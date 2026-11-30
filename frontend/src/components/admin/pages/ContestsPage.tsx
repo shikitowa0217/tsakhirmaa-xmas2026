@@ -14,7 +14,6 @@ type Contest = {
   id: number;
   name: string;
   slug: string;
-  description: string;
   rules: ContestRules;
   form_type: string;
   form_type_label: string;

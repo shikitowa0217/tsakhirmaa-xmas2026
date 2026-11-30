@@ -77,7 +77,7 @@ export default function ContestDesk() {
       <div className={s.gate}>
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("badge.svg")} alt="" width={72} height={72} />
+          <img src={img("badge.webp")} alt="" width={72} height={72} />
           <h1>Тэмцээний бүртгэл</h1>
           <p className={s.muted}>
             {user
@@ -150,7 +150,7 @@ function Board() {
       <header className={s.top}>
         <div className={s.brand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img("badge.svg")} alt="" width={40} height={40} />
+          <img src={img("badge.webp")} alt="" width={40} height={40} />
           <div>
             <h1>Тэмцээний бүртгэл</h1>
             <span>{user?.full_name || user?.email}</span>

@@ -8,7 +8,7 @@ import { dateOnly, money } from "@/lib/format";
 import r from "./CosplayRules.module.css";
 
 /*
- * Багийн косплэй тэмцээний удирдамж (Cosplay-X.docx) — вэб хуудасны хэлбэрээр.
+ * Багийн косплей тэмцээний удирдамж (Cosplay-X.docx) — вэб хуудасны хэлбэрээр.
  * Текст, шалгуур, шагнал (contest.rules), хураамж, багийн тоо, хугацааг зөвхөн админ панелын тохиргооноос
  * авна; хоосон хэсэг харагдахгүй. Үзүүлбэрийн хугацаа бүртгэлийн логиктой холбоотой тул энд тогтмол.
  */
@@ -82,7 +82,7 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
     {
       date: contest.materials_deadline,
       title: "Ая, зохиол",
-      text: "Үзүүлбэрийн аяа болон зохиолоо сайтын «Бүртгэл» хэсэгт байршуулна.",
+      text: "Үзүүлбэрийн ая болон зохиолоо сайтын «Бүртгэл» хэсэгт байршуулна.",
     },
     {
       date: event.startsAt,
@@ -173,7 +173,7 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
           <li>
             <span>{ICONS.check}</span>
             <p>
-              Үзүүлбэрийн <strong>зохиол, ая</strong>-г
+              Үзүүлбэрийн <strong>ая, зохиолоо</strong>
               {contest.materials_deadline ? ` ${dateOnly(contest.materials_deadline)}-ны дотор` : ""} сайтын
               «Бүртгэл» хэсэгт байршуулна.
             </p>

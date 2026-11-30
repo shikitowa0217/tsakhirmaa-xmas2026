@@ -18,7 +18,7 @@ export default async function AboutPage() {
     <main className={`container ${styles.page}`}>
       <section className={styles.card}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={img("badge.svg")} alt="" width={110} height={110} className={styles.badge} />
+        <img src={img("badge.webp")} alt="" width={110} height={110} className={styles.badge} />
         <span className={styles.eyebrow}>Бидний тухай</span>
         <h1>{ORGANIZER}</h1>
         <p className={styles.soon}>Тун удахгүй...</p>

@@ -1,12 +1,16 @@
 """Uptime monitor (UptimeRobot, Better Stack г.м.)-д зориулсан төлөв шалгах endpoint.
 
 GET /xmas2026/api/health/ → 200 бүх зүйл хэвийн, 503 аль нэг нь асуудалтай.
-Нууц мэдээлэл буцаахгүй — зөвхөн шалгалт тус бүрийн true/false.
+Нийтэд зөвхөн {"status": ...} буцаана. Шалгалт тус бүрийн дэлгэрэнгүй (database, worker, otp_queue...)
+нь HEALTH_TOKEN-оор (?token=... эсвэл X-Health-Token толгой) л харагдана.
 """
+
+import hmac
 
 import time
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.utils import timezone
@@ -59,6 +63,12 @@ def checks() -> dict[str, bool]:
     }
 
 
+def _authorized(request) -> bool:
+    token = getattr(settings, "HEALTH_TOKEN", "")
+    given = request.headers.get("X-Health-Token") or request.query_params.get("token") or ""
+    return bool(token) and hmac.compare_digest(given, token)
+
+
 class HealthView(APIView):
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
@@ -67,4 +77,7 @@ class HealthView(APIView):
     def get(self, request):
         result = checks()
         ok = all(result.values())
-        return Response({"status": "ok" if ok else "degraded", "checks": result}, status=200 if ok else 503)
+        body = {"status": "ok" if ok else "degraded"}
+        if _authorized(request):
+            body["checks"] = result
+        return Response(body, status=200 if ok else 503)

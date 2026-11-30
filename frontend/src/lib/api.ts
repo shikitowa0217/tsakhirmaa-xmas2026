@@ -63,7 +63,6 @@ export type ContestRules = {
 export type Contest = {
   slug: string;
   name: string;
-  description: string;
   rules: ContestRules;
   form_type: string;
   /** Нэг гишүүний оролцогчийн хураамж */
