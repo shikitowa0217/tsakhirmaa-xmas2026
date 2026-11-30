@@ -81,13 +81,13 @@ export const FALLBACK_EVENT = toEventInfo({
   date: "2027-01-17",
   start_time: "12:00:00",
   end_time: "18:00:00",
-  venue: "МҮЭСТО, Их танхим",
+  // Байршлыг кодонд хатуу бичихгүй — зөвхөн админы оруулсныг харуулна. Backend-гүй үед «Тун удахгүй».
+  venue: "",
   address: "",
-  map_embed:
-    "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d562.1722526496435!2d106.89441602418165!3d47.91400012422342!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x5d9692561b2befef%3A0xcebd6657d01d56fb!2z0JzSrtCt0KHQotCe!5e0!3m2!1sen!2smn!4v1795895159400!5m2!1sen!2smn",
-  map_link: "https://maps.google.com/?cid=14897175669751240443",
+  map_embed: "",
+  map_link: "",
   date_tba: false,
-  venue_tba: false,
+  venue_tba: true,
 });
 
 export const ORGANIZER = "Цахирмаа Хавар НҮТББ";

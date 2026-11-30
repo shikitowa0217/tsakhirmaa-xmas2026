@@ -107,7 +107,7 @@ function EventEditor({ initial }: { initial: EventData }) {
           <div className={`${a.card} ${a.form}`}>
             <label>
               Газрын нэр
-              <input className={a.input} value={form.venue} onChange={(e) => set("venue", e.target.value)} placeholder="МҮЭСТО, Их танхим" required />
+              <input className={a.input} value={form.venue} onChange={(e) => set("venue", e.target.value)} placeholder="Газрын нэр, танхим" required />
             </label>
             <label>
               Дэлгэрэнгүй хаяг <span className={a.hint}>(заавал биш)</span>
