@@ -167,6 +167,12 @@ LOGGING = {
 # /api/health/-ийн дэлгэрэнгүй шалгалтыг харах токен. Хоосон бол дэлгэрэнгүй хэнд ч харагдахгүй.
 HEALTH_TOKEN = env("HEALTH_TOKEN", default="")
 
+# Админы өөрчлөлтийг сайтад шууд харуулах (apps/events/live.py). Хоосон бол зөвхөн хувилбарыг шинэчилнэ.
+# docker-compose: http://frontend:3000/xmas2026/internal/revalidate. nginx энэ замыг гаднаас хаадаг.
+FRONTEND_REVALIDATE_URL = env("FRONTEND_REVALIDATE_URL", default="")
+# Заавал биш: тохируулбал frontend-ийн REVALIDATE_SECRET-тэй ижил байх ёстой.
+REVALIDATE_SECRET = env("REVALIDATE_SECRET", default="")
+
 # Алдааны мониторинг (Sentry). SENTRY_DSN хоосон бол идэвхгүй.
 # ERROR түвшний log (OTP/имэйл илгээж чадаагүй, worker-ийн алдаа) болон 500 алдаа Sentry-д очно.
 SENTRY_DSN = env("SENTRY_DSN", default="")

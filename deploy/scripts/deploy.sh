@@ -32,6 +32,21 @@ echo "### nginx тохиргоо шалгах, reload..."
 "${COMPOSE[@]}" exec nginx nginx -t
 "${COMPOSE[@]}" exec nginx nginx -s reload
 
+# Build үед backend-д хандах боломжгүй тул prerender хийгдсэн хуудас нөөц (FALLBACK_EVENT) утгатай байдаг.
+# Асмагц cache-ийг цэвэрлэж, эхний зочноос л жинхэнэ мэдээлэл харагдуулна.
+echo "### Сайтын cache цэвэрлэж байна..."
+for _ in {1..15}; do
+  if "${COMPOSE[@]}" exec -T frontend node -e '
+    fetch("http://127.0.0.1:3000/xmas2026/internal/revalidate", {
+      method: "POST",
+      headers: { "X-Revalidate-Secret": process.env.REVALIDATE_SECRET || "" },
+    }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1));
+  ' 2>/dev/null; then
+    echo "  ✓"; break
+  fi
+  sleep 2
+done
+
 echo "### Төлөв:"
 "${COMPOSE[@]}" ps
 

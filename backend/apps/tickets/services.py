@@ -20,7 +20,9 @@ def cancel_expired_orders() -> int:
         TicketOrder.objects.filter(status=OrderStatus.PENDING, expires_at__lt=timezone.now(), payments__isnull=True)
         .values_list("pk", flat=True)
     )
-    return TicketOrder.objects.filter(pk__in=ids).update(status=OrderStatus.CANCELLED)
+    # status-ыг UPDATE-д дахин шалгана: SELECT-ийн дараа (жишээ нь хуулга импортлох transaction-д) төлбөр орж
+    # PAID болсон захиалгыг мөрийн түгжээ суларсны дараа дарж цуцлахгүйн тулд.
+    return TicketOrder.objects.filter(pk__in=ids, status=OrderStatus.PENDING).update(status=OrderStatus.CANCELLED)
 
 
 # Хуучин нэрийг (cron команд, дуудлагууд) хадгална.
@@ -159,6 +161,8 @@ def cancel_order(order: TicketOrder) -> None:
 def reactivate_order(order: TicketOrder) -> None:
     """Цуцлагдсан захиалгыг дахин pending болгоно (админ)."""
     ticket_type = TicketType.objects.select_for_update().get(pk=order.ticket_type_id)
+    # Дуудагчийн өгсөн объект хуучирсан байж болох тул түгжээд дахин уншина.
+    order.refresh_from_db(fields=["status"])
     if order.status != OrderStatus.CANCELLED:
         return
     if ticket_type.remaining < order.quantity:
@@ -169,6 +173,9 @@ def reactivate_order(order: TicketOrder) -> None:
         order.save(update_fields=["status"])
         Ticket.objects.filter(order=order, status=Ticket.Status.CANCELLED).update(status=Ticket.Status.ACTIVE)
         return
+    # «Нэг хэрэглэгчид нэг л төлөгдөөгүй захиалга» (create_order) зарчмыг хадгална.
+    if TicketOrder.objects.filter(user_id=order.user_id, status=OrderStatus.PENDING).exclude(pk=order.pk).exists():
+        raise ValidationError("Энэ хэрэглэгчид өөр төлөгдөөгүй захиалга байна. Түүнийг эхлээд цуцлах эсвэл төлүүлнэ үү.")
     order.status = OrderStatus.PENDING
     order.expires_at = timezone.now() + timedelta(hours=settings.UNPAID_ORDER_TTL_HOURS)
     order.save(update_fields=["status", "expires_at"])

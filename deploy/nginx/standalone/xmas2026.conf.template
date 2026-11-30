@@ -94,6 +94,11 @@ server {
         proxy_send_timeout 300s;
     }
 
+    # Backend → frontend cache цэвэрлэх дохио (apps/events/live.py) зөвхөн Docker сүлжээгээр. Гаднаас хаана.
+    location /xmas2026/internal/ {
+        return 404;
+    }
+
     location /xmas2026/django-admin/ {
         proxy_pass http://backend:8000;
         proxy_read_timeout 300s;

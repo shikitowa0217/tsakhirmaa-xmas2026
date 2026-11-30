@@ -1,6 +1,7 @@
 import Background from "@/components/Background";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
+import LiveUpdates from "@/components/LiveUpdates";
 import Snowfall from "@/components/Snowfall";
 import { getEvent } from "@/lib/eventServer";
 
@@ -13,6 +14,7 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
       <Header event={event} />
       {children}
       <Footer event={event} />
+      <LiveUpdates />
     </>
   );
 }

@@ -6,9 +6,16 @@ import { toEventInfo, type EventInfo } from "./event";
 
 // Landing-ийн хэд хэдэн хэсэг нэг өгөгдлийг ашиглах тул хүсэлтийг нэг удаа илгээнэ.
 let cache: Promise<EventData> | null = null;
+// Ачаалагдсан бүх useEvent — refreshEvent()-ээр шинэ өгөгдөл татуулна.
+const listeners = new Set<() => void>();
 
+/**
+ * Cache-ийг хаяж, нээлттэй байгаа бүх хэсгийг дахин татуулна (админ хадгалсны дараа,
+ * LiveUpdates шинэ хувилбар илрүүлэхэд). Татаж дуустал хуучин өгөгдөл харагдсаар байна.
+ */
 export function refreshEvent() {
   cache = null;
+  listeners.forEach((fn) => fn());
 }
 
 export function useEvent() {
@@ -17,15 +24,27 @@ export function useEvent() {
 
   useEffect(() => {
     let alive = true;
-    cache ??= api<EventData>("/event/");
-    cache
-      .then((d) => alive && setData(d))
-      .catch(() => {
-        cache = null;
-        if (alive) setError(true);
+    let loaded = false;
+    const load = () => {
+      const p = (cache ??= api<EventData>("/event/"));
+      p.then((d) => {
+        // Хуучин хүсэлтийн хариу шинийх дээр дарж бичихгүй.
+        if (alive && cache === p) {
+          loaded = true;
+          setData(d);
+          setError(false);
+        }
+      }).catch(() => {
+        if (cache === p) cache = null;
+        // Дахин татахад алдаа гарвал өмнөх өгөгдлөө харуулсаар байна.
+        if (alive && !loaded) setError(true);
       });
+    };
+    load();
+    listeners.add(load);
     return () => {
       alive = false;
+      listeners.delete(load);
     };
   }, []);
 

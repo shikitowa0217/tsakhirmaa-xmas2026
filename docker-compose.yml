@@ -15,6 +15,8 @@ x-backend: &backend
     MEDIA_ROOT: /app/media
     # Ая/бичлэгийг nginx дамжуулна (deploy/nginx/*/xmas2026.conf.template-ийн protected-media).
     MEDIA_X_ACCEL: "true"
+    # Админ хадгалахад сайтын cache-ийг шууд цэвэрлэнэ (apps/events/live.py).
+    FRONTEND_REVALIDATE_URL: http://frontend:3000/xmas2026/internal/revalidate
   extra_hosts:
     - "host.docker.internal:host-gateway"
   volumes:
@@ -40,6 +42,9 @@ services:
   frontend:
     build: ./frontend
     image: xmas2026-frontend
+    environment:
+      # Заавал биш — deploy/.env-д тавибал backend-ийнхтэй ижил байна (nginx /internal/-ийг гаднаас аль хэдийн хаадаг).
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
     restart: unless-stopped
 
   nginx:

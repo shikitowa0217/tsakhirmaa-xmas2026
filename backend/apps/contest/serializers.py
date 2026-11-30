@@ -140,10 +140,14 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
         contest = Contest.objects.select_for_update().get(pk=self.context["contest"].pk)
         if contest.is_full:
             raise serializers.ValidationError(f"Бүртгэл дүүрсэн байна ({contest.max_teams} баг).")
+        # validate() түгжээгүй шалгадаг тул давхар илгээсэн (double submit) хүсэлтийг энд дахин шалгана.
+        user = self.context["request"].user
+        if ContestRegistration.objects.filter(contest=contest, user=user).exclude(status="cancelled").exists():
+            raise serializers.ValidationError("Та энэ тэмцээнд бүртгүүлсэн байна.")
         # Хураамж = нэг гишүүний хураамж × гишүүдийн тоо. Бүртгүүлэх үед төлбөр шаардахгүй.
         registration = ContestRegistration.objects.create(
             contest=contest,
-            user=self.context["request"].user,
+            user=user,
             fee_per_member=contest.fee,
             amount_due=contest.fee * len(members),
             **validated_data,
