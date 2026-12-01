@@ -1,0 +1,77 @@
+.banner,
+.spacer {
+  --ticket-banner-h: 74px;
+}
+
+.spacer {
+  height: calc(var(--ticket-banner-h) + env(safe-area-inset-bottom));
+  flex-shrink: 0;
+}
+
+/* Дээрээс доош тод ногооноос бүдэг ногоон руу — шөнийн хөх дэвсгэрээс ялгарна */
+.banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  background: linear-gradient(
+    180deg,
+    rgba(63, 164, 95, 0.8) 0%,
+    rgba(42, 122, 78, 0.8) 45%,
+    rgba(28, 74, 60, 0.8) 100%
+  );
+  /* 80% тунгалаг — ард нь байгаа зүйл бүдэг харагдана */
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(160, 230, 170, 0.35);
+  box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.4);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Бичиг дээр, товч доор */
+.inner {
+  width: min(1400px, calc(100% - 32px));
+  margin: 0 auto;
+  min-height: var(--ticket-banner-h);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 0;
+}
+
+.title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  text-align: center;
+}
+
+.cta {
+  min-height: 0;
+  padding: 7px 20px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 -2px 0 var(--btn-dark);
+}
+
+@media (max-width: 560px) {
+  .banner,
+  .spacer {
+    --ticket-banner-h: 70px;
+  }
+  .title {
+    font-size: 0.75rem;
+  }
+  .cta {
+    padding: 6px 16px;
+    font-size: 0.8rem;
+  }
+}

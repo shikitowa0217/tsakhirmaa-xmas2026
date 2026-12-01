@@ -69,7 +69,7 @@ export default async function EventIntro() {
         </p>
         <div className={styles.actions}>
           <Link href="/tickets" className="btn btn-primary">Тасалбар захиалах</Link>
-          <Link href="/contest/cosplay" className="btn btn-ghost">Тэмцээнд бүртгүүлэх</Link>
+          <Link href="/contest/cosplay" className="btn btn-ghost">Косплэй тэмцээнд бүртгүүлэх</Link>
         </div>
       </div>
 

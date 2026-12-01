@@ -116,7 +116,6 @@ export const CONTACT = {
 export const ABOUT_ENABLED = false;
 
 export const NAV = [
-  { href: "/tickets", label: "Тасалбар" },
   { href: "/contest/cosplay", label: "Косплей тэмцээн" },
   { href: "/#program", label: "Хөтөлбөр" },
   { href: "/#venue", label: "Байршил" },
