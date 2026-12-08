@@ -66,6 +66,25 @@ class MyContestRegistrationsView(APIView):
         return Response([FORM_SERIALIZERS[r.contest.form_type](r).data for r in regs])
 
 
+class MyContestRegistrationUpdateView(generics.UpdateAPIView):
+    """Оролцогч бүртгэлийн хугацаанд өөрийн бүртгэлийн мэдээллийг (баг, холбоо барих, гишүүд) засна."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    # Зөвхөн PUT: PATCH-д nested гишүүдийн заавал талбарууд шалгагдахгүй.
+    http_method_names = ["put", "options"]
+
+    def get_queryset(self):
+        return _registrations().filter(user=self.request.user)
+
+    def get_object(self):
+        if not hasattr(self, "_object"):
+            self._object = super().get_object()
+        return self._object
+
+    def get_serializer_class(self):
+        return FORM_SERIALIZERS[self.get_object().contest.form_type]
+
+
 class SharedRegistrationView(APIView):
     """Багийн ахлагчийн хуваалцсан холбоосоор бүртгэл, төлбөрийн мэдээллийг нэвтрэхгүйгээр харна."""
 

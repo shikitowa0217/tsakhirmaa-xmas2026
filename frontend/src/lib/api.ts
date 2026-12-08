@@ -143,10 +143,12 @@ export type ContestRegistration = {
   created_at: string;
   /** Багийн гишүүдэд хуваалцах холбоосын токен (зөвхөн эзэмшигчид) */
   share_token: string;
+  /** Бүртгэлийн хугацаанд оролцогч мэдээллээ засаж болох эсэх */
+  can_edit: boolean;
 };
 
 /** Хуваалцах холбоосоор (нэвтрэхгүйгээр) харах бүртгэл — холбоо барих мэдээлэл, файлын нэргүй. */
-export type SharedRegistration = Omit<ContestRegistration, "id" | "contact_email" | "contact_phone" | "share_token" | "materials"> & {
+export type SharedRegistration = Omit<ContestRegistration, "id" | "contact_email" | "contact_phone" | "share_token" | "can_edit" | "materials"> & {
   materials: Pick<MaterialsInfo, "status" | "status_label" | "deadline">;
 };
 

@@ -136,6 +136,11 @@
   background: rgba(244, 247, 251, 0.14);
 }
 
+.count:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .countActive,
 .countActive:hover {
   background: var(--btn);
@@ -211,6 +216,8 @@
 
 .submit {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   justify-content: flex-end;
   padding-top: 8px;
   border-top: 1px solid var(--line);

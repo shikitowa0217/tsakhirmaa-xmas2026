@@ -490,6 +490,77 @@ class TeamPaymentTests(BaseCase):
         self.assertEqual(res.unmatched, 1)
 
 
+class RegistrationEditTests(BaseCase):
+    def edit(self, reg, **changes):
+        body = {k: reg[k] for k in ("team_name", "contact_email", "contact_phone", "member_count", "members")}
+        body.update(changes)
+        return self.client.put(f"{API}/contest/registrations/{reg['id']}/", body, format="json")
+
+    def test_owner_edits_details_and_member_count_recalculates_fee(self):
+        reg = self.contest(3).json()
+        self.assertTrue(reg["can_edit"])
+        members = [{"name": f"Шинэ{i}", "character": f"Баатар{i}", "fandom": "Bleach"} for i in range(4)]
+        r = self.edit(reg, team_name="Ice Team", contact_phone="88114455", member_count=4, members=members)
+        self.assertEqual(r.status_code, 200, r.content)
+        data = r.json()
+        self.assertEqual((data["team_name"], data["contact_phone"], data["amount_due"]), ("Ice Team", "88114455", 200000))
+        self.assertEqual([m["name"] for m in data["members"]], ["Шинэ0", "Шинэ1", "Шинэ2", "Шинэ3"])
+        self.assertEqual(data["payment_code"], reg["payment_code"])
+
+    def test_member_count_must_match_members(self):
+        reg = self.contest(3).json()
+        r = self.edit(reg, member_count=4)
+        self.assertEqual(r.status_code, 400)
+
+    def test_paid_registration_keeps_member_count(self):
+        reg = self.contest(3).json()
+        ContestRegistration.objects.filter(pk=reg["id"]).update(status="paid")
+        r = self.edit(reg, member_count=3, members=[dict(m, character="Өөр") for m in reg["members"]])
+        self.assertEqual(r.status_code, 200, r.content)
+        extra = reg["members"] + [{"name": "Х", "character": "Y", "fandom": "Z"}]
+        r = self.edit(reg, member_count=4, members=extra)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("member_count", r.json())
+
+    def test_decreasing_members_settles_when_already_covered(self):
+        reg = self.contest(4).json()
+        ContestRegistration.objects.filter(pk=reg["id"]).update(amount_due=200000)
+        code = reg["payment_code"]
+        import_statement(parse_statement(make_statement([("2026-12-01 10:00:00", 150000, 0, "", code)]), ACCOUNT), file_name="p.xlsx")
+        r = self.edit(reg, member_count=3, members=reg["members"][:3])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()["status"], r.json()["remaining_amount"]), ("paid", 0))
+
+    def test_cannot_edit_after_registration_deadline(self):
+        reg = self.contest(3).json()
+        Contest.objects.filter(pk=self.cosplay.pk).update(registration_deadline=timezone.now() - timedelta(minutes=1))
+        self.assertFalse(self.client.get(f"{API}/contest/my/").json()[0]["can_edit"])
+        self.assertEqual(self.edit(reg, team_name="Late").status_code, 400)
+
+    def test_edit_still_allowed_when_contest_is_full(self):
+        reg = self.contest(3).json()
+        Contest.objects.filter(pk=self.cosplay.pk).update(max_teams=1)
+        self.assertEqual(self.edit(reg, team_name="Full Team").status_code, 200)
+
+    def test_cannot_take_another_teams_name_or_edit_others(self):
+        reg = self.contest(3).json()
+        other = APIClient()
+        other.force_authenticate(User.objects.create_user("o9@gmail.com", "88009911", "Str0ng-pass!"))
+        r = other.post(f"{API}/contest/cosplay/registrations/", {
+            "team_name": "Other Team", "contact_email": "o9@gmail.com", "contact_phone": "88009911", "member_count": 3,
+            "members": [{"name": f"Бусад{i}", "character": f"Өөр{i}", "fandom": "One Piece"} for i in range(3)],
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(self.edit(reg, team_name="other team").status_code, 400)
+        self.assertEqual(other.put(f"{API}/contest/registrations/{reg['id']}/", {}, format="json").status_code, 404)
+        self.assertEqual(self.client.patch(f"{API}/contest/registrations/{reg['id']}/", {}, format="json").status_code, 405)
+
+    def test_shared_link_hides_can_edit(self):
+        reg = self.contest(3).json()
+        data = APIClient().get(f"{API}/contest/team/{reg['share_token']}/").json()
+        self.assertNotIn("can_edit", data)
+
+
 class MaterialsTests(BaseCase):
     def setUp(self):
         super().setUp()

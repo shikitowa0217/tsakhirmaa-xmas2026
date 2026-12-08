@@ -59,6 +59,11 @@ export default function RegistrationDetail({ slug }: { slug: string }) {
           </div>
           <span className={`${d.badge} ${reg.status === "paid" ? d.good : d.warning}`}>{reg.status_label}</span>
         </div>
+        {reg.can_edit && (
+          <Link href={`/contest/${slug}/registration/edit`} className="btn btn-ghost" style={{ alignSelf: "flex-start" }}>
+            Мэдээлэл засах
+          </Link>
+        )}
       </div>
 
       <ShareLink slug={slug} token={reg.share_token} />

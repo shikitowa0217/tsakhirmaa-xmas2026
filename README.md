@@ -95,6 +95,7 @@ location /xmas2026         { proxy_pass http://127.0.0.1:3000; proxy_set_header 
 | GET | `/xmas2026/api/contest/` | Тэмцээнүүдийн жагсаалт (хураамж, бүртгэл нээлттэй эсэх) |
 | POST | `/xmas2026/api/contest/<slug>/registrations/` | Тэмцээнд бүртгүүлэх (маягт нь тэмцээний төрлөөс хамаарна, ж: `cosplay`) |
 | GET | `/xmas2026/api/contest/my/` | Миний бүртгэлүүд |
+| PUT | `/xmas2026/api/contest/registrations/<id>/` | Өөрийн бүртгэлийг засах (бүртгэлийн хугацаанд; төлбөр баталгаажсан бол гишүүдийн тоо өөрчлөгдөхгүй) |
 
 ## Төлбөр баталгаажуулалт
 

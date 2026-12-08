@@ -22,7 +22,7 @@ def _norm(text: str) -> str:
     return re.sub(r"[\W_]+", "", (text or "").casefold())
 
 
-def find_duplicate(contest, attrs) -> ContestRegistration | None:
+def find_duplicate(contest, attrs, exclude=None) -> ContestRegistration | None:
     """Ижил баг өөр хэн нэгний нэрээр давхар бүртгүүлж байгаа эсэх.
 
     Давхардал гэж үзэх: багийн нэр ижил, холбоо барих утас ижил, эсвэл гишүүдийн тоо ижил бөгөөд
@@ -38,6 +38,8 @@ def find_duplicate(contest, attrs) -> ContestRegistration | None:
         .exclude(status="cancelled")
         .prefetch_related("members")
     )
+    if exclude is not None:
+        active = active.exclude(pk=exclude.pk)
     for reg in active:
         if _norm(reg.team_name) == name or reg.contact_phone == attrs["contact_phone"]:
             return reg
@@ -49,6 +51,23 @@ def find_duplicate(contest, attrs) -> ContestRegistration | None:
         if same_roles >= threshold or same_names >= threshold:
             return reg
     return None
+
+
+EDIT_CLOSED_MESSAGE = "Бүртгэлийн хугацаа дууссан тул мэдээллээ засах боломжгүй. Зохион байгуулагчтай холбогдоно уу."
+
+
+def can_edit(reg) -> bool:
+    """Оролцогч бүртгэлийн хугацаанд (бүртгэл нээлттэй, эцсийн хугацаа өнгөрөөгүй) мэдээллээ засаж болно."""
+    contest = reg.contest
+    return (
+        reg.status != "cancelled"
+        and contest.registration_open
+        and not (contest.registration_deadline and timezone.now() > contest.registration_deadline)
+    )
+
+
+def _registrations_qs():
+    return ContestRegistration.objects.select_related("contest").prefetch_related("members", "payments", "files")
 
 
 class ContestSerializer(serializers.ModelSerializer):
@@ -88,6 +107,7 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
     covered_members = serializers.IntegerField(read_only=True)
     bank = serializers.SerializerMethodField()
     materials = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
 
     class Meta:
         model = ContestRegistration
@@ -95,12 +115,15 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
             "id", "contest", "contest_slug", "team_name", "contact_email", "contact_phone", "member_count", "members",
             "performance_seconds", "performance_label", "payment_code", "fee_per_member", "amount_due",
             "paid_amount", "remaining_amount", "covered_members", "status", "status_label", "bank", "materials", "created_at",
-            "share_token",
+            "share_token", "can_edit",
         ]
         read_only_fields = ["id", "payment_code", "fee_per_member", "amount_due", "status", "created_at", "share_token"]
 
     def get_bank(self, obj):
         return bank_info()
+
+    def get_can_edit(self, obj):
+        return can_edit(obj)
 
     def get_materials(self, obj):
         return {
@@ -122,6 +145,8 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
         return value.strip()
 
     def validate(self, attrs):
+        if self.instance is not None:
+            return self._validate_update(attrs)
         contest = self.context["contest"]
         if contest.is_full:
             raise serializers.ValidationError(f"Бүртгэл дүүрсэн байна ({contest.max_teams} баг).")
@@ -136,6 +161,44 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
         if find_duplicate(contest, attrs):
             raise serializers.ValidationError(DUPLICATE_MESSAGE)
         return attrs
+
+    def _validate_update(self, attrs):
+        reg = self.instance
+        if not can_edit(reg):
+            raise serializers.ValidationError(EDIT_CLOSED_MESSAGE)
+        # PUT: бүх талбар ирнэ (views.MyContestRegistrationUpdateView).
+        count, members = attrs["member_count"], attrs["members"]
+        if len(members) != count or count > MAX_MEMBERS:
+            raise serializers.ValidationError({"members": f"{count} гишүүний мэдээлэл оруулна уу."})
+        # Төлбөр нь баталгаажсан бол дүн өөрчлөгдөхгүйн тулд гишүүдийн тоог солихгүй.
+        if count != reg.member_count and reg.status == "paid" and reg.fee_per_member:
+            raise serializers.ValidationError({
+                "member_count": "Төлбөр баталгаажсан тул гишүүдийн тоог өөрчлөх боломжгүй. Зохион байгуулагчтай холбогдоно уу."
+            })
+        if find_duplicate(reg.contest, attrs, exclude=reg):
+            raise serializers.ValidationError(DUPLICATE_MESSAGE)
+        return attrs
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        members = validated_data.pop("members", None)
+        reg = ContestRegistration.objects.select_for_update().get(pk=instance.pk)
+        if not can_edit(reg):
+            raise serializers.ValidationError(EDIT_CLOSED_MESSAGE)
+        for field, value in validated_data.items():
+            setattr(reg, field, value)
+        if members is not None:
+            reg.members.all().delete()
+            ContestMember.objects.bulk_create(
+                ContestMember(registration=reg, position=i, **m) for i, m in enumerate(members)
+            )
+        # Гишүүдийн тоо өөрчлөгдвөл хураамжийг дахин бодож, орсон төлбөрөөр хаагдвал баталгаажуулна.
+        reg.amount_due = reg.fee_per_member * reg.member_count
+        if reg.status == "pending" and reg.paid_amount >= reg.amount_due:
+            reg.status = "paid"
+            reg.paid_at = timezone.now()
+        reg.save()
+        return _registrations_qs().get(pk=reg.pk)
 
     @transaction.atomic
     def create(self, validated_data):
@@ -172,7 +235,7 @@ def shared_registration_data(reg) -> dict:
     Багийн гишүүд, төлбөр, данс харагдана. Ахлагчийн холбоо барих мэдээлэл, файлын нэр, токен харагдахгүй.
     """
     data = FORM_SERIALIZERS[reg.contest.form_type](reg).data
-    for key in ("id", "contact_email", "contact_phone", "share_token"):
+    for key in ("id", "contact_email", "contact_phone", "share_token", "can_edit"):
         data.pop(key, None)
     m = data["materials"]
     data["materials"] = {"status": m["status"], "status_label": m["status_label"], "deadline": m["deadline"]}

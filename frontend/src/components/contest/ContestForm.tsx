@@ -29,7 +29,8 @@ function resize(members: Member[], count: number): Member[] {
   return Array.from({ length: count }, (_, i) => members[i] ?? emptyMember());
 }
 
-export default function ContestForm({ slug }: { slug: string }) {
+/** Шинээр бүртгүүлэх, эсвэл `edit` үед өөрийн бүртгэлийн мэдээллийг засах маягт. */
+export default function ContestForm({ slug, edit = false }: { slug: string; edit?: boolean }) {
   const { user, ready, openAuth, authApi } = useAuth();
   const router = useRouter();
   const mine = useMyRegistration(slug);
@@ -45,6 +46,18 @@ export default function ContestForm({ slug }: { slug: string }) {
 
   const [errors, setErrors] = useState<ApiErrors>({});
   const [submitting, setSubmitting] = useState(false);
+
+  // Засах үед одоогийн бүртгэлийн мэдээллээр нэг удаа бөглөнө.
+  const existing = edit ? mine.registration : null;
+  const [prefilledId, setPrefilledId] = useState<number | null>(null);
+  if (existing && prefilledId !== existing.id) {
+    setPrefilledId(existing.id);
+    setTeamName(existing.team_name);
+    setEmail(existing.contact_email);
+    setPhone(existing.contact_phone);
+    setCount(existing.member_count);
+    setMembers(existing.members.map(({ name, character, fandom }) => ({ name, character, fandom })));
+  }
 
   useEffect(() => {
     api<Contest[]>("/contest/")
@@ -72,8 +85,9 @@ export default function ContestForm({ slug }: { slug: string }) {
     setSubmitting(true);
     setErrors({});
     try {
-      await authApi<ContestRegistration>(`/contest/${slug}/registrations/`, {
-        method: "POST",
+      const url = existing ? `/contest/registrations/${existing.id}/` : `/contest/${slug}/registrations/`;
+      await authApi<ContestRegistration>(url, {
+        method: existing ? "PUT" : "POST",
         body: JSON.stringify({
           team_name: teamName,
           contact_email: email,
@@ -98,7 +112,46 @@ export default function ContestForm({ slug }: { slug: string }) {
   if (loadError) return <Notice title="Алдаа" text={loadError} />;
   if (!contest || !ready) return <div className={styles.card}>Ачаалж байна...</div>;
   if (user && !mine.loaded) return <div className={styles.card}>Ачаалж байна...</div>;
-  if (mine.registration) {
+  if (edit && !user) {
+    return (
+      <div className={styles.card}>
+        <p className={styles.closed}>Бүртгэлээ засахын тулд нэвтэрнэ үү.</p>
+        <div className={styles.authActions}>
+          <button type="button" className="btn btn-primary" onClick={() => openAuth("login")}>
+            Нэвтрэх
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (edit && !existing) {
+    return (
+      <div className={styles.card}>
+        <p className={styles.closed}>Та энэ тэмцээнд бүртгүүлээгүй байна.</p>
+        <Link href={`/contest/${slug}`} className="btn btn-ghost">← Тэмцээний хуудас</Link>
+      </div>
+    );
+  }
+  if (existing && !existing.can_edit) {
+    return (
+      <div className={styles.card}>
+        <div className={styles.head}>
+          <span className={styles.eyebrow}>{contest.name}</span>
+          <h1>Засах боломжгүй</h1>
+        </div>
+        <p className={styles.closed}>
+          Бүртгэлийн хугацаа дууссан тул мэдээллээ засах боломжгүй. Өөрчлөлт хийх шаардлагатай бол зохион байгуулагчтай
+          холбогдоно уу.
+        </p>
+        <div className={styles.authActions}>
+          <Link href={`/contest/${slug}/registration`} className="btn btn-primary">
+            Бүртгэл
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  if (mine.registration && !edit) {
     return (
       <div className={styles.card}>
         <div className={styles.head}>
@@ -115,7 +168,18 @@ export default function ContestForm({ slug }: { slug: string }) {
     );
   }
 
-  const header = (
+  // Засахад бүртгүүлэх үеийн хураамж хэрэглэгдэнэ.
+  const fee = existing ? existing.fee_per_member : contest.fee;
+  // Төлбөр баталгаажсан бол гишүүдийн тоог өөрчлөхгүй (backend мөн шалгана).
+  const countLocked = !!existing && existing.status === "paid" && existing.fee_per_member > 0;
+
+  const header = existing ? (
+    <div className={styles.head}>
+      <span className={styles.eyebrow}>{contest.name}</span>
+      <h1>Бүртгэлийн мэдээлэл засах</h1>
+      <p className={styles.fee}>«{existing.team_name}» баг</p>
+    </div>
+  ) : (
     <div className={styles.head}>
       <span className={styles.eyebrow}>Тэмцээнд бүртгүүлэх</span>
       <h1>{contest.name}</h1>
@@ -127,7 +191,7 @@ export default function ContestForm({ slug }: { slug: string }) {
     </div>
   );
 
-  if (!contest.is_accepting) {
+  if (!existing && !contest.is_accepting) {
     return (
       <div className={styles.card}>
         {header}
@@ -204,6 +268,7 @@ export default function ContestForm({ slug }: { slug: string }) {
               role="radio"
               aria-checked={count === n}
               className={`${styles.count} ${count === n ? styles.countActive : ""}`}
+              disabled={countLocked && count !== n}
               onClick={() => chooseCount(n)}
             >
               {n}
@@ -213,6 +278,11 @@ export default function ContestForm({ slug }: { slug: string }) {
         <p className={styles.duration}>
           Үзүүлбэрийн урт: <strong>{PERFORMANCE[count]}</strong>
         </p>
+        {countLocked && (
+          <p className={styles.contactNote} role="note">
+            Төлбөр баталгаажсан тул гишүүдийн тоог өөрчлөх боломжгүй. Гишүүдийн нэр, дүр, фандомыг засаж болно.
+          </p>
+        )}
         <FormError>{errorText(errors.member_count)}</FormError>
       </fieldset>
 
@@ -240,6 +310,19 @@ export default function ContestForm({ slug }: { slug: string }) {
         </ol>
       </fieldset>
 
+      {existing ? (
+        fee > 0 && (
+          <div className={styles.notice} role="note">
+            <strong>Анхааруулга</strong>
+            <ul>
+              <li>
+                Бүртгэлийн хураамж: {money(fee)} × {members.length} гишүүн = <strong>{money(fee * members.length)}</strong>.
+                {members.length !== existing.member_count && " Гишүүдийн тоо өөрчлөгдвөл нийт төлөх дүн мөн өөрчлөгдөнө."}
+              </li>
+            </ul>
+          </div>
+        )
+      ) : (
       <div className={styles.notice} role="note">
         <strong>Анхааруулга</strong>
         <ul>
@@ -260,12 +343,18 @@ export default function ContestForm({ slug }: { slug: string }) {
           <li>Төлбөрийн код, дансны мэдээлэл болон бүртгэлийн явцаа «Миний бүртгэл» хэсгээс харна.</li>
         </ul>
       </div>
+      )}
 
       <FormError>{generalError}</FormError>
 
       <div className={styles.submit}>
+        {existing && (
+          <Link href={`/contest/${slug}/registration`} className="btn btn-ghost">
+            Болих
+          </Link>
+        )}
         <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? "Илгээж байна..." : "Бүртгүүлэх"}
+          {submitting ? "Илгээж байна..." : existing ? "Хадгалах" : "Бүртгүүлэх"}
         </button>
       </div>
     </form>
