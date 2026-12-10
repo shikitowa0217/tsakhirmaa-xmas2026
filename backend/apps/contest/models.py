@@ -35,6 +35,8 @@ class FormType(models.TextChoices):
     """Тэмцээн бүр өөрийн бүртгэлийн маягттай. Шинэ төрлийн тэмцээн нэмэхэд энд маягт нэмнэ."""
 
     COSPLAY_TEAM = "cosplay_team", "Косплей (багийн) маягт"
+    # Карт тоглоом, дууны тэмцээн гэх мэт: сайт дээр зөвхөн удирдамж нь зарлагдана, бүртгэл сайтаар авахгүй.
+    ANNOUNCEMENT = "announcement", "Зөвхөн удирдамж (сайтаар бүртгэхгүй)"
 
 
 class Contest(models.Model):
@@ -75,6 +77,11 @@ class Contest(models.Model):
         return effective_rules(self.rules)
 
     @property
+    def has_registration(self) -> bool:
+        """Сайтаар бүртгэл авдаг эсэх (зөвхөн удирдамж зарласан тэмцээнд үгүй)."""
+        return self.form_type != FormType.ANNOUNCEMENT
+
+    @property
     def active_teams(self) -> int:
         return self.registrations.exclude(status="cancelled").count()
 
@@ -87,7 +94,8 @@ class Contest(models.Model):
         from django.utils import timezone
 
         return (
-            self.registration_open
+            self.has_registration
+            and self.registration_open
             and not (self.registration_deadline and timezone.now() > self.registration_deadline)
             and not self.is_full
         )

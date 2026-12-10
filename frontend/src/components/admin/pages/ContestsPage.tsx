@@ -30,6 +30,12 @@ type Contest = {
   state: { code: "open" | "closed" | "expired" | "hidden"; label: string; hint: string };
 };
 
+// Backend apps/contest/models.py FormType-тэй ижил.
+const FORM_TYPES = [
+  { value: "cosplay_team", label: "Косплей (багийн) маягт" },
+  { value: "announcement", label: "Зөвхөн удирдамж (сайтаар бүртгэхгүй)" },
+];
+
 const STATE_TONE: Record<Contest["state"]["code"], string> = {
   open: "paid",
   closed: "cancelled",
@@ -191,6 +197,7 @@ function ContestSummary({ contest, onEdit, onRegistrations }: { contest: Contest
 function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => void }) {
   const { authApi } = useAuth();
   const [form, setForm] = useState({
+    form_type: contest.form_type,
     fee: String(contest.fee),
     registration_open: contest.registration_open,
     registration_deadline: toLocalInput(contest.registration_deadline),
@@ -208,6 +215,7 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
       await authApi(`/admin/contests/${contest.id}/`, {
         method: "PATCH",
         body: JSON.stringify({
+          form_type: form.form_type,
           fee: Number(form.fee || 0),
           registration_open: form.registration_open,
           registration_deadline: fromLocalInput(form.registration_deadline),
@@ -229,6 +237,22 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
     <div className={a.card}>
       <ContestHeader contest={contest} />
       <div className={a.form}>
+        <label>
+          Төрөл
+          <select
+            className={a.input}
+            value={form.form_type}
+            disabled={contest.registered > 0}
+            title={contest.registered > 0 ? "Бүртгэлтэй тэмцээний төрлийг солих боломжгүй" : undefined}
+            onChange={(e) => setForm({ ...form, form_type: e.target.value })}
+          >
+            {FORM_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           Хураамж, нэг гишүүнд (₮)
           <input
@@ -303,7 +327,7 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
 
 function NewContest({ onDone }: { onDone: () => void }) {
   const { authApi } = useAuth();
-  const [form, setForm] = useState({ name: "", slug: "", fee: "0" });
+  const [form, setForm] = useState({ name: "", slug: "", fee: "0", form_type: "announcement" });
   const [error, setError] = useState("");
 
   const submit = async () => {
@@ -311,7 +335,7 @@ function NewContest({ onDone }: { onDone: () => void }) {
     try {
       await authApi("/admin/contests/", {
         method: "POST",
-        body: JSON.stringify({ ...form, fee: Number(form.fee || 0), form_type: "cosplay_team", registration_open: false }),
+        body: JSON.stringify({ ...form, fee: Number(form.fee || 0), registration_open: false }),
       });
       onDone();
     } catch (e) {
@@ -331,6 +355,20 @@ function NewContest({ onDone }: { onDone: () => void }) {
           <input className={a.input} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
         </label>
         <label>
+          Төрөл
+          <select
+            className={a.input}
+            value={form.form_type}
+            onChange={(e) => setForm({ ...form, form_type: e.target.value })}
+          >
+            {FORM_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           Хураамж (₮)
           <input
             className={a.input}
@@ -347,7 +385,8 @@ function NewContest({ onDone }: { onDone: () => void }) {
         </div>
       </div>
       <p className={a.muted} style={{ marginTop: 10, fontSize: "0.82rem" }}>
-        Одоогоор зөвхөн «Косплей (багийн)» маягт байгаа. Шинэ тэмцээн хаалттай үүснэ.
+        Карт тоглоом, дуу гэх мэт сайтаар бүртгэл авахгүй тэмцээнд «Зөвхөн удирдамж»-ийг сонгоно — сайтад
+        косплейн багийн мэдээлэл (гишүүд, үзүүлбэрийн хугацаа) харагдахгүй. Шинэ тэмцээн хаалттай үүснэ.
       </p>
       {error && <p className={a.error}>{error}</p>}
     </div>

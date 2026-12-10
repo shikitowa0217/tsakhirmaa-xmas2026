@@ -7,15 +7,16 @@ import { useEventInfo } from "@/lib/useEvent";
 import { dateOnly, money } from "@/lib/format";
 import { criteriaRows, totalPoints } from "@/lib/criteria";
 import { slotsLabel } from "@/lib/materials";
-import r from "./CosplayRules.module.css";
+import r from "./ContestGuide.module.css";
 
 /*
- * Багийн косплей тэмцээний удирдамж (Cosplay-X.docx) — вэб хуудасны хэлбэрээр.
+ * Тэмцээний удирдамж — вэб хуудасны хэлбэрээр (косплей, карт тоглоом, дуу гэх мэт бүх тэмцээнд).
  * Текст, шалгуур, шагнал (contest.rules), хураамж, багийн тоо, хугацааг зөвхөн админ панелын тохиргооноос
- * авна; хоосон хэсэг харагдахгүй. Үзүүлбэрийн хугацаа бүртгэлийн логиктой холбоотой тул энд тогтмол.
+ * авна; хоосон хэсэг харагдахгүй. Багийн гишүүд (3–7), үзүүлбэрийн хугацаа нь косплей (багийн) маягтын
+ * бүртгэлийн логиктой холбоотой тул зөвхөн тэр маягттай тэмцээнд харагдана.
  */
 
-// Удирдамжийн дагуу — backend-ийн PERFORMANCE_LABELS-тэй ижил.
+// Косплей (багийн) маягтын дагуу — backend-ийн PERFORMANCE_LABELS-тэй ижил.
 const DURATIONS = [
   { members: 3, time: "2:00" },
   { members: 4, time: "3:00" },
@@ -70,10 +71,14 @@ function Section({ eyebrow, title, children }: { eyebrow: string; title: string;
   );
 }
 
-export default function CosplayRules({ contest }: { contest: Contest }) {
+export default function ContestGuide({ contest }: { contest: Contest }) {
   const [now] = useState(() => Date.now());
   const event = useEventInfo() ?? FALLBACK_EVENT;
   const rules = contest.rules;
+  // Косплей (багийн) маягт — гишүүдийн тоо, үзүүлбэрийн хугацаа, гишүүн тус бүрийн хураамжтай.
+  const team = contest.form_type === "cosplay_team";
+  // Сайтаар бүртгэл авахгүй тэмцээнд (зөвхөн удирдамж) материал байршуулах алхам байхгүй.
+  const slots = contest.form_type === "announcement" ? [] : contest.material_slots;
   const prizes = podiumOrder(rules.prizes);
   const criteria = criteriaRows(rules.criteria);
   const total = totalPoints(rules.criteria);
@@ -81,18 +86,21 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
   const timeline = [
     {
       date: contest.registration_deadline,
-      title: "Бүртгэл, хураамж",
-      text: "Гишүүн бүрийн хураамжийг шилжүүлснээр бүртгэл баталгаажна.",
+      title: team ? "Бүртгэл, хураамж" : "Бүртгэл хаагдана",
+      text: team ? "Гишүүн бүрийн хураамжийг шилжүүлснээр бүртгэл баталгаажна." : "",
     },
     {
-      date: contest.material_slots.length > 0 ? contest.materials_deadline : null,
-      title: slotsLabel(contest.material_slots),
+      date: slots.length > 0 ? contest.materials_deadline : null,
+      title: slotsLabel(slots),
       text: "Сайтын «Бүртгэл» хэсэгт байршуулна.",
     },
     {
       date: event.startsAt,
       title: "Тэмцээн",
-      text: event.venueTBA ? "Тайзны үзүүлбэр" : `${event.venue} · тайзны үзүүлбэр`,
+      // Косплей: өмнөх шигээ «Тайзны үзүүлбэр»; бусад тэмцээнд байршил, хэлбэр (админы тохиргоо).
+      text: team
+        ? event.venueTBA ? "Тайзны үзүүлбэр" : `${event.venue} · тайзны үзүүлбэр`
+        : [event.venueTBA ? "" : event.venue, rules.format_title].filter(Boolean).join(" · "),
       always: true,
     },
   ]
@@ -116,18 +124,22 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
           <strong>{event.dateLabel}</strong>
           {!event.venueTBA && <small>{event.venue}</small>}
         </div>
-        <div className={r.fact}>
-          <span className={r.factIcon}>{ICONS.team}</span>
-          <span className={r.factLabel}>Баг</span>
-          <strong>3–7 гишүүн</strong>
-          <small>{contest.max_teams ? `Нийт ${contest.max_teams} баг` : "Багийн тоо хязгааргүй"}</small>
-        </div>
-        <div className={r.fact}>
-          <span className={r.factIcon}>{ICONS.coin}</span>
-          <span className={r.factLabel}>Бүртгэлийн хураамж</span>
-          <strong>{contest.fee > 0 ? money(contest.fee) : "Тун удахгүй"}</strong>
-          <small>гишүүн тус бүрээс</small>
-        </div>
+        {team && (
+          <div className={r.fact}>
+            <span className={r.factIcon}>{ICONS.team}</span>
+            <span className={r.factLabel}>Баг</span>
+            <strong>3–7 гишүүн</strong>
+            <small>{contest.max_teams ? `Нийт ${contest.max_teams} баг` : "Багийн тоо хязгааргүй"}</small>
+          </div>
+        )}
+        {(team || contest.fee > 0) && (
+          <div className={r.fact}>
+            <span className={r.factIcon}>{ICONS.coin}</span>
+            <span className={r.factLabel}>{team ? "Бүртгэлийн хураамж" : "Оролцооны хураамж"}</span>
+            <strong>{contest.fee > 0 ? money(contest.fee) : "Тун удахгүй"}</strong>
+            {team && <small>гишүүн тус бүрээс</small>}
+          </div>
+        )}
         {(rules.format_title || rules.format_sub) && (
           <div className={r.fact}>
             <span className={r.factIcon}>{ICONS.stage}</span>
@@ -147,7 +159,7 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
                 <span className={r.dot} aria-hidden="true" />
                 <span className={r.when}>{t.date ? dateOnly(t.date) : SOON}</span>
                 <strong>{t.title}</strong>
-                <span className={r.muted}>{t.text}</span>
+                {t.text && <span className={r.muted}>{t.text}</span>}
                 {past && <span className={r.pastTag}>Өнгөрсөн</span>}
               </li>
             );
@@ -155,17 +167,20 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
         </ol>
       </Section>
 
-      <Section eyebrow="Үзүүлбэр" title="Үзүүлбэрийн хугацаа">
-        <div className={r.durations}>
-          {DURATIONS.map((d) => (
-            <div key={d.members} className={r.duration}>
-              <strong>{d.time}</strong>
-              <span>{d.members} гишүүн</span>
-            </div>
-          ))}
-        </div>
-      </Section>
+      {team && (
+        <Section eyebrow="Үзүүлбэр" title="Үзүүлбэрийн хугацаа">
+          <div className={r.durations}>
+            {DURATIONS.map((d) => (
+              <div key={d.members} className={r.duration}>
+                <strong>{d.time}</strong>
+                <span>{d.members} гишүүн</span>
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
 
+      {(rules.requirements.length > 0 || slots.length > 0) && (
       <Section eyebrow="Шаардлага" title="Анхаарах зүйлс">
         <ul className={r.checks}>
           {rules.requirements.map((req) => (
@@ -175,11 +190,11 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
             </li>
           ))}
           {/* Материалын нэрс, хугацаа тохиргооноос автоматаар */}
-          {contest.material_slots.length > 0 && (
+          {slots.length > 0 && (
             <li>
               <span>{ICONS.check}</span>
               <p>
-                <strong>Материал</strong> ({slotsLabel(contest.material_slots)})
+                <strong>Материал</strong> ({slotsLabel(slots)})
                 {contest.materials_deadline ? ` — ${dateOnly(contest.materials_deadline)}-ны дотор` : ""} сайтын
                 «Бүртгэл» хэсэгт байршуулна.
               </p>
@@ -187,6 +202,7 @@ export default function CosplayRules({ contest }: { contest: Contest }) {
           )}
         </ul>
       </Section>
+      )}
 
       {(criteria.length > 0 || rules.scoring_note) && (
         <Section eyebrow="Шүүлт" title="Шүүлтийн шалгуур">

@@ -5,7 +5,7 @@ import type { ContestRegistration } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money } from "@/lib/format";
 import styles from "./Contest.module.css";
-import CosplayRules from "./CosplayRules";
+import ContestGuide from "./ContestGuide";
 import { useContest, useMyRegistration } from "./useContest";
 
 
@@ -52,6 +52,8 @@ export default function ContestOverview({ slug }: { slug: string }) {
 
   if (error) return <div className={styles.card}>{error}</div>;
   if (!contest) return <div className={styles.card}>Ачаалж байна...</div>;
+  // «Зөвхөн удирдамж» тэмцээн (карт тоглоом, дуу гэх мэт) — сайтаар бүртгэл авахгүй, төлөв харуулахгүй.
+  const registers = contest.form_type !== "announcement";
 
   return (
     <>
@@ -61,12 +63,12 @@ export default function ContestOverview({ slug }: { slug: string }) {
             <span className={styles.eyebrow}>Тэмцээн</span>
             <h1>{contest.name}</h1>
           </div>
-          {loaded && registration && (
+          {registers && loaded && registration && (
             <Link href={`/contest/${slug}/registration`} className="btn btn-primary">
               Бүртгэл
             </Link>
           )}
-          {loaded && !registration && contest.is_accepting && (
+          {registers && loaded && !registration && contest.is_accepting && (
             user ? (
               <Link href={`/contest/${slug}/register`} className="btn btn-primary">
                 {cancelled ? "Дахин бүртгүүлэх" : "Бүртгүүлэх"}
@@ -79,8 +81,8 @@ export default function ContestOverview({ slug }: { slug: string }) {
           )}
         </div>
 
-        {!loaded && <p className={styles.muted}>Ачаалж байна...</p>}
-        {loaded && registration && (
+        {registers && !loaded && <p className={styles.muted}>Ачаалж байна...</p>}
+        {registers && loaded && registration && (
           <ol className={styles.steps}>
             {steps(registration).map((s, i) => (
               <li key={s.label} className={styles[s.state]}>
@@ -95,7 +97,7 @@ export default function ContestOverview({ slug }: { slug: string }) {
             ))}
           </ol>
         )}
-        {loaded && !registration && cancelled && (
+        {registers && loaded && !registration && cancelled && (
           <div className={styles.cancelled} role="status">
             <strong>«{cancelled.team_name}» багийн бүртгэл цуцлагдсан байна.</strong>
             <span>
@@ -105,7 +107,7 @@ export default function ContestOverview({ slug }: { slug: string }) {
             </span>
           </div>
         )}
-        {loaded && !registration && (
+        {registers && loaded && !registration && (
           <p className={styles.muted}>
             {contest.is_accepting
               ? user
@@ -124,7 +126,7 @@ export default function ContestOverview({ slug }: { slug: string }) {
         <h2 id="rules-title" className={styles.h2}>
           Тэмцээний удирдамж
         </h2>
-        <CosplayRules contest={contest} />
+        <ContestGuide contest={contest} />
       </section>
     </>
   );

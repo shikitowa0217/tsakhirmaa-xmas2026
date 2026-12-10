@@ -65,6 +65,12 @@ class ContestSerializer(serializers.ModelSerializer):
     def validate_material_slots(self, value):
         return clean_slots(value)
 
+    def validate_form_type(self, value):
+        # Бүртгэлтэй тэмцээний маягтыг солибол бүртгэлүүд нь өөр маягтаар уншигдах тул хориглоно.
+        if self.instance is not None and value != self.instance.form_type and self.instance.registrations.exists():
+            raise serializers.ValidationError("Бүртгэлтэй тэмцээний маягтыг солих боломжгүй.")
+        return value
+
     def validate_rules(self, value):
         # Хэсэгчлэн засна: ирсэн түлхүүрийг шинэчилж, бусдыг нь хадгална.
         cleaned = clean_rules(value)
@@ -85,6 +91,8 @@ class ContestSerializer(serializers.ModelSerializer):
 
         if not obj.is_published:
             return {"code": "hidden", "label": "Сайтад харагдахгүй", "hint": "«Сайтад харуулах»-ыг чагтлаагүй."}
+        if not obj.has_registration:
+            return {"code": "open", "label": "Удирдамж зарлагдсан", "hint": "Сайтад зөвхөн удирдамж харагдана, бүртгэл сайтаар авахгүй."}
         if not obj.registration_open:
             return {"code": "closed", "label": "Бүртгэл хаалттай", "hint": "Хэрэглэгчид «Тун удахгүй нээгдэнэ» гэж харагдана."}
         if obj.registration_deadline and timezone.now() > obj.registration_deadline:

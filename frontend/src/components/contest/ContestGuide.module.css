@@ -377,7 +377,7 @@
 /* ---------- Podium ---------- */
 .podium {
   display: grid;
-  /* 3-аас өөр тооны шагнал бол --podium-cols-оор (CosplayRules.tsx) */
+  /* 3-аас өөр тооны шагнал бол --podium-cols-оор (ContestGuide.tsx) */
   grid-template-columns: var(--podium-cols, 1fr 1.15fr 1fr);
   gap: 12px;
   align-items: end;

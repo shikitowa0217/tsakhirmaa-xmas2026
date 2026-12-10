@@ -186,6 +186,14 @@ class ContestTests(BaseCase):
         slugs = [c["slug"] for c in self.client.get(f"{API}/event/").json()["contests"]]
         self.assertEqual(slugs, ["cosplay", "other"])
 
+    def test_announcement_contest_has_no_site_registration(self):
+        # Карт тоглоом, дууны тэмцээн: зөвхөн удирдамж зарлагдана, бүртгэл нээлттэй гэж тэмдэглэсэн ч сайтаар авахгүй.
+        Contest.objects.create(event=self.event, name="Карт тоглоом", slug="cards",
+                               form_type="announcement", fee=10000, registration_open=True)
+        cards = next(c for c in self.client.get(f"{API}/contest/").json() if c["slug"] == "cards")
+        self.assertEqual((cards["form_type"], cards["is_accepting"]), ("announcement", False))
+        self.assertEqual(self.contest(3, slug="cards").status_code, 400)
+
     def test_duplicate_team_name_rejected(self):
         self.contest(3)
         self.contestant = User.objects.create_user("second@gmail.com", "88003344", "Str0ng-pass!")

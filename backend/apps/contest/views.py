@@ -48,6 +48,8 @@ class ContestRegistrationCreateView(generics.CreateAPIView):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         self.contest = _contest(kwargs["slug"])
+        if self.contest.form_type not in FORM_SERIALIZERS:
+            raise ValidationError("Энэ тэмцээнд сайтаар бүртгэл авахгүй.")
 
     def get_serializer_class(self):
         return FORM_SERIALIZERS[self.contest.form_type]
