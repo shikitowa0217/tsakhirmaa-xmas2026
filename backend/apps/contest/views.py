@@ -23,12 +23,12 @@ from .serializers import FORM_SERIALIZERS, ContestSerializer, shared_registratio
 
 
 def _contest(slug) -> Contest:
-    return get_object_or_404(Contest, event=current_event(), slug=slug, is_published=True)
+    return get_object_or_404(Contest.objects.main_site(), event=current_event(), slug=slug, is_published=True)
 
 
 def _registrations():
     return ContestRegistration.objects.select_related("contest").prefetch_related(
-        "members", "payments", "files"
+        "members", "payments", "refunds", "files"
     )
 
 
@@ -37,7 +37,7 @@ class ContestListView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        return Contest.objects.filter(event=current_event(), is_published=True)
+        return Contest.objects.main_site().filter(event=current_event(), is_published=True)
 
 
 class ContestRegistrationCreateView(generics.CreateAPIView):
@@ -48,7 +48,7 @@ class ContestRegistrationCreateView(generics.CreateAPIView):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         self.contest = _contest(kwargs["slug"])
-        if self.contest.form_type not in FORM_SERIALIZERS:
+        if not self.contest.has_registration:
             raise ValidationError("Энэ тэмцээнд сайтаар бүртгэл авахгүй.")
 
     def get_serializer_class(self):
@@ -64,7 +64,7 @@ class MyContestRegistrationsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        regs = _registrations().filter(user=request.user)
+        regs = _registrations().main_site().filter(user=request.user)
         return Response([FORM_SERIALIZERS[r.contest.form_type](r).data for r in regs])
 
 
@@ -76,7 +76,7 @@ class MyContestRegistrationUpdateView(generics.UpdateAPIView):
     http_method_names = ["put", "options"]
 
     def get_queryset(self):
-        return _registrations().filter(user=self.request.user)
+        return _registrations().main_site().filter(user=self.request.user)
 
     def get_object(self):
         if not hasattr(self, "_object"):

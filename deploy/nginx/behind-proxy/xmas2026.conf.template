@@ -85,4 +85,10 @@ server {
         proxy_pass http://frontend:3000;
         proxy_read_timeout 120s;
     }
+
+    # One Piece TCG тэмцээний тусдаа сайт (optcg/)
+    location /optcg {
+        proxy_pass http://optcg:3001;
+        proxy_read_timeout 120s;
+    }
 }

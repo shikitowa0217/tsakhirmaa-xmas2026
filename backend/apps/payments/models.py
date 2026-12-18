@@ -149,6 +149,12 @@ class ExpenseCategory(models.TextChoices):
     BANK_FEE = "bank_fee", "Банкны шимтгэл"
     OTHER = "other", "Бусад"
     EXCLUDED = "excluded", "Өдөрлөгт хамааралгүй"
+    # Зөвхөн Refund-тэй холбогдоход автоматаар тавигдана (гараар сонгохгүй). Зардалд тооцохгүй — орлогоос хасагдана.
+    REFUND = "refund", "Буцаалт"
+
+
+# Зардлын нийлбэрт орохгүй ангиллууд.
+NON_EXPENSE_CATEGORIES = (ExpenseCategory.EXCLUDED, ExpenseCategory.REFUND)
 
 
 class Expense(models.Model):
@@ -170,3 +176,83 @@ class Expense(models.Model):
 
     def __str__(self):
         return f"{self.transaction.posted_at:%Y-%m-%d} {self.transaction.amount:,.2f} {self.purpose}"
+
+
+class Refund(models.Model):
+    """Тасалбарын захиалга эсвэл тэмцээний бүртгэлд орсон мөнгийг буцаасан бичлэг.
+
+    Урьдчилан бүртгэж болно (transaction хоосон → «хүлээгдэж буй»). Банкны хуулгад буцаасан зарлагын гүйлгээ
+    орж ирэхэд түүнтэй холбоно (дүн нь яг таарна) → «нийлсэн». Холбогдсон зарлага «Буцаалт» ангилалд орж
+    зардлын нийлбэрт тооцогдохгүй; буцаалтын дүн нь тухайн төрлийн орлогоос хасагдана.
+    """
+
+    kind = models.CharField("Төрөл", max_length=10, choices=Payment.Kind.choices)
+    ticket_order = models.ForeignKey(
+        "tickets.TicketOrder", on_delete=models.PROTECT, null=True, blank=True, related_name="refunds"
+    )
+    contest_registration = models.ForeignKey(
+        "contest.ContestRegistration", on_delete=models.PROTECT, null=True, blank=True, related_name="refunds"
+    )
+    amount = models.DecimalField("Дүн", max_digits=16, decimal_places=2)
+    reason = models.CharField("Шалтгаан", max_length=300)
+    transaction = models.OneToOneField(
+        BankTransaction, on_delete=models.PROTECT, null=True, blank=True, related_name="refund",
+        verbose_name="Буцаасан зарлагын гүйлгээ",
+    )
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Буцаалт"
+        verbose_name_plural = "Буцаалтууд"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(kind="ticket", ticket_order__isnull=False, contest_registration__isnull=True)
+                    | Q(kind="contest", ticket_order__isnull=True, contest_registration__isnull=False)
+                ),
+                name="refund_exactly_one_target",
+            ),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="refund_amount_positive"),
+        ]
+
+    @property
+    def target(self):
+        return self.ticket_order or self.contest_registration
+
+    @property
+    def is_settled(self) -> bool:
+        return self.transaction_id is not None
+
+    def __str__(self):
+        return f"Буцаалт {self.amount:,.0f}₮ → {self.target}"
+
+
+class PaymentLog(models.Model):
+    """Төлбөр шилжүүлэх, буцаалт бүртгэх зэрэг гар үйлдлийн аудитын тэмдэглэл (засварлахгүй, устгахгүй)."""
+
+    class Action(models.TextChoices):
+        REASSIGN = "reassign", "Төлбөр шилжүүлсэн"
+        REFUND = "refund", "Буцаалт бүртгэсэн"
+        REFUND_LINK = "refund_link", "Буцаалтыг зарлагатай холбосон"
+        STATUS = "status", "Төлөв өөрчлөгдсөн"
+
+    action = models.CharField("Үйлдэл", max_length=20, choices=Action.choices)
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, null=True, blank=True, related_name="logs")
+    refund = models.ForeignKey(Refund, on_delete=models.PROTECT, null=True, blank=True, related_name="logs")
+    transaction = models.ForeignKey(BankTransaction, on_delete=models.PROTECT, null=True, blank=True, related_name="logs")
+    from_code = models.CharField("Өмнөх код", max_length=10, blank=True)
+    to_code = models.CharField("Шинэ код", max_length=10, blank=True)
+    amount = models.DecimalField("Дүн", max_digits=16, decimal_places=2, null=True, blank=True)
+    note = models.CharField("Тайлбар", max_length=500, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Төлбөрийн аудит"
+        verbose_name_plural = "Төлбөрийн аудит"
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.get_action_display()} {self.from_code}→{self.to_code}"

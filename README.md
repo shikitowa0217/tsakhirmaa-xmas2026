@@ -5,6 +5,7 @@
 | Хавтас | Технологи | Үүрэг |
 |---|---|---|
 | `frontend/` | Next.js 16 (`basePath: /xmas2026`) | Landing, цаашид захиалга/бүртгэлийн хуудсууд |
+| `optcg/` | Next.js 16 (`basePath: /optcg`) | One Piece TCG тэмцээний тусдаа сайт (өөрийн дизайн; backend, нэвтрэлт нь нэг) |
 | `backend/` | Django 5.2 + DRF + PostgreSQL | API, админ, төлбөр/хуулга |
 
 ## Ажиллуулах (local)
@@ -25,6 +26,11 @@ uv run python manage.py test apps.tests
 cd frontend
 npm install
 npm run dev                               # http://localhost:3000/xmas2026 (/xmas2026/api → localhost:8000 руу дамжина)
+
+# One Piece TCG сайт (өөр терминалд; frontend, backend хоёулаа асаалттай байна)
+cd optcg
+npm install
+npm run dev                               # http://localhost:3000/optcg гэж нээнэ (3001 биш — нэвтрэлт дундаа байхын тулд)
 ```
 
 `run_worker` нь байнга ажиллах арын процесс (Docker-т `scheduler` контейнер):
@@ -66,12 +72,31 @@ location /xmas2026         { proxy_pass http://127.0.0.1:3000; proxy_set_header 
 5. Уншуулах: `POST /xmas2026/api/tickets/scan/ {"qr": "..."}` (админ эсвэл «Үүдний ажилтан» `is_gate_staff`) → 200 `{quantity}` нэвтрүүлнэ;
    409 — аль хэдийн ашиглагдсан; 404 — олдсонгүй/хуурамч QR. Админы «Үүдний шалгалт»-д 8 оронтой дугаараар ч болно.
 
+## Хэл (MN / EN)
+
+Нийтийн сайт монгол, англи хоёр хэлтэй (цэсний MN/EN товч, сонголт browser-т хадгалагдана). Админ, `/desk`, имэйл, SMS зөвхөн монголоор.
+
+- Сайтын текст: `t("монгол", "English")` (`frontend/src/lib/lang.ts`), server component-д `<T mn en />`.
+- Backend-ийн алдаа, төлөв: `frontend/src/lib/messages.ts` — backend-д шинэ мессеж нэмбэл энд орчуулгыг нь нэмнэ.
+- Баазын мэдээлэл (хөтөлбөр, FAQ, тасалбар, тэмцээн): админы «англи» талбарууд. Хоосон бол монголоороо харагдана.
+- Байршил («Улаанбаатар Театр»): админаас засагдахгүй, кодонд тогтмол — `frontend/src/lib/event.ts` (VENUE), `optcg/src/components/Site.tsx`, `backend/apps/events/venue.py`.
+- Косплей тэмцээний удирдамж: `frontend/src/lib/cosplayRules.ts` (`COSPLAY_RULES`, `COSPLAY_RULES_EN`).
+
 ## Удирдлага (админ)
 
 * **http://localhost:3000/xmas2026/admin** — Next.js дээрх удирдлага: хянах самбар, тэмцээн, тасалбар (үүдний шалгалт), хөтөлбөр, төлбөр/хуулга, зарлага.
   `is_staff` эрхтэй хэрэглэгчээр нэвтэрнэ (`createsuperuser`-ээр үүсгэсэн хэрэглэгч ч болно).
 * `/xmas2026/django-admin/` — Django-ийн нөөц admin (хэрэглэгчийн эрх олгох г.м.).
 * Админ API: `/xmas2026/api/admin/...` (зөвхөн `is_staff`).
+
+## One Piece TCG тэмцээн (`/optcg`)
+
+* `optcg/` — xmas2026-аас тусдаа сайт. Нэг домэйн дээр байгаа тул нэвтрэлт (localStorage `xmas2026.auth`) дундаа.
+* API: `backend/apps/contest/optcg.py` (`/xmas2026/api/optcg/`). Бүртгэл нь `ContestRegistration` (`slug=optcg`) ч
+  xmas2026-ийн сайт, админ, `/desk`-д харагдахгүй (`SEPARATE_SITE_SLUGS`).
+* **`/optcg/admin`** — тоглогчид, бүртгэл нээх/хаах, хураамж, хугацаа, дүрэм, шагнал. Тохиргоог `is_staff` өөрчилнө;
+  «Тэмцээн хариуцагч» зөвхөн харна.
+* Хураамж: банкны хуулгыг xmas2026-ийн админд импортлоход C-кодоор автоматаар холбогдоно.
 
 ## API
 
@@ -93,7 +118,7 @@ location /xmas2026         { proxy_pass http://127.0.0.1:3000; proxy_set_header 
 | POST | `/xmas2026/api/tickets/my/<код>/cancel/` | Өөрийн төлөгдөөгүй захиалгыг цуцлах |
 | POST | `/xmas2026/api/tickets/check-in/`, `/scan/` | Үүдэнд тасалбар ашиглах (админ эсвэл `is_gate_staff` — QR уншигч апп) |
 | GET | `/xmas2026/api/contest/` | Тэмцээнүүдийн жагсаалт (хураамж, бүртгэл нээлттэй эсэх) |
-| POST | `/xmas2026/api/contest/<slug>/registrations/` | Тэмцээнд бүртгүүлэх (маягт нь тэмцээний төрлөөс хамаарна, ж: `cosplay`) |
+| POST | `/xmas2026/api/contest/<slug>/registrations/` | Тэмцээнд бүртгүүлэх — зөвхөн `cosplay`; бусад тэмцээнд зөвхөн удирдамж харагдана |
 | GET | `/xmas2026/api/contest/my/` | Миний бүртгэлүүд |
 | PUT | `/xmas2026/api/contest/registrations/<id>/` | Өөрийн бүртгэлийг засах (бүртгэлийн хугацаанд; төлбөр баталгаажсан бол гишүүдийн тоо өөрчлөгдөхгүй) |
 

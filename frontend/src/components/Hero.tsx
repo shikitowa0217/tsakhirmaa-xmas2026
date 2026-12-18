@@ -1,5 +1,6 @@
 import { getImageProps } from "next/image";
-import { COPYRIGHT, EVENT_NAME, img } from "@/lib/event";
+import T from "@/components/T";
+import { COPYRIGHT, COPYRIGHT_EN, EVENT_NAME, img } from "@/lib/event";
 import { getEvent } from "@/lib/eventServer";
 import HeroInfo from "./HeroInfo";
 import styles from "./Hero.module.css";
@@ -48,7 +49,7 @@ export default async function Hero() {
           <HeroInfo event={event} />
         </div>
 
-        <p className={styles.copyright}>{COPYRIGHT}</p>
+        <p className={styles.copyright}><T mn={COPYRIGHT} en={COPYRIGHT_EN} /></p>
       </div>
     </section>
   );

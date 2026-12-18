@@ -1,38 +1,19 @@
 from rest_framework import serializers
 
-from apps.contest.models import Contest, ContestMember, ContestRegistration
+from apps.contest.models import COSPLAY_SLUG, SEPARATE_SITE_SLUGS, Contest, ContestMember, ContestRegistration, FormType
 from apps.contest.materials import MAX_MB, clean_slots, files_data, public_slot
 from apps.contest.rules import clean_rules
-from apps.events.maps import embed_src, map_link
 from apps.events.models import Event, FaqItem, ProgramItem
-from apps.payments.models import BankStatement, BankTransaction, Expense
+from apps.payments.models import BankStatement, BankTransaction, Expense, ExpenseCategory, Refund
 from apps.tickets.models import Ticket, TicketOrder, TicketType
 
 
 class EventSerializer(serializers.ModelSerializer):
-    # Бүтэн <iframe> кодыг ч хүлээн авч src-г нь хадгална (URLField-ийн шалгалтаас өмнө).
-    map_embed = serializers.CharField(required=False, allow_blank=True)
-    map_link = serializers.SerializerMethodField()
-
     class Meta:
         model = Event
-        fields = [
-            "id", "name", "slug", "date", "start_time", "end_time", "venue", "address",
-            "map_embed", "map_link", "date_tba", "venue_tba",
-        ]
+        # Байршил админаас засагдахгүй — кодонд тогтмол (apps/events/venue.py).
+        fields = ["id", "name", "slug", "date", "start_time", "end_time", "date_tba"]
         read_only_fields = ["id", "slug"]
-
-    def get_map_link(self, obj):
-        return map_link(obj.map_embed, obj.venue)
-
-    def validate_map_embed(self, value):
-        try:
-            src = embed_src(value)
-        except ValueError as e:
-            raise serializers.ValidationError(str(e)) from e
-        if len(src) > Event._meta.get_field("map_embed").max_length:
-            raise serializers.ValidationError("Embed холбоос хэт урт байна.")
-        return src
 
     def validate(self, attrs):
         start = attrs.get("start_time", getattr(self.instance, "start_time", None))
@@ -45,21 +26,26 @@ class EventSerializer(serializers.ModelSerializer):
 class ProgramItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProgramItem
-        fields = ["id", "start_time", "end_time", "title", "description", "stage", "is_published"]
+        fields = ["id", "start_time", "end_time", "title", "description", "stage",
+                  "title_en", "description_en", "stage_en", "is_published"]
 
 
 class FaqItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = FaqItem
-        fields = ["id", "question", "answer", "position", "is_published"]
+        fields = ["id", "question", "answer", "question_en", "answer_en", "position", "is_published"]
 
 
 class ContestSerializer(serializers.ModelSerializer):
     registered = serializers.IntegerField(read_only=True)
     paid = serializers.IntegerField(read_only=True)
     form_type_label = serializers.CharField(source="get_form_type_display", read_only=True)
+    has_registration = serializers.BooleanField(read_only=True)
+    # Өөрийн сайттай (OPTCG): энд зөвхөн бүртгэл нь харагдана, тохиргоог /<slug>/admin-аас засна.
+    separate_site = serializers.SerializerMethodField()
     state = serializers.SerializerMethodField()
     rules = serializers.JSONField(required=False)
+    rules_en = serializers.JSONField(required=False)
     material_slots = serializers.JSONField(required=False)
 
     def validate_material_slots(self, value):
@@ -71,19 +57,43 @@ class ContestSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Бүртгэлтэй тэмцээний маягтыг солих боломжгүй.")
         return value
 
+    def validate(self, attrs):
+        # Сайтаар зөвхөн косплей тэмцээн бүртгэл авна. Хуучин тэмцээний бусад тохиргоог засахад саадгүй байхаар
+        # маягтыг шинээр сонгох үед л шалгана.
+        form_type = attrs.get("form_type")
+        slug = attrs.get("slug", getattr(self.instance, "slug", None))
+        changed = self.instance is None or form_type != self.instance.form_type
+        if self.instance is None and slug in SEPARATE_SITE_SLUGS:
+            raise serializers.ValidationError({"slug": "Энэ тэмцээн өөрийн тусдаа сайттай."})
+        if form_type == FormType.TCG_PLAYER and changed or (
+            form_type == FormType.COSPLAY_TEAM and changed and slug != COSPLAY_SLUG
+        ):
+            raise serializers.ValidationError({"form_type": "Сайтаар зөвхөн косплей тэмцээний бүртгэл авна."})
+        return attrs
+
     def validate_rules(self, value):
+        return self._merge_rules(value, "rules")
+
+    def validate_rules_en(self, value):
+        return self._merge_rules(value, "rules_en")
+
+    def _merge_rules(self, value, field):
         # Хэсэгчлэн засна: ирсэн түлхүүрийг шинэчилж, бусдыг нь хадгална.
         cleaned = clean_rules(value)
         if self.instance is None:
             return cleaned
-        return {**(self.instance.rules or {}), **cleaned}
+        return {**(getattr(self.instance, field) or {}), **cleaned}
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
         data["rules"] = obj.effective_rules
+        data["rules_en"] = obj.effective_rules_en
         data["material_slots"] = [public_slot(s) for s in obj.material_slots or []]
         data["material_max_mb"] = MAX_MB
         return data
+
+    def get_separate_site(self, obj):
+        return obj.slug in SEPARATE_SITE_SLUGS
 
     def get_state(self, obj):
         """Хэрэглэгчид тэмцээн ямар төлөвтэй харагдаж байгааг тайлбартай нь буцаана."""
@@ -106,9 +116,9 @@ class ContestSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contest
         fields = [
-            "id", "name", "slug", "rules", "form_type", "form_type_label", "fee",
+            "id", "name", "name_en", "slug", "rules", "rules_en", "form_type", "form_type_label", "has_registration", "fee",
             "registration_open", "registration_deadline", "materials_deadline", "material_slots", "max_teams", "is_published",
-            "position", "registered", "paid", "state",
+            "position", "registered", "paid", "state", "separate_site",
         ]
 
 
@@ -130,12 +140,36 @@ def _payments(obj):
     ]
 
 
+def _refunds(obj):
+    return [
+        {
+            "id": r.id,
+            "amount": int(r.amount),
+            "reason": r.reason,
+            "created_at": r.created_at,
+            "settled": r.transaction_id is not None,
+        }
+        for r in obj.refunds.all()
+    ]
+
+
+def _target_label(target) -> str:
+    if isinstance(target, TicketOrder):
+        return f"{target.ticket_type.name} ×{target.quantity}"
+    return target.team_name
+
+
 class RegistrationSerializer(serializers.ModelSerializer):
     contest_name = serializers.CharField(source="contest.name", read_only=True)
     user_email = serializers.CharField(source="user.email", read_only=True, default="")
     status_label = serializers.CharField(source="get_status_display", read_only=True)
-    performance_label = serializers.CharField(read_only=True)
+    performance_label = serializers.SerializerMethodField()
+    # Ганцаарчилсан (OPTCG) бүртгэл: team_name нь тоглогчийн нэр, гишүүн нэг, дүр/материалгүй.
+    is_individual = serializers.SerializerMethodField()
+    has_materials = serializers.SerializerMethodField()
     paid_amount = serializers.IntegerField(read_only=True)
+    refunded_amount = serializers.IntegerField(read_only=True)
+    refunds = serializers.SerializerMethodField()
     remaining_amount = serializers.IntegerField(read_only=True)
     covered_members = serializers.IntegerField(read_only=True)
     members = MemberSerializer(many=True, read_only=True)
@@ -148,13 +182,26 @@ class RegistrationSerializer(serializers.ModelSerializer):
         fields = [
             "id", "contest", "contest_name", "team_name", "contact_email", "contact_phone", "user_email",
             "member_count", "performance_label", "members", "payment_code", "fee_per_member", "amount_due",
-            "paid_amount", "remaining_amount", "covered_members", "status", "status_label", "created_at", "paid_at", "payments",
+            "paid_amount", "refunded_amount", "remaining_amount", "covered_members", "status", "status_label", "created_at", "paid_at", "payments",
+            "refunds",
             "materials_status", "materials_status_label", "materials_note", "materials_submitted_at",
-            "files",
+            "files", "is_individual", "has_materials",
         ]
+
+    def get_performance_label(self, obj):
+        return "" if obj.contest.form_type == FormType.TCG_PLAYER else obj.performance_label
+
+    def get_is_individual(self, obj):
+        return obj.contest.form_type == FormType.TCG_PLAYER
+
+    def get_has_materials(self, obj):
+        return bool(obj.contest.material_slots)
 
     def get_payments(self, obj):
         return _payments(obj)
+
+    def get_refunds(self, obj):
+        return _refunds(obj)
 
     def get_files(self, obj):
         return files_data(obj)
@@ -171,7 +218,7 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketType
         fields = [
-            "id", "name", "description", "price", "people_per_ticket", "sales_limit", "sales_end", "max_per_order",
+            "id", "name", "name_en", "description", "description_en", "price", "people_per_ticket", "sales_limit", "sales_end", "max_per_order",
             "is_active", "reserved", "paid", "used", "gift", "paid_people", "used_people",
         ]
 
@@ -190,20 +237,25 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     user_email = serializers.CharField(source="user.email", read_only=True, default="")
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     paid_amount = serializers.IntegerField(read_only=True)
+    refunded_amount = serializers.IntegerField(read_only=True)
     payments = serializers.SerializerMethodField()
+    refunds = serializers.SerializerMethodField()
     ticket = IssuedTicketSerializer(read_only=True)
 
     class Meta:
         model = TicketOrder
         fields = [
             "id", "payment_code", "ticket",
-            "ticket_type_name", "quantity", "people", "amount_due", "paid_amount", "phone", "email",
-            "user_email", "status", "status_label", "created_at", "expires_at", "paid_at", "payments",
+            "ticket_type_name", "quantity", "people", "amount_due", "paid_amount", "refunded_amount", "phone", "email",
+            "user_email", "status", "status_label", "created_at", "expires_at", "paid_at", "payments", "refunds",
             "is_gift", "gift_note", "issued_by",
         ]
 
     def get_payments(self, obj):
         return _payments(obj)
+
+    def get_refunds(self, obj):
+        return _refunds(obj)
 
 
 class GiftTicketSerializer(serializers.Serializer):
@@ -259,14 +311,22 @@ class TransactionSerializer(serializers.ModelSerializer):
     income_category_label = serializers.CharField(source="get_income_category_display", read_only=True)
     payment = serializers.SerializerMethodField()
     expense = serializers.SerializerMethodField()
+    refund = serializers.SerializerMethodField()
 
     class Meta:
         model = BankTransaction
         fields = [
             "id", "posted_at", "direction", "amount", "balance", "counterparty", "description",
             "status", "status_label", "review_note", "suggested_code", "income_category",
-            "income_category_label", "payment", "expense",
+            "income_category_label", "payment", "expense", "refund",
         ]
+
+    def get_refund(self, obj):
+        r = getattr(obj, "refund", None) if obj.direction == "out" else None
+        if r is None:
+            return None
+        return {"id": r.id, "code": r.target.payment_code, "label": _target_label(r.target), "reason": r.reason,
+                "kind_label": r.get_kind_display()}
 
     def get_expense(self, obj):
         e = getattr(obj, "expense", None) if obj.direction == "out" else None
@@ -278,12 +338,7 @@ class TransactionSerializer(serializers.ModelSerializer):
         p = getattr(obj, "payment", None)
         if p is None:
             return None
-        target = p.target
-        if p.kind == "contest":
-            label = target.team_name
-        else:
-            label = f"{target.ticket_type.name} ×{target.quantity}"
-        return {"kind": p.kind, "kind_label": p.get_kind_display(), "code": p.target_code, "label": label}
+        return {"kind": p.kind, "kind_label": p.get_kind_display(), "code": p.target_code, "label": _target_label(p.target)}
 
 
 class ExpenseSerializer(serializers.ModelSerializer):
@@ -296,3 +351,31 @@ class ExpenseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Expense
         fields = ["id", "posted_at", "amount", "counterparty", "description", "category", "category_label", "purpose", "note"]
+
+    def validate_category(self, value):
+        """«Буцаалт» ангилал зөвхөн буцаалттай холбогдоход тавигдана, түүнийг гараар солихгүй."""
+        is_refund = self.instance is not None and Refund.objects.filter(transaction_id=self.instance.transaction_id).exists()
+        if is_refund and value != ExpenseCategory.REFUND:
+            raise serializers.ValidationError("Буцаалттай холбогдсон зарлагын ангиллыг өөрчлөхгүй.")
+        if not is_refund and value == ExpenseCategory.REFUND:
+            raise serializers.ValidationError("Буцаалтыг «Буцаалт бүртгэх»-ээр код оруулж бүртгэнэ.")
+        return value
+
+
+class RefundSerializer(serializers.ModelSerializer):
+    code = serializers.SerializerMethodField()
+    label = serializers.SerializerMethodField()
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+    created_by = serializers.CharField(source="created_by.email", read_only=True, default="")
+    transaction_posted_at = serializers.DateTimeField(source="transaction.posted_at", read_only=True, default=None)
+
+    class Meta:
+        model = Refund
+        fields = ["id", "kind", "kind_label", "code", "label", "amount", "reason", "created_by", "created_at",
+                  "transaction", "transaction_posted_at"]
+
+    def get_code(self, obj):
+        return obj.target.payment_code
+
+    def get_label(self, obj):
+        return _target_label(obj.target)

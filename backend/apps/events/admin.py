@@ -10,7 +10,9 @@ class ProgramItemInline(admin.TabularInline):
 
 @admin.register(Event)
 class EventAdmin(admin.ModelAdmin):
-    list_display = ["name", "date", "start_time", "end_time", "venue", "date_tba", "venue_tba"]
+    list_display = ["name", "date", "start_time", "end_time", "date_tba"]
+    # Байршил кодонд тогтмол (apps/events/venue.py) — энд засахад сайтад нөлөөлөхгүй.
+    exclude = ["venue", "address", "venue_en", "address_en", "map_embed", "venue_tba"]
     prepopulated_fields = {"slug": ["name"]}
     inlines = [ProgramItemInline]
 

@@ -13,10 +13,16 @@ type Item = {
   title: string;
   description: string;
   stage: string;
+  title_en: string;
+  description_en: string;
+  stage_en: string;
   is_published: boolean;
 };
 
-const empty = { start_time: "", end_time: "", title: "", description: "", stage: "", is_published: true };
+const empty = {
+  start_time: "", end_time: "", title: "", description: "", stage: "",
+  title_en: "", description_en: "", stage_en: "", is_published: true,
+};
 const hm = (t: string | null) => (t ? t.slice(0, 5) : "");
 
 export default function ProgramAdminPage() {
@@ -95,6 +101,18 @@ export default function ProgramAdminPage() {
             <label className={a.wide}>
               Тайлбар
               <input className={a.input} value={form.description} onChange={set("description")} />
+            </label>
+            <label>
+              Гарчиг (англи)
+              <input className={a.input} value={form.title_en} onChange={set("title_en")} placeholder={form.title} />
+            </label>
+            <label>
+              Тайз / Байршил (англи)
+              <input className={a.input} value={form.stage_en} onChange={set("stage_en")} placeholder={form.stage} />
+            </label>
+            <label className={a.wide}>
+              Тайлбар (англи) <span className={a.hint}>(хоосон бол монголоороо харагдана)</span>
+              <input className={a.input} value={form.description_en} onChange={set("description_en")} placeholder={form.description} />
             </label>
             <label className={a.check}>
               <input

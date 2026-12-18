@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, type EventData } from "./api";
 import { toEventInfo, type EventInfo } from "./event";
+import { useLang } from "./lang";
 
 // Landing-ийн хэд хэдэн хэсэг нэг өгөгдлийг ашиглах тул хүсэлтийг нэг удаа илгээнэ.
 let cache: Promise<EventData> | null = null;
@@ -54,5 +55,6 @@ export function useEvent() {
 /** Client талд өдөрлөгийн мэдээлэл (огноо, байршил). Ачаалж дуустал null. */
 export function useEventInfo(): EventInfo | null {
   const { data } = useEvent();
-  return data ? toEventInfo(data) : null;
+  const { lang } = useLang();
+  return data ? toEventInfo(data, lang) : null;
 }

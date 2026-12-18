@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, errorText, type TicketOrder } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money } from "@/lib/format";
+import { useLang } from "@/lib/lang";
+import { trMsg } from "@/lib/messages";
 import s from "../landing/Section.module.css";
 import t from "./MyTickets.module.css";
 import TicketQr from "./TicketQr";
@@ -12,6 +14,7 @@ import { useConfirm } from "@/components/ui/useConfirm";
 
 export default function MyTickets() {
   const { user, ready, authApi, openAuth } = useAuth();
+  const { lang, t: tr } = useLang();
   const [ask, confirmDialog] = useConfirm();
   const [orders, setOrders] = useState<TicketOrder[] | null>(null);
   const [error, setError] = useState("");
@@ -28,7 +31,12 @@ export default function MyTickets() {
   }, [user?.id]);
 
   const cancel = async (o: TicketOrder) => {
-    if (!(await ask({ title: "Захиалга цуцлах уу?", message: `${o.payment_code} захиалга цуцлагдана.`, confirmLabel: "Цуцлах" }))) return;
+    if (!(await ask({
+      title: tr("Захиалга цуцлах уу?", "Cancel this order?"),
+      message: tr(`${o.payment_code} захиалга цуцлагдана.`, `Order ${o.payment_code} will be cancelled.`),
+      confirmLabel: tr("Цуцлах", "Cancel order"),
+      cancelLabel: tr("Болих", "Keep it"),
+    }))) return;
     setError("");
     try {
       await authApi(`/tickets/my/${o.payment_code}/cancel/`, { method: "POST" });
@@ -42,80 +50,114 @@ export default function MyTickets() {
     <section className={`container ${t.page}`} aria-labelledby="my-title">
       {confirmDialog}
       <div className={s.head}>
-        <span className={s.eyebrow}>Тасалбар</span>
+        <span className={s.eyebrow}>{tr("Тасалбар", "Tickets")}</span>
         <h1 id="my-title" className={s.title}>
-          Миний тасалбар
+          {tr("Миний тасалбар", "My tickets")}
         </h1>
       </div>
 
-      {!ready && <div className={`${s.card} ${s.soon}`}>Ачаалж байна...</div>}
+      {!ready && <div className={`${s.card} ${s.soon}`}>{tr("Ачаалж байна...", "Loading...")}</div>}
       {ready && !user && (
         <div className={`${s.card} ${t.empty}`}>
-          <p>Тасалбараа харахын тулд нэвтэрнэ үү.</p>
+          <p>{tr("Тасалбараа харахын тулд нэвтэрнэ үү.", "Please log in to see your tickets.")}</p>
           <button type="button" className="btn btn-primary" onClick={() => openAuth("login")}>
-            Нэвтрэх
+            {tr("Нэвтрэх", "Log in")}
           </button>
         </div>
       )}
-      {user && orders === null && <div className={`${s.card} ${s.soon}`}>Ачаалж байна...</div>}
+      {user && orders === null && <div className={`${s.card} ${s.soon}`}>{tr("Ачаалж байна...", "Loading...")}</div>}
       {user && orders?.length === 0 && (
         <div className={`${s.card} ${t.empty}`}>
-          <p>Танд захиалга алга.</p>
-          <p className={t.muted}>Захиалсан тасалбарын төлбөр 2–3 цагийн дотор баталгаажмагц энд QR кодтойгоо харагдана.</p>
+          <p>{tr("Танд захиалга алга.", "You have no orders.")}</p>
+          <p className={t.muted}>
+            {tr(
+              "Захиалсан тасалбарын төлбөр 2–3 цагийн дотор баталгаажмагц энд QR кодтойгоо харагдана.",
+              "Your ticket and its QR code will appear here once your payment is confirmed, within 2–3 hours.",
+            )}
+          </p>
           <Link href="/tickets" className="btn btn-primary">
-            Тасалбар захиалах
+            {tr("Тасалбар захиалах", "Order tickets")}
           </Link>
         </div>
       )}
 
-      {error && <p className={t.muted} role="alert">{error}</p>}
+      {error && <p className={t.muted} role="alert">{trMsg(lang, error)}</p>}
       <div className={t.list}>
         {orders?.map((o) => (
           <article key={o.payment_code} className={`${s.card} ${t.order} ${o.status === "cancelled" ? t.cancelled : ""}`}>
             <div className={t.info}>
-              <span className={`${t.badge} ${t[o.status]}`}>{o.ticket ? o.ticket.status_label : o.status_label}</span>
+              <span className={`${t.badge} ${t[o.status]}`}>{trMsg(lang, o.ticket ? o.ticket.status_label : o.status_label)}</span>
               <h2>
-                {o.ticket_type_name} × {o.quantity}
+                {tr(o.ticket_type_name, o.ticket_type_name_en)} × {o.quantity}
               </h2>
               <p className={t.muted}>
                 {o.is_gift
-                  ? "🎁 Үнэгүй тасалбар"
+                  ? tr("🎁 Үнэгүй тасалбар", "🎁 Free ticket")
                   : o.status === "paid"
-                    ? `${money(o.amount_due)} · Баталгаажсан ${dateTime(o.paid_at)}`
-                    : `${money(o.amount_due)} · Захиалсан ${dateTime(o.created_at)}`}
+                    ? `${money(o.amount_due)} · ${tr("Баталгаажсан", "Confirmed")} ${dateTime(o.paid_at)}`
+                    : `${money(o.amount_due)} · ${tr("Захиалсан", "Ordered")} ${dateTime(o.created_at)}`}
               </p>
 
               {o.status === "pending" && (
                 <div className={t.pay}>
-                  <p>
-                    <strong>{o.payment.bank}</strong> {o.payment.account_number} ({o.payment.account_holder}) данс руу{" "}
-                    <strong>{money(o.amount_due)}</strong> шилжүүлж, гүйлгээний утгад зөвхөн{" "}
-                    <strong className={t.codeLine}>{o.payment_code}</strong> гэж бичнэ.
-                  </p>
+                  {lang === "en" ? (
+                    <p>
+                      Transfer <strong>{money(o.amount_due)}</strong> to{" "}
+                      <strong>{trMsg(lang, o.payment.bank)}</strong> {o.payment.account_number} (
+                      {o.payment.account_holder}) and write only{" "}
+                      <strong className={t.codeLine}>{o.payment_code}</strong> as the transfer description.
+                    </p>
+                  ) : (
+                    <p>
+                      <strong>{o.payment.bank}</strong> {o.payment.account_number} ({o.payment.account_holder}) данс руу{" "}
+                      <strong>{money(o.amount_due)}</strong> шилжүүлж, гүйлгээний утгад зөвхөн{" "}
+                      <strong className={t.codeLine}>{o.payment_code}</strong> гэж бичнэ.
+                    </p>
+                  )}
                   <p className={t.muted}>
-                    {dateTime(o.expires_at)}-с өмнө төлбөр орохгүй бол захиалга автоматаар цуцлагдана. Төлбөр 2–3 цагийн
-                    дотор баталгаажна.
+                    {tr(
+                      `${dateTime(o.expires_at)}-с өмнө төлбөр орохгүй бол захиалга автоматаар цуцлагдана. Төлбөр 2–3 цагийн дотор баталгаажна.`,
+                      `If we don't receive the payment before ${dateTime(o.expires_at)}, the order is cancelled automatically. Payments are confirmed within 2–3 hours.`,
+                    )}
                   </p>
                   {o.can_cancel && (
                     <button type="button" className="btn btn-ghost" onClick={() => cancel(o)}>
-                      Захиалга цуцлах
+                      {tr("Захиалга цуцлах", "Cancel order")}
                     </button>
                   )}
                 </div>
               )}
 
-              {o.status === "cancelled" && !o.ticket && (
-                <p className={t.muted}>Төлбөр хугацаандаа ороогүй эсвэл цуцалсан. Шинээр захиалж болно.</p>
+              {o.status === "cancelled" && !o.ticket && o.expired && (
+                // Хуулгыг оройтож оруулбал хугацаандаа төлсөн хүний захиалга түр цуцлагдсан харагдана — давхар төлүүлэхгүйн тулд.
+                <p className={t.muted}>
+                  {tr(
+                    `Төлөх хугацаа (${dateTime(o.expires_at)}) дууссан тул захиалга цуцлагдсан. Хэрэв та энэ хугацаанаас өмнө ${o.payment_code} кодоор төлсөн бол дахин бүү төлөөрэй — төлбөр тань баталгаажмагц захиалга автоматаар сэргэж, тасалбар энд гарна. Төлөөгүй бол шинээр захиалж болно.`,
+                    `The order was cancelled because the payment deadline (${dateTime(o.expires_at)}) passed. If you paid with code ${o.payment_code} before then, please do not pay again — once your payment is confirmed, the order is restored automatically and your ticket appears here. If you haven't paid, you can place a new order.`,
+                  )}
+                </p>
+              )}
+
+              {o.status === "cancelled" && !o.ticket && !o.expired && (
+                <p className={t.muted}>
+                  {tr(
+                    "Захиалга цуцлагдсан. Шинээр захиалж болно.",
+                    "The order was cancelled. You can place a new order.",
+                  )}
+                </p>
               )}
 
               {o.ticket && (
                 <>
                   <p className={t.codeLine}>
-                    Тасалбарын дугаар <strong>{o.ticket.number}</strong>
+                    {tr("Тасалбарын дугаар", "Ticket number")} <strong>{o.ticket.number}</strong>
                   </p>
                   <p className={t.muted}>
-                    Үүдэнд QR кодоо уншуулж нэвтэрнэ. Нэг QR {o.ticket.quantity} хүнд хүчинтэй — бусдад бүү дамжуулаарай.
-                    {o.ticket.used_at && ` Ашигласан: ${dateTime(o.ticket.used_at)}.`}
+                    {tr(
+                      `Үүдэнд QR кодоо уншуулж нэвтэрнэ. Нэг QR ${o.ticket.quantity} хүнд хүчинтэй — бусдад бүү дамжуулаарай.`,
+                      `Show your QR code at the entrance. It is valid for ${o.ticket.quantity} ${o.ticket.quantity === 1 ? "person" : "people"} — please do not share it.`,
+                    )}
+                    {o.ticket.used_at && ` ${tr("Ашигласан", "Used")}: ${dateTime(o.ticket.used_at)}.`}
                   </p>
                 </>
               )}

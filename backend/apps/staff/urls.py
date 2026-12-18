@@ -14,6 +14,7 @@ router.register("orders", views.TicketOrderViewSet, basename="staff-orders")
 router.register("statements", views.StatementViewSet, basename="staff-statements")
 router.register("transactions", views.TransactionViewSet, basename="staff-transactions")
 router.register("expenses", views.ExpenseViewSet, basename="staff-expenses")
+router.register("refunds", views.RefundViewSet, basename="staff-refunds")
 
 urlpatterns = [
     path("dashboard/", views.DashboardView.as_view()),

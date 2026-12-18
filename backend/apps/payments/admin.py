@@ -6,7 +6,10 @@ from django.contrib import admin, messages
 from django.db.models import Sum
 from django.http import HttpResponse
 
-from .models import BankStatement, BankTransaction, Expense, ExpenseCategory, Payment, TxnStatus
+from .models import (
+    NON_EXPENSE_CATEGORIES, BankStatement, BankTransaction, Expense, ExpenseCategory, Payment, PaymentLog, Refund,
+    TxnStatus,
+)
 from .services import auto_match, import_statement, manual_match
 from .statement_parser import StatementError, parse_statement
 
@@ -267,8 +270,8 @@ class ExpenseAdmin(admin.ModelAdmin):
         response = super().changelist_view(request, extra_context)
         try:
             qs = response.context_data["cl"].queryset
-            total = qs.exclude(category=ExpenseCategory.EXCLUDED).aggregate(s=Sum("transaction__amount"))["s"] or 0
-            response.context_data["title"] = f"Зарлагууд — нийт (хамааралгүйг хассан): {total:,.2f}₮"
+            total = qs.exclude(category__in=NON_EXPENSE_CATEGORIES).aggregate(s=Sum("transaction__amount"))["s"] or 0
+            response.context_data["title"] = f"Зарлагууд — нийт (хамааралгүй, буцаалтыг хассан): {total:,.2f}₮"
         except (AttributeError, KeyError):
             pass
         return response
@@ -281,7 +284,8 @@ class ExpenseAdmin(admin.ModelAdmin):
 
     @admin.action(description="Өдөрлөгт хамааралгүй гэж тэмдэглэх")
     def mark_excluded(self, request, queryset):
-        n = queryset.update(category=ExpenseCategory.EXCLUDED, updated_by=request.user)
+        # Буцаалттай холбогдсон зарлагын ангиллыг хөндөхгүй.
+        n = queryset.filter(transaction__refund__isnull=True).update(category=ExpenseCategory.EXCLUDED, updated_by=request.user)
         self.message_user(request, f"{n} зарлага тэмдэглэгдлээ.", messages.SUCCESS)
 
     @admin.action(description="Тайлангийн CSV татах")
@@ -295,3 +299,33 @@ class ExpenseAdmin(admin.ModelAdmin):
             t = e.transaction
             w.writerow([f"{t.posted_at:%Y-%m-%d %H:%M}", t.amount, e.get_category_display(), e.purpose, t.counterparty, t.description, e.note])
         return response
+
+
+# ---------- Буцаалт, аудит (зөвхөн харах — өөрчлөлтийг админ самбарын «Санхүү»-гээс хийнэ) ----------
+
+class _ReadOnlyAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in self.model._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Refund)
+class RefundAdmin(_ReadOnlyAdmin):
+    list_display = ["created_at", "kind", "target", "amount", "reason", "transaction", "created_by"]
+    list_filter = ["kind"]
+    search_fields = ["ticket_order__payment_code", "contest_registration__payment_code", "reason"]
+
+
+@admin.register(PaymentLog)
+class PaymentLogAdmin(_ReadOnlyAdmin):
+    list_display = ["created_at", "action", "from_code", "to_code", "amount", "note", "user"]
+    list_filter = ["action"]
+    search_fields = ["from_code", "to_code", "note"]

@@ -49,6 +49,7 @@ export type FileType = "audio" | "video" | "document" | "image";
 export type MaterialSlot = {
   key: string;
   label: string;
+  label_en?: string;
   types: FileType[];
   max_mb: number;
   extensions: string[];
@@ -56,7 +57,7 @@ export type MaterialSlot = {
   accept: string;
 };
 /** Илгээсэн файл */
-export type MaterialFile = { key: string; label: string; name: string; uploaded_at: string };
+export type MaterialFile = { key: string; label: string; label_en?: string; name: string; uploaded_at: string };
 
 export type ContestPrize = { place: number; amount: number; extras: string[] };
 
@@ -82,9 +83,14 @@ export type ContestRules = {
 export type Contest = {
   slug: string;
   name: string;
+  name_en: string;
   rules: ContestRules;
+  /** Хоосон хэсэг нь монголоороо харагдана */
+  rules_en: ContestRules;
   material_slots: MaterialSlot[];
   form_type: string;
+  /** Сайтаар бүртгэл авдаг эсэх — зөвхөн косплей тэмцээн */
+  has_registration: boolean;
   /** Нэг гишүүний оролцогчийн хураамж */
   fee: number;
   registration_deadline: string | null;
@@ -122,6 +128,7 @@ export type MaterialsInfo = {
 export type ContestRegistration = {
   id: number;
   contest: string;
+  contest_en: string;
   contest_slug: string;
   team_name: string;
   contact_email: string;
@@ -155,7 +162,9 @@ export type SharedRegistration = Omit<ContestRegistration, "id" | "contact_email
 export type TicketType = {
   id: number;
   name: string;
+  name_en: string;
   description: string;
+  description_en: string;
   price: number;
   /** Нэг тасалбарт тооцох хүний тоо (ж: гэр бүлийн тасалбар = 4) */
   people_per_ticket: number;
@@ -172,9 +181,12 @@ export type ProgramItem = {
   title: string;
   description: string;
   stage: string;
+  title_en: string;
+  description_en: string;
+  stage_en: string;
 };
 
-export type FaqItem = { id: number; question: string; answer: string };
+export type FaqItem = { id: number; question: string; answer: string; question_en: string; answer_en: string };
 
 export type EventData = EventRaw & {
   program: ProgramItem[];
@@ -187,6 +199,7 @@ export type EventData = EventRaw & {
 export type TicketOrder = {
   payment_code: string;
   ticket_type_name: string;
+  ticket_type_name_en: string;
   /** Тасалбарын ширхэг */
   quantity: number;
   /** Нэвтрэх хүний тоо (ширхэг × нэг тасалбарт тооцох хүн) */
@@ -207,6 +220,8 @@ export type TicketOrder = {
     qr: string;
   } | null;
   expires_at: string;
+  /** Төлөх хугацаа дуусч автоматаар цуцлагдсан — хугацаандаа төлсөн нь хуулгаар батлагдвал захиалга өөрөө сэргэнэ */
+  expired: boolean;
   paid_at: string | null;
   /** Админы олгосон үнэгүй тасалбар */
   is_gift: boolean;

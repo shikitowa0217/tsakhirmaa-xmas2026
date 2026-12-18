@@ -71,9 +71,9 @@ server {
         proxy_pass http://frontend:3000/xmas2026/robots.txt;
     }
 
-    # Домэйны үндэс → өдөрлөгийн сайт
+    # Домэйны үндэс → хоёр сайт руу хуваасан эхлэл (frontend/src/app/portal)
     location = / {
-        return 302 /xmas2026/;
+        proxy_pass http://frontend:3000/xmas2026/portal;
     }
 
     # Тасалбарын QR зураг — cache-ээс (throttle тавихгүй: имэйлийн proxy цөөн IP-аас олон хүний зургийг татдаг).
@@ -123,6 +123,12 @@ server {
     # Next.js frontend
     location /xmas2026 {
         proxy_pass http://frontend:3000;
+        proxy_read_timeout 120s;
+    }
+
+    # One Piece TCG тэмцээний тусдаа сайт (optcg/)
+    location /optcg {
+        proxy_pass http://optcg:3001;
         proxy_read_timeout 120s;
     }
 }

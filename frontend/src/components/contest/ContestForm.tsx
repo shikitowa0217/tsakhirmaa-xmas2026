@@ -6,7 +6,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, errorText, type ApiErrors, type Contest, type ContestRegistration } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money } from "@/lib/format";
+import { useLang } from "@/lib/lang";
 import { slotsLabel } from "@/lib/materials";
+import { trMsg } from "@/lib/messages";
 import Field, { FormError, fieldStyles } from "../ui/Field";
 import styles from "./ContestForm.module.css";
 import { useMyRegistration } from "./useContest";
@@ -32,6 +34,7 @@ function resize(members: Member[], count: number): Member[] {
 /** Шинээр бүртгүүлэх, эсвэл `edit` үед өөрийн бүртгэлийн мэдээллийг засах маягт. */
 export default function ContestForm({ slug, edit = false }: { slug: string; edit?: boolean }) {
   const { user, ready, openAuth, authApi } = useAuth();
+  const { lang, t } = useLang();
   const router = useRouter();
   const mine = useMyRegistration(slug);
   const [contest, setContest] = useState<Contest | null>(null);
@@ -109,16 +112,16 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
     }
   };
 
-  if (loadError) return <Notice title="Алдаа" text={loadError} />;
-  if (!contest || !ready) return <div className={styles.card}>Ачаалж байна...</div>;
-  if (user && !mine.loaded) return <div className={styles.card}>Ачаалж байна...</div>;
+  if (loadError) return <Notice title={t("Алдаа", "Error")} text={trMsg(lang, loadError)} />;
+  if (!contest || !ready) return <div className={styles.card}>{t("Ачаалж байна...", "Loading...")}</div>;
+  if (user && !mine.loaded) return <div className={styles.card}>{t("Ачаалж байна...", "Loading...")}</div>;
   if (edit && !user) {
     return (
       <div className={styles.card}>
-        <p className={styles.closed}>Бүртгэлээ засахын тулд нэвтэрнэ үү.</p>
+        <p className={styles.closed}>{t("Бүртгэлээ засахын тулд нэвтэрнэ үү.", "Please log in to edit your registration.")}</p>
         <div className={styles.authActions}>
           <button type="button" className="btn btn-primary" onClick={() => openAuth("login")}>
-            Нэвтрэх
+            {t("Нэвтрэх", "Log in")}
           </button>
         </div>
       </div>
@@ -127,8 +130,8 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
   if (edit && !existing) {
     return (
       <div className={styles.card}>
-        <p className={styles.closed}>Та энэ тэмцээнд бүртгүүлээгүй байна.</p>
-        <Link href={`/contest/${slug}`} className="btn btn-ghost">← Тэмцээний хуудас</Link>
+        <p className={styles.closed}>{t("Та энэ тэмцээнд бүртгүүлээгүй байна.", "You have not registered for this contest.")}</p>
+        <Link href={`/contest/${slug}`} className="btn btn-ghost">{t("← Тэмцээний хуудас", "← Contest page")}</Link>
       </div>
     );
   }
@@ -136,16 +139,18 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
     return (
       <div className={styles.card}>
         <div className={styles.head}>
-          <span className={styles.eyebrow}>{contest.name}</span>
-          <h1>Засах боломжгүй</h1>
+          <span className={styles.eyebrow}>{t(contest.name, contest.name_en)}</span>
+          <h1>{t("Засах боломжгүй", "Editing is closed")}</h1>
         </div>
         <p className={styles.closed}>
-          Бүртгэлийн хугацаа дууссан тул мэдээллээ засах боломжгүй. Өөрчлөлт хийх шаардлагатай бол зохион байгуулагчтай
-          холбогдоно уу.
+          {t(
+            "Бүртгэлийн хугацаа дууссан тул мэдээллээ засах боломжгүй. Өөрчлөлт хийх шаардлагатай бол зохион байгуулагчтай холбогдоно уу.",
+            "The registration period has ended, so your details can no longer be edited. If you need to make a change, please contact the organizer.",
+          )}
         </p>
         <div className={styles.authActions}>
           <Link href={`/contest/${slug}/registration`} className="btn btn-primary">
-            Бүртгэл
+            {t("Бүртгэл", "Registration")}
           </Link>
         </div>
       </div>
@@ -155,13 +160,13 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
     return (
       <div className={styles.card}>
         <div className={styles.head}>
-          <span className={styles.eyebrow}>{contest.name}</span>
-          <h1>Та бүртгүүлсэн байна</h1>
-          <p className={styles.fee}>«{mine.registration.team_name}» баг</p>
+          <span className={styles.eyebrow}>{t(contest.name, contest.name_en)}</span>
+          <h1>{t("Та бүртгүүлсэн байна", "You are already registered")}</h1>
+          <p className={styles.fee}>{t(`«${mine.registration.team_name}» баг`, `Team «${mine.registration.team_name}»`)}</p>
         </div>
         <div className={styles.authActions}>
           <Link href={`/contest/${slug}/registration`} className="btn btn-primary">
-            Бүртгэл
+            {t("Бүртгэл", "Registration")}
           </Link>
         </div>
       </div>
@@ -175,17 +180,17 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
 
   const header = existing ? (
     <div className={styles.head}>
-      <span className={styles.eyebrow}>{contest.name}</span>
-      <h1>Бүртгэлийн мэдээлэл засах</h1>
-      <p className={styles.fee}>«{existing.team_name}» баг</p>
+      <span className={styles.eyebrow}>{t(contest.name, contest.name_en)}</span>
+      <h1>{t("Бүртгэлийн мэдээлэл засах", "Edit registration")}</h1>
+      <p className={styles.fee}>{t(`«${existing.team_name}» баг`, `Team «${existing.team_name}»`)}</p>
     </div>
   ) : (
     <div className={styles.head}>
-      <span className={styles.eyebrow}>Тэмцээнд бүртгүүлэх</span>
-      <h1>{contest.name}</h1>
+      <span className={styles.eyebrow}>{t("Тэмцээнд бүртгүүлэх", "Contest registration")}</span>
+      <h1>{t(contest.name, contest.name_en)}</h1>
       {contest.fee > 0 && (
         <p className={styles.fee}>
-          Оролцогчийн хураамж: <strong>{money(contest.fee)}</strong> / гишүүн
+          {t("Оролцогчийн хураамж", "Participation fee")}: <strong>{money(contest.fee)}</strong> / {t("гишүүн", "member")}
         </p>
       )}
     </div>
@@ -195,8 +200,10 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
     return (
       <div className={styles.card}>
         {header}
-        <p className={styles.closed}>Бүртгэл одоогоор хаалттай байна. Тун удахгүй нээгдэнэ.</p>
-        <Link href="/" className="btn btn-ghost">Нүүр хуудас</Link>
+        <p className={styles.closed}>
+          {t("Бүртгэл одоогоор хаалттай байна. Тун удахгүй нээгдэнэ.", "Registration is currently closed. It will open soon.")}
+        </p>
+        <Link href="/" className="btn btn-ghost">{t("Нүүр хуудас", "Home")}</Link>
       </div>
     );
   }
@@ -205,13 +212,13 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
     return (
       <div className={styles.card}>
         {header}
-        <p className={styles.closed}>Тэмцээнд бүртгүүлэхийн тулд эхлээд нэвтэрнэ үү.</p>
+        <p className={styles.closed}>{t("Тэмцээнд бүртгүүлэхийн тулд эхлээд нэвтэрнэ үү.", "Please log in to register for the contest.")}</p>
         <div className={styles.authActions}>
           <button type="button" className="btn btn-primary" onClick={() => openAuth("login")}>
-            Нэвтрэх
+            {t("Нэвтрэх", "Log in")}
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => openAuth("register")}>
-            Бүртгүүлэх
+            {t("Бүртгүүлэх", "Sign up")}
           </button>
         </div>
       </div>
@@ -232,15 +239,15 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
       {header}
 
       <fieldset className={styles.section}>
-        <legend>Багийн мэдээлэл</legend>
-        <Field label="Багийн нэр" error={errorText(errors.team_name)}>
+        <legend>{t("Багийн мэдээлэл", "Team details")}</legend>
+        <Field label={t("Багийн нэр", "Team name")} error={errorText(errors.team_name)}>
           <input value={teamName} onChange={(e) => setTeamName(e.target.value)} required maxLength={150} />
         </Field>
         <div className={styles.grid2}>
-          <Field label="Холбоо барих имэйл" error={errorText(errors.contact_email)}>
+          <Field label={t("Холбоо барих имэйл", "Contact email")} error={errorText(errors.contact_email)}>
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
           </Field>
-          <Field label="Холбоо барих утас" error={errorText(errors.contact_phone)}>
+          <Field label={t("Холбоо барих утас", "Contact phone")} error={errorText(errors.contact_phone)}>
             <input
               type="tel"
               inputMode="numeric"
@@ -253,14 +260,16 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
           </Field>
         </div>
         <p className={styles.contactNote} role="note">
-          Тэмцээнтэй холбоотой мэдээлэл энэ имэйл, утас руу очно. Жишээ нь материалыг засуулахаар буцаасан тухай
-          мэдэгдэл. Тиймээс байнга шалгадаг имэйл, утсаа бичээрэй. Өөрийн утасгүй бол эцэг эхийнхээ утсыг бичиж болно.
+          {t(
+            "Тэмцээнтэй холбоотой мэдээлэл энэ имэйл, утас руу очно. Жишээ нь материалыг засуулахаар буцаасан тухай мэдэгдэл. Тиймээс байнга шалгадаг имэйл, утсаа бичээрэй. Өөрийн утасгүй бол эцэг эхийнхээ утсыг бичиж болно.",
+            "Contest updates go to this email and phone, for example when your materials are returned for changes. Use an email and phone you check regularly. If you don't have your own phone, you can enter a parent's number.",
+          )}
         </p>
       </fieldset>
 
       <fieldset className={styles.section}>
-        <legend>Гишүүдийн тоо</legend>
-        <div className={styles.counts} role="radiogroup" aria-label="Гишүүдийн тоо">
+        <legend>{t("Гишүүдийн тоо", "Number of members")}</legend>
+        <div className={styles.counts} role="radiogroup" aria-label={t("Гишүүдийн тоо", "Number of members")}>
           {MEMBER_OPTIONS.map((n) => (
             <button
               key={n}
@@ -276,18 +285,23 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
           ))}
         </div>
         <p className={styles.duration}>
-          Үзүүлбэрийн урт: <strong>{PERFORMANCE[count]}</strong>
+          {t("Үзүүлбэрийн урт", "Performance length")}: <strong>{trMsg(lang, PERFORMANCE[count])}</strong>
         </p>
         {countLocked && (
           <p className={styles.contactNote} role="note">
-            Төлбөр баталгаажсан тул гишүүдийн тоог өөрчлөх боломжгүй. Гишүүдийн нэр, дүр, фандомыг засаж болно.
+            {t(
+              "Төлбөр баталгаажсан тул гишүүдийн тоог өөрчлөх боломжгүй. Гишүүдийн нэр, дүр, фандомыг засаж болно.",
+              "Your payment is confirmed, so the number of members cannot be changed. You can still edit members' names, characters and fandoms.",
+            )}
           </p>
         )}
         <FormError>{errorText(errors.member_count)}</FormError>
       </fieldset>
 
       <fieldset className={styles.section}>
-        <legend>Гишүүд ({members.length})</legend>
+        <legend>
+          {t("Гишүүд", "Members")} ({members.length})
+        </legend>
         <FormError>{membersError}</FormError>
         <ol className={styles.members}>
           {members.map((m, i) => {
@@ -295,13 +309,13 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
             return (
               <li key={i} className={styles.member}>
                 <span className={styles.num}>{i + 1}</span>
-                <Field label="Нэр" error={errorText(err.name)}>
+                <Field label={t("Нэр", "Name")} error={errorText(err.name)}>
                   <input value={m.name} onChange={(e) => updateMember(i, "name", e.target.value)} required />
                 </Field>
-                <Field label="Дүр" error={errorText(err.character)}>
+                <Field label={t("Дүр", "Character")} error={errorText(err.character)}>
                   <input value={m.character} onChange={(e) => updateMember(i, "character", e.target.value)} required />
                 </Field>
-                <Field label="Фандом" error={errorText(err.fandom)}>
+                <Field label={t("Фандом", "Fandom")} error={errorText(err.fandom)}>
                   <input value={m.fandom} onChange={(e) => updateMember(i, "fandom", e.target.value)} required />
                 </Field>
               </li>
@@ -313,34 +327,48 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
       {existing ? (
         fee > 0 && (
           <div className={styles.notice} role="note">
-            <strong>Анхааруулга</strong>
+            <strong>{t("Анхааруулга", "Please note")}</strong>
             <ul>
               <li>
-                Бүртгэлийн хураамж: {money(fee)} × {members.length} гишүүн = <strong>{money(fee * members.length)}</strong>.
-                {members.length !== existing.member_count && " Гишүүдийн тоо өөрчлөгдвөл нийт төлөх дүн мөн өөрчлөгдөнө."}
+                {t("Бүртгэлийн хураамж", "Registration fee")}: {money(fee)} × {members.length} {t("гишүүн", "members")} ={" "}
+                <strong>{money(fee * members.length)}</strong>.
+                {members.length !== existing.member_count &&
+                  t(
+                    " Гишүүдийн тоо өөрчлөгдвөл нийт төлөх дүн мөн өөрчлөгдөнө.",
+                    " Changing the number of members also changes the total amount due.",
+                  )}
               </li>
             </ul>
           </div>
         )
       ) : (
       <div className={styles.notice} role="note">
-        <strong>Анхааруулга</strong>
+        <strong>{t("Анхааруулга", "Please note")}</strong>
         <ul>
           {contest.fee > 0 && (
             <li>
-              Бүртгэлийн хураамж: {money(contest.fee)} × {members.length} гишүүн ={" "}
-              <strong>{money(contest.fee * members.length)}</strong>. Бүртгүүлсний дараа танай багт нэг төлбөрийн код
-              өгөгдөнө. Гишүүд тус тусдаа ч, хэд хэдээрээ нийлж ч тэр кодоор шилжүүлж болно. Нийт хураамж
-              төлөгдсөний дараа бүртгэл баталгаажна.
+              {t("Бүртгэлийн хураамж", "Registration fee")}: {money(contest.fee)} × {members.length}{" "}
+              {t("гишүүн", "members")} = <strong>{money(contest.fee * members.length)}</strong>.{" "}
+              {t(
+                "Бүртгүүлсний дараа танай багт нэг төлбөрийн код өгөгдөнө. Гишүүд тус тусдаа ч, хэд хэдээрээ нийлж ч тэр кодоор шилжүүлж болно. Нийт хураамж төлөгдсөний дараа бүртгэл баталгаажна.",
+                "After you register, your team receives one payment code. Members can transfer separately or together using that code. Your registration is confirmed once the full fee is paid.",
+              )}
             </li>
           )}
           {contest.materials_deadline && contest.material_slots.length > 0 && (
             <li>
-              Материалаа ({slotsLabel(contest.material_slots)}) <strong>{dateTime(contest.materials_deadline)}</strong>-с
-              өмнө «Миний бүртгэл» хэсэгт байршуулах шаардлагатай.
+              {t("Материалаа", "Upload your materials")} ({slotsLabel(contest.material_slots, lang)}){" "}
+              {t("", "under “My registration” before ")}
+              <strong>{dateTime(contest.materials_deadline)}</strong>
+              {t("-с өмнө «Миний бүртгэл» хэсэгт байршуулах шаардлагатай.", ".")}
             </li>
           )}
-          <li>Төлбөрийн код, дансны мэдээлэл болон бүртгэлийн явцаа «Миний бүртгэл» хэсгээс харна.</li>
+          <li>
+            {t(
+              "Төлбөрийн код, дансны мэдээлэл болон бүртгэлийн явцаа «Миний бүртгэл» хэсгээс харна.",
+              "You can find your payment code, the bank details and your registration progress under “My registration”.",
+            )}
+          </li>
         </ul>
       </div>
       )}
@@ -350,11 +378,15 @@ export default function ContestForm({ slug, edit = false }: { slug: string; edit
       <div className={styles.submit}>
         {existing && (
           <Link href={`/contest/${slug}/registration`} className="btn btn-ghost">
-            Болих
+            {t("Болих", "Cancel")}
           </Link>
         )}
         <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? "Илгээж байна..." : existing ? "Хадгалах" : "Бүртгүүлэх"}
+          {submitting
+            ? t("Илгээж байна...", "Submitting...")
+            : existing
+              ? t("Хадгалах", "Save")
+              : t("Бүртгүүлэх", "Register")}
         </button>
       </div>
     </form>

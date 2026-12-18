@@ -17,6 +17,8 @@ class TicketType(models.Model):
     event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="ticket_types")
     name = models.CharField("Тасалбарын нэр", max_length=150)
     description = models.TextField("Тайлбар", blank=True)
+    name_en = models.CharField("Тасалбарын нэр (англи)", max_length=150, blank=True)
+    description_en = models.TextField("Тайлбар (англи)", blank=True)
     price = models.PositiveIntegerField("Үнэ (₮)")
     sales_limit = models.PositiveIntegerField("Борлуулах хязгаар (ширхэг)")
     sales_end = models.DateTimeField("Борлуулах сүүлийн өдөр")
@@ -77,6 +79,9 @@ class TicketOrder(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField("Төлөх хугацаа")
     paid_at = models.DateTimeField("Төлсөн огноо", null=True, blank=True)
+    # Төлөх хугацаа дуусч worker цуцалсан (админ/хэрэглэгч цуцалснаас ялгана). Хуулга оройтож импортлогдоход
+    # гүйлгээ нь хугацаандаа орсон бол payments.services.auto_match захиалгыг автоматаар сэргээнэ.
+    expired = models.BooleanField("Хугацаа дуусч цуцлагдсан", default=False)
     # Админы олгосон үнэгүй (бэлэг, урилга) тасалбар — төлбөргүй, шууд баталгаажна.
     is_gift = models.BooleanField("Үнэгүй тасалбар", default=False)
     gift_note = models.CharField("Тайлбар (хэнд, яагаад)", max_length=200, blank=True)
@@ -97,7 +102,12 @@ class TicketOrder(models.Model):
 
     @property
     def paid_amount(self) -> int:
-        return int(sum(p.amount for p in self.payments.all()))
+        """Орсон төлбөрөөс буцаасан дүнг хассан цэвэр дүн."""
+        return int(sum(p.amount for p in self.payments.all()) - sum(r.amount for r in self.refunds.all()))
+
+    @property
+    def refunded_amount(self) -> int:
+        return int(sum(r.amount for r in self.refunds.all()))
 
     @property
     def people(self) -> int:

@@ -20,4 +20,5 @@ urlpatterns = [
     path(f"{p}api/auth/", include("apps.accounts.urls")),
     path(f"{p}api/tickets/", include("apps.tickets.urls")),
     path(f"{p}api/contest/", include("apps.contest.urls")),
+    path(f"{p}api/optcg/", include("apps.contest.optcg")),
 ]

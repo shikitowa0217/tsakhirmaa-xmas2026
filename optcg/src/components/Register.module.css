@@ -1,0 +1,275 @@
+.panel {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+  width: min(660px, 100%);
+  margin: 0 auto;
+  text-align: center;
+  padding: clamp(22px, 3.4vw, 40px);
+  border: var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.panel h2 {
+  font-size: clamp(2.2rem, 4.4vw, 3.3rem);
+}
+
+.panel p {
+  max-width: 56ch;
+}
+
+.form {
+  display: grid;
+  text-align: left;
+  gap: 16px;
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.seats {
+  font-weight: 700;
+  color: var(--red-deep);
+}
+
+.note {
+  padding: 10px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--straw);
+}
+
+.panel.wide {
+  width: min(920px, 100%);
+}
+
+/* ---------- Бүртгүүлсний дараа ---------- */
+.registered {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  width: 100%;
+  text-align: left;
+}
+
+.registered h3 {
+  font-size: 1.8rem;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.who > div {
+  display: grid;
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.who > div strong {
+  font-size: 1.25rem;
+}
+
+.who > div span {
+  color: var(--muted);
+}
+
+.badge {
+  padding: 5px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--straw);
+  font-weight: 700;
+}
+
+.good {
+  background: #bfe8cd;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border: 2px solid #c9c5c0;
+  border-radius: 6px;
+}
+
+.steps li > span:last-child {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.steps small {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.steps .done .dot {
+  border-color: #1c7a46;
+  background: #1c7a46;
+  color: #fff;
+}
+
+.steps .current {
+  border-color: var(--ink);
+}
+
+.current .dot {
+  border-color: var(--ink);
+  background: var(--straw);
+  color: var(--ink);
+}
+
+.fee,
+.howto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.summary dt,
+.bank dt {
+  color: var(--muted);
+}
+
+.summary dd {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.45rem, 4vw, 2.1rem);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.due {
+  color: var(--red-deep);
+}
+
+.progress {
+  overflow: hidden;
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  background: #fff;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: #1c7a46;
+}
+
+.howto {
+  padding: clamp(16px, 3vw, 26px);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fff6d6;
+}
+
+.code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  font-weight: 700;
+}
+
+.howto ol {
+  display: grid;
+  gap: 8px;
+  max-width: 70ch;
+  padding-left: 24px;
+}
+
+.bank {
+  display: grid;
+  border-top: 2px solid var(--ink);
+}
+
+.bank > div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 54px;
+  padding: 8px 0;
+  border-bottom: 2px solid var(--ink);
+}
+
+.bank > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.bank dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .panel {
+    padding: 22px 16px;
+  }
+
+  .howto {
+    padding: 16px 14px;
+  }
+
+  .summary {
+    gap: 8px;
+  }
+
+  .summary dd {
+    font-size: 1.3rem;
+  }
+
+  .bank > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

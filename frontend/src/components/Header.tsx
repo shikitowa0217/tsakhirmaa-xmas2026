@@ -4,10 +4,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import HashLink from "./HashLink";
-import { EVENT_NAME, NAV, SOON, img, type EventInfo } from "@/lib/event";
+import { EVENT_NAME, NAV, img, localizeEvent, type EventInfo } from "@/lib/event";
+import { useLang } from "@/lib/lang";
+import LangSwitch from "./LangSwitch";
 import styles from "./Header.module.css";
 
-export default function Header({ event }: { event: EventInfo }) {
+export default function Header({ event: serverEvent }: { event: EventInfo }) {
+  const { lang, t } = useLang();
+  const event = localizeEvent(serverEvent, lang);
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -47,7 +51,7 @@ export default function Header({ event }: { event: EventInfo }) {
           <span className={styles.divider} aria-hidden="true" />
           <span className={styles.meta}>
             {event.dateTBA ? (
-              <span>{SOON}</span>
+              <span>{event.when}</span>
             ) : (
               <>
                 <span>
@@ -59,10 +63,10 @@ export default function Header({ event }: { event: EventInfo }) {
           </span>
         </Link>
 
-        <nav className={styles.nav} aria-label="Үндсэн цэс">
+        <nav className={styles.nav} aria-label={t("Үндсэн цэс", "Main menu")}>
           {NAV.map((item) => (
             <HashLink key={item.href} href={item.href} onClick={() => setOpen(false)}>
-              {item.label}
+              {t(item.label, item.label_en)}
             </HashLink>
           ))}
           {ready && !user && (
@@ -74,7 +78,7 @@ export default function Header({ event }: { event: EventInfo }) {
                 openAuth("login");
               }}
             >
-              Нэвтрэх
+              {t("Нэвтрэх", "Log in")}
             </button>
           )}
           {user && (
@@ -93,14 +97,14 @@ export default function Header({ event }: { event: EventInfo }) {
                   <span className={styles.menuEmail}>{user.email}</span>
                   <span className={styles.menuEmail}>{user.phone}</span>
                   <Link href="/tickets/my" className={styles.menuLink} onClick={() => { setMenu(false); setOpen(false); }}>
-                    Миний тасалбар
+                    {t("Миний тасалбар", "My tickets")}
                   </Link>
                   <Link href="/contest/cosplay/registration" className={styles.menuLink} onClick={() => { setMenu(false); setOpen(false); }}>
-                    Тэмцээний бүртгэл
+                    {t("Тэмцээний бүртгэл", "Contest registration")}
                   </Link>
                   {(user.is_staff || user.is_contest_manager) && (
                     <Link href="/desk" className={styles.menuLink} onClick={() => { setMenu(false); setOpen(false); }}>
-                      Бүртгэл хариуцах самбар
+                      {t("Бүртгэл хариуцах самбар", "Registration desk")}
                     </Link>
                   )}
                   <button
@@ -112,7 +116,7 @@ export default function Header({ event }: { event: EventInfo }) {
                       setOpen(false);
                     }}
                   >
-                    Нууц үг солих
+                    {t("Нууц үг солих", "Change password")}
                   </button>
                   <button
                     type="button"
@@ -122,7 +126,7 @@ export default function Header({ event }: { event: EventInfo }) {
                       setOpen(false);
                     }}
                   >
-                    Гарах
+                    {t("Гарах", "Log out")}
                   </button>
                 </div>
               )}
@@ -130,10 +134,11 @@ export default function Header({ event }: { event: EventInfo }) {
           )}
         </nav>
 
+        <LangSwitch />
         <button
           type="button"
           className={styles.burger}
-          aria-label="Цэс"
+          aria-label={t("Цэс", "Menu")}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >

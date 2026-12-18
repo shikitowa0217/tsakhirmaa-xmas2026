@@ -7,6 +7,7 @@ Docker дээр бүх зүйл ажиллана:
 | `nginx` | 80/443 порт, HTTPS, `/xmas2026/api` → backend, `/xmas2026` → frontend, static файл |
 | `certbot` | Let's Encrypt-ийн **үнэгүй** SSL сертификат, 12 цаг тутам автоматаар шинэчилнэ |
 | `frontend` | Next.js (standalone) |
+| `optcg` | One Piece TCG тэмцээний тусдаа сайт (`/optcg`, Next.js standalone) |
 | `backend` | Django + gunicorn (асахдаа migration, collectstatic автоматаар) |
 | `scheduler` | Арын worker (`run_worker`): OTP имэйл/SMS-ийн дараалал, тасалбарын QR имэйл, төлөх хугацаа дууссан захиалгыг 15 минут тутам цуцлах |
 
@@ -132,7 +133,7 @@ sudo nginx -T 2>/dev/null | grep -E "server_name|listen"
    docker compose --env-file deploy/.env up -d --build
    curl -I http://127.0.0.1:8080/xmas2026/      # 200 гарах ёстой
    ```
-3. Host nginx-д `/xmas2026`-ийг дамжуулах тохиргоо нэмнэ:
+3. Host nginx-д `/xmas2026`, `/optcg`-ийг дамжуулах тохиргоо нэмнэ:
    ```bash
    sudo cp deploy/nginx/host/xmas2026-locations.conf /etc/nginx/snippets/
    ```
@@ -160,6 +161,7 @@ docker compose --env-file deploy/.env exec backend python manage.py createsuperu
 Дараа нь:
 - Сайт: https://tsahirmaa-haru.com/xmas2026/
 - Удирдлага: https://tsahirmaa-haru.com/xmas2026/admin (админ хэрэглэгчээр нэвтэрнэ)
+- One Piece TCG: https://tsahirmaa-haru.com/optcg (зохион байгуулагч: `/optcg/admin` — бүртгэл анхнаасаа хаалттай, эндээс нээнэ)
 - Нөөц Django admin: https://tsahirmaa-haru.com/xmas2026/django-admin/
 
 Имэйл тохиргоог шалгах:
@@ -179,6 +181,12 @@ cd /opt/xmas2026
 ./deploy/scripts/deploy.sh      # git pull (байвал) → build → up -d → nginx reload
 ```
 Migration болон static файл backend асахдаа автоматаар хийгдэнэ.
+
+`/optcg` анх гаргахад `behind-proxy` горимд host nginx-ийн тохиргоог дахин хуулна:
+```bash
+sudo cp deploy/nginx/host/xmas2026-locations.conf /etc/nginx/snippets/
+sudo nginx -t && sudo systemctl reload nginx
+```
 
 ## 7. Нөөц (backup)
 
@@ -251,8 +259,10 @@ UptimeRobot, Better Stack (үнэгүй) зэрэгт энэ URL-ийг 1-5 ми
   FAQ зэрэг анхны өгөгдөл migration-оор автоматаар үүснэ.
 - Ая, зохиолын файлууд (`media`) нийтэд нээлттэй биш — зөвхөн эзэмшигч болон админ API-аар татна.
 - Хуучин `db` контейнерээс шилжих: доорх «Docker DB → серверийн PostgreSQL» хэсгийг харна уу.
-- Домэйны үндэс (`https://tsahirmaa-haru.com/`) `/xmas2026/` руу шилжинэ. Өөр сайт байршуулах бол
-  `deploy/nginx/templates/xmas2026.conf.template`-ийн `location = /`-ийг өөрчилнө.
+- Домэйны үндэс (`https://tsahirmaa-haru.com/`) нь өдөрлөг, One Piece TCG хоёрыг сонгох хуудас
+  (`frontend/src/app/portal`, local-д `/xmas2026/portal`). nginx `location = /`-ийг тэнд дамжуулна:
+  standalone — `deploy/nginx/standalone/xmas2026.conf.template`, behind-proxy — `deploy/nginx/host/xmas2026-locations.conf`
+  (host-ын `tsahirmaa-haru.com.conf`-д `location = /` давхар байвал устгана).
 
 ## Docker DB → серверийн PostgreSQL (нэг удаа)
 

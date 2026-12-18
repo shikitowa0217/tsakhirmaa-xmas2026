@@ -1,0 +1,117 @@
+.dialog {
+  margin: auto;
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  transition: opacity 0.2s ease;
+}
+
+.dialog[data-closing] {
+  opacity: 0;
+}
+
+.dialog::backdrop {
+  background: rgba(20, 17, 15, 0.6);
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: var(--line);
+}
+
+.tabs button {
+  min-height: 54px;
+  border: 0;
+  background: var(--mist);
+  font-family: var(--display);
+  font-size: 1.4rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tabs button + button {
+  border-left: var(--line);
+}
+
+.tabs .tabActive {
+  background: var(--straw);
+}
+
+.tabs button:focus-visible {
+  outline-offset: -5px;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.form h2 {
+  font-size: 2.2rem;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.98rem;
+}
+
+.hint strong {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.forgot button,
+.switch button,
+.resend {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.resend:disabled,
+.switch button:disabled {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.code {
+  font-family: var(--display);
+  font-size: 2rem;
+  letter-spacing: 0.3em;
+}
+
+.channels {
+  display: grid;
+  gap: 10px;
+}
+
+.channels button {
+  display: grid;
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.channels small {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.channels .channelActive {
+  background: var(--straw);
+}

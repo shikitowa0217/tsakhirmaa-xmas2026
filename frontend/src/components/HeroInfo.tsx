@@ -1,7 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { SITE_LABEL, type EventInfo } from "@/lib/event";
+import { SITE_LABEL, localizeEvent, type EventInfo } from "@/lib/event";
+import { useLang } from "@/lib/lang";
 import styles from "./Hero.module.css";
 
 /**
@@ -9,7 +10,9 @@ import styles from "./Hero.module.css";
  * олдсон хэмжээг --line-size болгон өгнө.
  * JS ажиллахгүй үед CSS-ийн ойролцоо хэмжээгээрээ харагдана.
  */
-export default function HeroInfo({ event }: { event: EventInfo }) {
+export default function HeroInfo({ event: serverEvent }: { event: EventInfo }) {
+  const { lang } = useLang();
+  const event = localizeEvent(serverEvent, lang);
   const dateRef = useRef<HTMLTimeElement>(null);
   const venueRef = useRef<HTMLParagraphElement>(null);
 
@@ -32,7 +35,8 @@ export default function HeroInfo({ event }: { event: EventInfo }) {
     const observer = new ResizeObserver(fit);
     observer.observe(info);
     return () => observer.disconnect();
-  }, []);
+    // Хэл солиход байршлын урт өөрчлөгдөх тул дахин тааруулна
+  }, [event.venue, event.dateShort]);
 
   return (
     <div className={styles.info}>

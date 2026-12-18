@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { a, Badge, Empty, PageHead, Pager, Stat } from "@/components/admin/ui";
 import { apiMessage, qs, useAdmin, type Page } from "@/components/admin/useAdmin";
+import { useConfirm } from "@/components/ui/useConfirm";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateOnly, dateTime, money } from "@/lib/format";
@@ -46,9 +47,24 @@ type Txn = {
   income_category_label: string;
   payment: { kind: string; kind_label: string; code: string; label: string } | null;
   expense: { id: number; category: string; category_label: string; purpose: string } | null;
+  refund: { id: number; code: string; label: string; reason: string; kind_label: string } | null;
 };
 
-type Line = { key: string; label: string; total: number; count: number };
+type RefundRow = {
+  id: number;
+  kind_label: string;
+  code: string;
+  label: string;
+  amount: string;
+  reason: string;
+  created_by: string;
+  created_at: string;
+  transaction: number | null;
+};
+
+type RefundPreview = { code: string; status: string; paid_amount: number; amount_due: number; will_cancel: boolean };
+
+type Line = { key: string; label: string; total: number; count: number; gross?: number; refunded?: number };
 type Finance = {
   income: Line[];
   income_total: number;
@@ -57,6 +73,7 @@ type Finance = {
   expense: Line[];
   expense_total: number;
   expense_uncategorized: number;
+  refunds: { total: number; count: number; pending: { total: number; count: number } };
   net: number;
   groups: { auto: number; rest: number };
 };
@@ -132,7 +149,7 @@ export default function FinancePage() {
         <>
           <div className={`${a.section} ${a.grid}`}>
             <Stat label="Нийт орлого" value={money(f.income_total)} sub="Тасалбар, тэмцээн, бусад ангилсан орлого" />
-            <Stat label="Нийт зарлага" value={money(f.expense_total)} sub="«Өдөрлөгт хамааралгүй»-г тооцохгүй" />
+            <Stat label="Нийт зарлага" value={money(f.expense_total)} sub="«Өдөрлөгт хамааралгүй», буцаалтыг тооцохгүй" />
             <Stat label="Цэвэр дүн" value={money(f.net)} sub="Орлого − зарлага" />
             <Stat
               alert={f.unclassified.count + f.expense_uncategorized > 0}
@@ -156,6 +173,11 @@ export default function FinancePage() {
                   >
                     <span>
                       {i.label} <span className={a.muted}>({i.count})</span>
+                      {!!i.refunded && (
+                        <span className={a.muted} style={{ display: "block", fontSize: "0.8rem" }}>
+                          {money(i.gross ?? 0)} − буцаалт {money(i.refunded)}
+                        </span>
+                      )}
                     </span>
                     <strong>{money(i.total)}</strong>
                   </button>
@@ -182,6 +204,17 @@ export default function FinancePage() {
                   </span>
                   <strong className={a.muted}>{money(f.excluded.total)}</strong>
                 </button>
+                <button
+                  type="button"
+                  aria-pressed={filters.direction === "out" && filters.category === "refund"}
+                  disabled={f.refunds.count === 0}
+                  onClick={() => pick("out", "refund")}
+                >
+                  <span>
+                    Буцаалт (орлогоос хассан) <span className={a.muted}>({f.refunds.count})</span>
+                  </span>
+                  <strong className={a.muted}>−{money(f.refunds.total)}</strong>
+                </button>
               </div>
             </div>
             <div className={a.card}>
@@ -204,6 +237,8 @@ export default function FinancePage() {
               </div>
             </div>
           </div>
+
+          <Refunds pendingTotal={f.refunds.pending} onChange={refresh} />
         </>
       )}
 
@@ -263,6 +298,7 @@ export default function FinancePage() {
                   {c.label}
                 </option>
               ))}
+              <option value="refund">Буцаалт</option>
             </select>
           )}
         </div>
@@ -336,6 +372,131 @@ export default function FinancePage() {
         </div>
       </details>
     </>
+  );
+}
+
+/** Буцаалт: урьдчилан бүртгэх (банкнаас мөнгө гарахаас өмнө) ба зарлагатай нийлээгүй буцаалтын жагсаалт. */
+function Refunds({ pendingTotal, onChange }: { pendingTotal: { total: number; count: number }; onChange: () => void }) {
+  const { authApi } = useAuth();
+  const pending = useAdmin<RefundRow[]>("/admin/refunds/?pending=1");
+  const [ask, confirmDialog] = useConfirm();
+  const [code, setCode] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const p = await authApi<RefundPreview>(`/admin/refunds/preview/${qs({ code, amount })}`);
+      const ok = await ask({
+        title: `${p.code}-д ${money(amount)} буцаалт бүртгэх үү?`,
+        message:
+          `Орсон цэвэр дүн ${money(p.paid_amount)} / шаардлагатай ${money(p.amount_due)}. ` +
+          (p.will_cancel
+            ? "Энэ буцаалтын дараа захиалга/бүртгэл ЦУЦЛАГДАНА (тасалбарын QR хүчингүй болж, тоо нь чөлөөлөгдөнө)."
+            : "Зөвхөн илүү төлөлтийг буцааж байгаа тул төлөв өөрчлөгдөхгүй."),
+        confirmLabel: "Бүртгэх",
+        cancelLabel: "Болих",
+      });
+      if (!ok) return;
+      await authApi("/admin/refunds/", { method: "POST", body: JSON.stringify({ code, amount, reason }) });
+      setCode("");
+      setAmount("");
+      setReason("");
+      pending.reload();
+      onChange();
+    } catch (err) {
+      setError(apiMessage(err).replace(/^(code|detail): /, ""));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <details className={a.section} open={pendingTotal.count > 0}>
+      {confirmDialog}
+      <summary className={a.statLabel} style={{ cursor: "pointer" }}>
+        Буцаалт{pendingTotal.count > 0 ? ` — зарлагатай нийлээгүй ${pendingTotal.count} (${money(pendingTotal.total)})` : ""}
+      </summary>
+      <div className={a.card} style={{ marginTop: 12 }}>
+        <p className={a.muted} style={{ fontSize: "0.85rem", marginTop: 0 }}>
+          Банкнаас мөнгө буцаахаас өмнө энд бүртгэж болно. Хуулгад буцаасан зарлага орж ирэхэд гүйлгээний мөрөн дээрх «Буцаалт»-аар
+          ижил кодыг оруулбал энэ бүртгэлтэй нийлнэ. Мөнгө нь банкнаас аль хэдийн гарсан бол шууд зарлагын мөрөөс бүртгэнэ.
+        </p>
+        <form className={a.actions} onSubmit={submit}>
+          <input
+            className={`${a.input} ${a.mono}`}
+            placeholder="Тасалбар / тэмцээний код"
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            style={{ width: 170 }}
+          />
+          <input
+            className={a.input}
+            type="number"
+            min={1}
+            placeholder="Дүн (₮)"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            style={{ width: 130 }}
+          />
+          <input
+            className={a.input}
+            placeholder="Шалтгаан (ж: андуурч тасалбар авсан)"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            style={{ flex: 1, minWidth: 220 }}
+          />
+          <button type="submit" className="btn btn-primary" disabled={busy || !code || !amount || !reason.trim()}>
+            Буцаалт бүртгэх
+          </button>
+        </form>
+        {error && <p className={a.error}>{error}</p>}
+        {!!pending.data?.length && (
+          <div className={a.tableWrap} style={{ marginTop: 12 }}>
+            <table className={a.table}>
+              <thead>
+                <tr>
+                  <th>Бүртгэсэн</th>
+                  <th>Код</th>
+                  <th className={a.num}>Дүн</th>
+                  <th>Шалтгаан</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pending.data.map((r) => (
+                  <tr key={r.id}>
+                    <td className={a.nowrap}>
+                      {dateTime(r.created_at)}
+                      <div className={a.muted} style={{ fontSize: "0.8rem" }}>
+                        {r.created_by}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={a.mono}>{r.code}</span>
+                      <div className={a.muted} style={{ fontSize: "0.8rem" }}>
+                        {r.kind_label} · {r.label}
+                      </div>
+                    </td>
+                    <td className={a.num}>{money(r.amount)}</td>
+                    <td>
+                      {r.reason}
+                      <div style={{ marginTop: 4 }}>
+                        <Badge status="pending" label="Зарлагатай нийлээгүй" />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -414,8 +575,13 @@ function TxnRow({
   onChange: () => void;
 }) {
   const { authApi } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
   // Утасны дугаараар таарсан бүртгэлийн кодыг урьдчилан бөглөнө — админ холбогдож тодруулаад «Холбох» дарна.
   const [code, setCode] = useState(txn.suggested_code ?? "");
+  // Андуурсан төлбөрийг шилжүүлэх, зарлагыг буцаалт болгох жижиг маягтууд.
+  const [mode, setMode] = useState<"" | "reassign" | "refund">("");
+  const [target, setTarget] = useState("");
+  const [reason, setReason] = useState("");
   const [purpose, setPurpose] = useState(txn.expense?.purpose ?? "");
   const [error, setError] = useState("");
   const unlinkedIncome = txn.direction === "in" && !txn.payment;
@@ -436,6 +602,72 @@ function TxnRow({
   const patchExpense = (body: object) =>
     txn.expense && run(`/admin/expenses/${txn.expense.id}/`, { method: "PATCH", body: JSON.stringify(body) });
 
+  const reassign = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!txn.payment) return;
+    const ok = await ask({
+      title: `${money(txn.amount)}-г ${txn.payment.code} → ${target} руу шилжүүлэх үү?`,
+      message:
+        txn.payment.kind === "ticket"
+          ? `${txn.payment.code} захиалгад төлбөр хүрэлцэхгүй болвол захиалга цуцлагдаж, тасалбарын QR хүчингүй болно. ${target}-ийн төлбөрийг дахин тооцно.`
+          : `${txn.payment.code} бүртгэлд төлбөр хүрэлцэхгүй болвол «Төлбөр хүлээгдэж байна» болно. ${target}-ийн төлбөрийг дахин тооцно.`,
+      confirmLabel: "Шилжүүлэх",
+      cancelLabel: "Болих",
+    });
+    if (!ok) return;
+    await post("reassign", { code: target, note: reason });
+    setMode("");
+  };
+
+  const refund = async (e: FormEvent) => {
+    e.preventDefault();
+    let p: RefundPreview;
+    try {
+      p = await authApi<RefundPreview>(`/admin/refunds/preview/${qs({ code: target, amount: txn.amount })}`);
+    } catch (err) {
+      setError(apiMessage(err).replace(/^code: /, ""));
+      return;
+    }
+    const ok = await ask({
+      title: `Энэ зарлагыг ${p.code}-ийн буцаалт гэж бүртгэх үү?`,
+      message:
+        `Орсон цэвэр дүн ${money(p.paid_amount)} / шаардлагатай ${money(p.amount_due)}. ` +
+        (p.will_cancel
+          ? "Буцаалтын дараа захиалга/бүртгэл ЦУЦЛАГДАНА (тасалбарын QR хүчингүй болно)."
+          : "Төлөв өөрчлөгдөхгүй (илүү төлөлтийг буцааж байна, эсвэл аль хэдийн цуцлагдсан)."),
+      confirmLabel: "Бүртгэх",
+      cancelLabel: "Болих",
+    });
+    if (!ok) return;
+    await post("refund", { code: target, reason });
+    setMode("");
+  };
+
+  const smallForm = (onSubmit: (e: FormEvent) => void, label: string, reasonPlaceholder: string) => (
+    <form className={a.actions} style={{ marginTop: 6 }} onSubmit={onSubmit}>
+      <input
+        className={`${a.input} ${a.mono}`}
+        placeholder="Зөв код"
+        value={target}
+        onChange={(e) => setTarget(e.target.value.toUpperCase())}
+        style={{ width: 120, minHeight: 34 }}
+      />
+      <input
+        className={a.input}
+        placeholder={reasonPlaceholder}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        style={{ width: 200, minHeight: 34 }}
+      />
+      <button type="submit" className={`btn btn-primary ${a.small}`} disabled={!target || (mode === "refund" && !reason.trim())}>
+        {label}
+      </button>
+      <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => setMode("")}>
+        Болих
+      </button>
+    </form>
+  );
+
   return (
     <tr>
       <td className={a.nowrap}>{dateTime(txn.posted_at)}</td>
@@ -452,12 +684,25 @@ function TxnRow({
         </div>
       </td>
       <td style={{ minWidth: 260 }}>
+        {confirmDialog}
         {txn.payment && (
           <span>
             <Badge status="paid" label={txn.payment.kind_label} /> <span className={a.mono}>{txn.payment.code}</span>
             <div className={a.muted} style={{ fontSize: "0.8rem" }}>
               {txn.payment.label}
             </div>
+            {txn.review_note && (
+              <div className={a.muted} style={{ fontSize: "0.8rem" }}>
+                {txn.review_note}
+              </div>
+            )}
+            {mode === "reassign" ? (
+              smallForm(reassign, "Шилжүүлэх", "Тайлбар (заавал биш)")
+            ) : (
+              <button type="button" className={`btn btn-ghost ${a.small}`} style={{ marginTop: 4 }} onClick={() => setMode("reassign")}>
+                Өөр код руу шилжүүлэх
+              </button>
+            )}
           </span>
         )}
 
@@ -506,7 +751,16 @@ function TxnRow({
           </>
         )}
 
-        {txn.expense && (
+        {txn.refund && (
+          <span>
+            <Badge status="matched" label="Буцаалт" /> <span className={a.mono}>{txn.refund.code}</span>
+            <div className={a.muted} style={{ fontSize: "0.8rem" }}>
+              {txn.refund.kind_label} · {txn.refund.label} — {txn.refund.reason}
+            </div>
+          </span>
+        )}
+
+        {txn.expense && !txn.refund && (
           <>
             <select
               className={a.select}
@@ -528,6 +782,13 @@ function TxnRow({
               onChange={(e) => setPurpose(e.target.value)}
               onBlur={() => purpose !== (txn.expense?.purpose ?? "") && patchExpense({ purpose })}
             />
+            {mode === "refund" ? (
+              smallForm(refund, "Буцаалт бүртгэх", "Шалтгаан")
+            ) : (
+              <button type="button" className={`btn btn-ghost ${a.small}`} style={{ marginTop: 4 }} onClick={() => setMode("refund")}>
+                Буцаалт гэж бүртгэх
+              </button>
+            )}
           </>
         )}
         {error && <div className={a.error}>{error}</div>}

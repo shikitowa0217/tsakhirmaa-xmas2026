@@ -52,4 +52,5 @@ echo "### Төлөв:"
 
 echo
 echo "✓ https://${DOMAIN}/xmas2026/"
+echo "✓ https://${DOMAIN}/optcg"
 echo "  Админ эрхтэй хэрэглэгч үүсгэх: docker compose --env-file deploy/.env exec backend python manage.py createsuperuser"

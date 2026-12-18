@@ -27,7 +27,7 @@ class LiveUpdateTests(TestCase):
         self.assertEqual(self.version(), v0)
         with mock.patch("apps.events.live.time.time", return_value=v0 / 1000 + 5):
             with self.captureOnCommitCallbacks(execute=True):
-                self.event.venue = "Шинэ газар"
+                self.event.name = "Шинэ нэр"
                 self.event.save()
         v1 = self.version()
         self.assertGreater(v1, v0)

@@ -12,6 +12,8 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.html import escape
 
+from apps.events.venue import VENUE
+
 from .models import OrderStatus, Ticket, TicketOrder
 
 log = logging.getLogger(__name__)
@@ -43,10 +45,8 @@ def send_ticket_email(order_id: int) -> bool:
     subject = f"{event.name} — таны тасалбар ({number})"
     if event.date_tba:
         when = "Огноо, байршлыг тун удахгүй зарлана."
-    elif event.venue_tba:
-        when = f"{event.date:%Y.%m.%d} · {event.start_time:%H:%M}–{event.end_time:%H:%M} · Байршлыг тун удахгүй зарлана."
     else:
-        when = f"{event.date:%Y.%m.%d} · {event.start_time:%H:%M}–{event.end_time:%H:%M} · {event.venue}"
+        when = f"{event.date:%Y.%m.%d} · {event.start_time:%H:%M}–{event.end_time:%H:%M} · {VENUE}"
     qr_url = qr_image_url(ticket.qr_token)
     intro = "Танд үнэгүй тасалбар олголоо." if order.is_gift else "Таны төлбөр баталгаажлаа."
     text = (

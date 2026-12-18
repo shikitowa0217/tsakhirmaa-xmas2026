@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { api, ApiError, request } from "./api";
+import { useLang } from "./lang";
 
 export type User = {
   id: number;
@@ -70,6 +71,7 @@ function saveTokens(tokens: Tokens | null) {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { t } = useLang();
   const [user, setUser] = useState<User | null>(null);
   const [tokens, setTokens] = useState<Tokens | null>(null);
   const [ready, setReady] = useState(false);
@@ -215,9 +217,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
       <ConfirmDialog
         open={confirmLogout}
-        title="Системээс гарах уу?"
-        message="Дахин нэвтрэхдээ имэйл эсвэл утасны дугаар, нууц үгээ ашиглана."
-        confirmLabel="Гарах"
+        title={t("Системээс гарах уу?", "Log out?")}
+        message={t(
+          "Дахин нэвтрэхдээ имэйл эсвэл утасны дугаар, нууц үгээ ашиглана.",
+          "You will need your email or phone number and your password to log in again.",
+        )}
+        confirmLabel={t("Гарах", "Log out")}
         onCancel={() => setConfirmLogout(false)}
         onConfirm={() => {
           setSession(null, null);

@@ -1,0 +1,191 @@
+/* Хоёр хуваасан эхлэл: зүүн — Cosplay X-Mas (шөнийн хөх), баруун — Tsakhirmaa Cup (сүрлэн шар). Hover хийсэн тал томорно. */
+.split {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --straw: #ffc81e;
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #000;
+}
+
+.panel {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: flex-grow 0.7s var(--ease);
+}
+
+/* Хоёр талын заагийн нимгэн шугам */
+.panel + .panel {
+  border-left: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+.bg {
+  object-fit: cover;
+  transform: scale(1.04);
+  transition: transform 1.2s var(--ease), filter 0.7s var(--ease);
+}
+
+.xmas .bg {
+  object-position: 30% 50%;
+}
+
+.optcg .bg {
+  object-position: 62% 40%;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.7s var(--ease);
+}
+
+.xmas .shade {
+  background: radial-gradient(ellipse at 50% 45%, rgba(1, 20, 51, 0.25), rgba(1, 20, 51, 0.75));
+}
+
+.optcg .shade {
+  background: radial-gradient(ellipse at 50% 45%, rgba(10, 8, 6, 0.35), rgba(10, 8, 6, 0.82));
+}
+
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(12px, 2.2vh, 22px);
+  /* Томрох үед бичвэр сунахгүй — хагас дэлгэцийн өргөнд тогтвортой */
+  width: min(42vw, 560px);
+  padding: 24px;
+  color: #fff;
+  text-align: center;
+}
+
+
+/* Хоёр лого өөр харьцаатай — ижил хэмжээний хайрцагт багтааж, хоёр талын товч нэг түвшинд байна */
+.logo {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3.3;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.55));
+}
+
+/* Лого нь хар бэхтэй — бараан зураг дээр цагаан болгоно */
+.cupLogo {
+  filter: invert(1) drop-shadow(0 8px 24px rgba(0, 0, 0, 0.6));
+}
+
+.tagline {
+  max-width: 36ch;
+  font-size: clamp(0.95rem, 1.25vw, 1.2rem);
+  font-weight: 500;
+  line-height: 1.45;
+  /* Нэг тал нь 1 мөр, нөгөө нь 2 мөр болсон ч өндөр нь адил */
+  min-height: calc(2 * 1.45em);
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 6px;
+  padding: 0.8em 1.6em;
+  border-radius: 999px;
+  font-size: clamp(0.95rem, 1.1vw, 1.1rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: transform 0.4s var(--ease), box-shadow 0.4s var(--ease);
+}
+
+.xmas .cta {
+  background: var(--btn, #f4c542);
+  color: var(--navy-950, #011433);
+}
+
+.optcg .cta {
+  background: var(--straw);
+  color: #14110f;
+  border: 3px solid #14110f;
+}
+
+/* ---- Hover / focus: тэр тал томорч, нөгөө нь бараан болно ---- */
+@media (hover: hover) and (min-width: 768px) {
+  .panel:hover,
+  .panel:focus-visible {
+    flex-grow: 1.85;
+  }
+
+  .panel:hover .bg,
+  .panel:focus-visible .bg {
+    transform: scale(1);
+  }
+
+  .panel:hover .shade,
+  .panel:focus-visible .shade {
+    opacity: 0.55;
+  }
+
+  .panel:hover .cta,
+  .panel:focus-visible .cta {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  }
+
+  .split:has(.panel:hover, .panel:focus-visible) .panel:not(:hover, :focus-visible) .bg {
+    filter: grayscale(0.6) brightness(0.55);
+  }
+
+  .split:has(.panel:hover, .panel:focus-visible) .panel:not(:hover, :focus-visible) .content {
+    opacity: 0.6;
+  }
+
+  .content {
+    transition: opacity 0.7s var(--ease);
+  }
+}
+
+.panel:focus-visible {
+  outline: 3px solid var(--straw);
+  outline-offset: -6px;
+}
+
+/* ---- Утас: дээш доош хуваана ---- */
+@media (max-width: 767px) {
+  .split {
+    flex-direction: column;
+  }
+
+  .panel + .panel {
+    border-left: 0;
+    border-top: 2px solid rgba(255, 255, 255, 0.85);
+  }
+
+  .content {
+    width: min(84vw, 420px);
+    gap: 10px;
+  }
+
+  .optcg .bg {
+    object-position: 70% 40%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .bg,
+  .shade,
+  .content,
+  .cta {
+    transition: none;
+  }
+}

@@ -47,6 +47,12 @@ services:
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
     restart: unless-stopped
 
+  # One Piece TCG тэмцээний тусдаа сайт (/optcg). Backend, нэвтрэлт нь xmas2026-тай нэг.
+  optcg:
+    build: ./optcg
+    image: xmas2026-optcg
+    restart: unless-stopped
+
   nginx:
     image: nginx:1.27-alpine
     # standalone: 80/443-ийг өөрөө эзэмшинэ. behind-proxy: NGINX_HTTP_BIND=127.0.0.1:8080 (host nginx-ийн ард).
@@ -66,6 +72,7 @@ services:
     depends_on:
       - backend
       - frontend
+      - optcg
     # Шинэчлэгдсэн сертификатыг уншихын тулд 6 цаг тутам reload хийнэ.
     command: ["/bin/sh", "-c", "while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
     restart: unless-stopped

@@ -56,10 +56,10 @@ def review_materials(reg: ContestRegistration, decision, note) -> None:
 
 def _registrations():
     return (
-        ContestRegistration.objects.filter(contest__event=current_event())
+        ContestRegistration.objects.main_site().filter(contest__event=current_event())
         .exclude(status=PaymentStatus.CANCELLED)
         .select_related("contest")
-        .prefetch_related("members", "payments", "files")
+        .prefetch_related("members", "payments", "refunds", "files")
         .order_by("created_at")
     )
 

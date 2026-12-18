@@ -2,17 +2,19 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { Contest, ContestPrize } from "@/lib/api";
-import { FALLBACK_EVENT, SOON } from "@/lib/event";
+import { FALLBACK_EVENT, SOON, SOON_EN, localizeEvent } from "@/lib/event";
 import { useEventInfo } from "@/lib/useEvent";
 import { dateOnly, money } from "@/lib/format";
-import { criteriaRows, totalPoints } from "@/lib/criteria";
+import { COSPLAY_RULES, COSPLAY_RULES_EN, COSPLAY_SLUG } from "@/lib/cosplayRules";
+import { criteriaRows, localizeRules, totalPoints } from "@/lib/criteria";
+import { useLang } from "@/lib/lang";
 import { slotsLabel } from "@/lib/materials";
 import r from "./ContestGuide.module.css";
 
 /*
  * Тэмцээний удирдамж — вэб хуудасны хэлбэрээр (косплей, карт тоглоом, дуу гэх мэт бүх тэмцээнд).
- * Текст, шалгуур, шагнал (contest.rules), хураамж, багийн тоо, хугацааг зөвхөн админ панелын тохиргооноос
- * авна; хоосон хэсэг харагдахгүй. Багийн гишүүд (3–7), үзүүлбэрийн хугацаа нь косплей (багийн) маягтын
+ * Косплейн текст, шалгуур, шагнал кодонд тогтмол (lib/cosplayRules.ts); бусад тэмцээнийх админ панелаас
+ * (contest.rules) ирнэ. Хураамж, багийн тоо, хугацаа бүгдэд админы тохиргооноос; хоосон хэсэг харагдахгүй. Багийн гишүүд (3–7), үзүүлбэрийн хугацаа нь косплей (багийн) маягтын
  * бүртгэлийн логиктой холбоотой тул зөвхөн тэр маягттай тэмцээнд харагдана.
  */
 
@@ -72,39 +74,50 @@ function Section({ eyebrow, title, children }: { eyebrow: string; title: string;
 }
 
 export default function ContestGuide({ contest }: { contest: Contest }) {
+  const { lang, t } = useLang();
   const [now] = useState(() => Date.now());
-  const event = useEventInfo() ?? FALLBACK_EVENT;
-  const rules = contest.rules;
+  const event = useEventInfo() ?? localizeEvent(FALLBACK_EVENT, lang);
+  const rules =
+    contest.slug === COSPLAY_SLUG
+      ? localizeRules(COSPLAY_RULES, COSPLAY_RULES_EN, lang)
+      : localizeRules(contest.rules, contest.rules_en, lang);
   // Косплей (багийн) маягт — гишүүдийн тоо, үзүүлбэрийн хугацаа, гишүүн тус бүрийн хураамжтай.
   const team = contest.form_type === "cosplay_team";
   // Сайтаар бүртгэл авахгүй тэмцээнд (зөвхөн удирдамж) материал байршуулах алхам байхгүй.
-  const slots = contest.form_type === "announcement" ? [] : contest.material_slots;
+  const slots = contest.has_registration ? contest.material_slots : [];
   const prizes = podiumOrder(rules.prizes);
-  const criteria = criteriaRows(rules.criteria);
+  const criteria = criteriaRows(rules.criteria, lang);
   const total = totalPoints(rules.criteria);
   const hasDesc = rules.criteria.some((g) => g.items.some((it) => it.description));
   const timeline = [
     {
       date: contest.registration_deadline,
-      title: team ? "Бүртгэл, хураамж" : "Бүртгэл хаагдана",
-      text: team ? "Гишүүн бүрийн хураамжийг шилжүүлснээр бүртгэл баталгаажна." : "",
+      title: team ? t("Бүртгэл, хураамж", "Registration and fee") : t("Бүртгэл хаагдана", "Registration closes"),
+      text: team
+        ? t(
+            "Гишүүн бүрийн хураамжийг шилжүүлснээр бүртгэл баталгаажна.",
+            "Your registration is confirmed once the fee for every member is paid.",
+          )
+        : "",
     },
     {
       date: slots.length > 0 ? contest.materials_deadline : null,
-      title: slotsLabel(slots),
-      text: "Сайтын «Бүртгэл» хэсэгт байршуулна.",
+      title: slotsLabel(slots, lang),
+      text: t("Сайтын «Бүртгэл» хэсэгт байршуулна.", "Upload them in the “Registration” section of this site."),
     },
     {
       date: event.startsAt,
-      title: "Тэмцээн",
+      title: t("Тэмцээн", "Contest day"),
       // Косплей: өмнөх шигээ «Тайзны үзүүлбэр»; бусад тэмцээнд байршил, хэлбэр (админы тохиргоо).
       text: team
-        ? event.venueTBA ? "Тайзны үзүүлбэр" : `${event.venue} · тайзны үзүүлбэр`
+        ? event.venueTBA
+          ? t("Тайзны үзүүлбэр", "Stage performance")
+          : `${event.venue} · ${t("тайзны үзүүлбэр", "stage performance")}`
         : [event.venueTBA ? "" : event.venue, rules.format_title].filter(Boolean).join(" · "),
       always: true,
     },
   ]
-    .filter((t) => t.date || t.always)
+    .filter((step) => step.date || step.always)
     // Огноогоор эрэмбэлнэ; огноогүй (зарлагдаагүй) тэмцээн хамгийн сүүлд.
     .sort((a, b) => (a.date ? new Date(a.date).getTime() : Infinity) - (b.date ? new Date(b.date).getTime() : Infinity));
 
@@ -120,47 +133,51 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
       <div className={r.facts}>
         <div className={r.fact}>
           <span className={r.factIcon}>{ICONS.calendar}</span>
-          <span className={r.factLabel}>Хэзээ, хаана</span>
+          <span className={r.factLabel}>{t("Хэзээ, хаана", "When and where")}</span>
           <strong>{event.dateLabel}</strong>
           {!event.venueTBA && <small>{event.venue}</small>}
         </div>
         {team && (
           <div className={r.fact}>
             <span className={r.factIcon}>{ICONS.team}</span>
-            <span className={r.factLabel}>Баг</span>
-            <strong>3–7 гишүүн</strong>
-            <small>{contest.max_teams ? `Нийт ${contest.max_teams} баг` : "Багийн тоо хязгааргүй"}</small>
+            <span className={r.factLabel}>{t("Баг", "Team")}</span>
+            <strong>{t("3–7 гишүүн", "3–7 members")}</strong>
+            <small>
+              {contest.max_teams
+                ? t(`Нийт ${contest.max_teams} баг`, `${contest.max_teams} teams in total`)
+                : t("Багийн тоо хязгааргүй", "No team limit")}
+            </small>
           </div>
         )}
         {(team || contest.fee > 0) && (
           <div className={r.fact}>
             <span className={r.factIcon}>{ICONS.coin}</span>
-            <span className={r.factLabel}>{team ? "Бүртгэлийн хураамж" : "Оролцооны хураамж"}</span>
-            <strong>{contest.fee > 0 ? money(contest.fee) : "Тун удахгүй"}</strong>
-            {team && <small>гишүүн тус бүрээс</small>}
+            <span className={r.factLabel}>{team ? t("Бүртгэлийн хураамж", "Registration fee") : t("Оролцооны хураамж", "Entry fee")}</span>
+            <strong>{contest.fee > 0 ? money(contest.fee) : t(SOON, SOON_EN)}</strong>
+            {team && <small>{t("гишүүн тус бүрээс", "per member")}</small>}
           </div>
         )}
         {(rules.format_title || rules.format_sub) && (
           <div className={r.fact}>
             <span className={r.factIcon}>{ICONS.stage}</span>
-            <span className={r.factLabel}>Хэлбэр</span>
+            <span className={r.factLabel}>{t("Хэлбэр", "Format")}</span>
             {rules.format_title && <strong>{rules.format_title}</strong>}
             {rules.format_sub && <small>{rules.format_sub}</small>}
           </div>
         )}
       </div>
 
-      <Section eyebrow="Хуваарь" title="Чухал хугацаа">
+      <Section eyebrow={t("Хуваарь", "Schedule")} title={t("Чухал хугацаа", "Key dates")}>
         <ol className={r.timeline}>
-          {timeline.map((t) => {
-            const past = t.date ? new Date(t.date).getTime() < now : false;
+          {timeline.map((step) => {
+            const past = step.date ? new Date(step.date).getTime() < now : false;
             return (
-              <li key={t.title} className={past ? r.past : ""}>
+              <li key={step.title} className={past ? r.past : ""}>
                 <span className={r.dot} aria-hidden="true" />
-                <span className={r.when}>{t.date ? dateOnly(t.date) : SOON}</span>
-                <strong>{t.title}</strong>
-                {t.text && <span className={r.muted}>{t.text}</span>}
-                {past && <span className={r.pastTag}>Өнгөрсөн</span>}
+                <span className={r.when}>{step.date ? dateOnly(step.date) : t(SOON, SOON_EN)}</span>
+                <strong>{step.title}</strong>
+                {step.text && <span className={r.muted}>{step.text}</span>}
+                {past && <span className={r.pastTag}>{t("Өнгөрсөн", "Past")}</span>}
               </li>
             );
           })}
@@ -168,12 +185,14 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
       </Section>
 
       {team && (
-        <Section eyebrow="Үзүүлбэр" title="Үзүүлбэрийн хугацаа">
+        <Section eyebrow={t("Үзүүлбэр", "Performance")} title={t("Үзүүлбэрийн хугацаа", "Performance length")}>
           <div className={r.durations}>
             {DURATIONS.map((d) => (
               <div key={d.members} className={r.duration}>
                 <strong>{d.time}</strong>
-                <span>{d.members} гишүүн</span>
+                <span>
+                  {d.members} {t("гишүүн", "members")}
+                </span>
               </div>
             ))}
           </div>
@@ -181,7 +200,7 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
       )}
 
       {(rules.requirements.length > 0 || slots.length > 0) && (
-      <Section eyebrow="Шаардлага" title="Анхаарах зүйлс">
+      <Section eyebrow={t("Шаардлага", "Requirements")} title={t("Анхаарах зүйлс", "What to know")}>
         <ul className={r.checks}>
           {rules.requirements.map((req) => (
             <li key={req}>
@@ -194,9 +213,10 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
             <li>
               <span>{ICONS.check}</span>
               <p>
-                <strong>Материал</strong> ({slotsLabel(slots)})
-                {contest.materials_deadline ? ` — ${dateOnly(contest.materials_deadline)}-ны дотор` : ""} сайтын
-                «Бүртгэл» хэсэгт байршуулна.
+                <strong>{t("Материал", "Materials")}</strong> ({slotsLabel(slots, lang)})
+                {contest.materials_deadline &&
+                  t(` — ${dateOnly(contest.materials_deadline)}-ны дотор`, ` — by ${dateOnly(contest.materials_deadline)},`)}{" "}
+                {t("сайтын «Бүртгэл» хэсэгт байршуулна.", "upload them in the “Registration” section of this site.")}
               </p>
             </li>
           )}
@@ -205,16 +225,16 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
       )}
 
       {(criteria.length > 0 || rules.scoring_note) && (
-        <Section eyebrow="Шүүлт" title="Шүүлтийн шалгуур">
+        <Section eyebrow={t("Шүүлт", "Judging")} title={t("Шүүлтийн шалгуур", "Judging criteria")}>
           {criteria.length > 0 && (
             <div className={r.tableWrap}>
               <table className={r.criteria}>
                 <thead>
                   <tr>
                     <th scope="col" className={r.colNum}>№</th>
-                    <th scope="col">Шалгуур</th>
-                    {hasDesc && <th scope="col" className={r.colDesc}>Юуг үнэлэх вэ</th>}
-                    {total > 0 && <th scope="col" className={r.colPts}>Оноо</th>}
+                    <th scope="col">{t("Шалгуур", "Criterion")}</th>
+                    {hasDesc && <th scope="col" className={r.colDesc}>{t("Юуг үнэлэх вэ", "What is judged")}</th>}
+                    {total > 0 && <th scope="col" className={r.colPts}>{t("Оноо", "Points")}</th>}
                   </tr>
                 </thead>
                 {criteria.map((g) => (
@@ -246,7 +266,7 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
                   <tfoot>
                     <tr>
                       <td className={r.colNum} />
-                      <th scope="row" colSpan={hasDesc ? 2 : 1}>НИЙТ</th>
+                      <th scope="row" colSpan={hasDesc ? 2 : 1}>{t("НИЙТ", "TOTAL")}</th>
                       <td className={r.colPts}>{total}</td>
                     </tr>
                   </tfoot>
@@ -259,7 +279,7 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
       )}
 
       {prizes.length > 0 && (
-        <Section eyebrow="Шагнал" title="Шагналын сан">
+        <Section eyebrow={t("Шагнал", "Prizes")} title={t("Шагналын сан", "Prize pool")}>
           <div
             className={r.podium}
             style={
@@ -271,7 +291,7 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
             {prizes.map((p) => (
               <div key={p.place} className={`${r.prize} ${r[TONES[p.place]] ?? ""}`}>
                 <span className={r.place}>{p.place}</span>
-                <span className={r.placeLabel}>{p.place}-р байр</span>
+                <span className={r.placeLabel}>{t(`${p.place}-р байр`, ["1st place", "2nd place", "3rd place"][p.place - 1] ?? `${p.place}th place`)}</span>
                 {p.amount > 0 && <strong>{money(p.amount)}</strong>}
                 {p.extras.length > 0 && (
                   <ul>
@@ -289,7 +309,7 @@ export default function ContestGuide({ contest }: { contest: Contest }) {
 
       {rules.organizer && (
         <p className={r.organizer}>
-          <span>Зохион байгуулагч</span>
+          <span>{t("Зохион байгуулагч", "Organizer")}</span>
           {rules.organizer}
         </p>
       )}

@@ -25,8 +25,9 @@ KEY_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
 
 # Шинэ тэмцээн болон хуучин (audio_file/script_file) бүтцээс шилжүүлэхэд.
 DEFAULT_SLOTS = [
-    {"key": "audio", "label": "Үзүүлбэрийн ая / бичлэг", "types": ["audio", "video"], "max_mb": 150},
-    {"key": "script", "label": "Зохиол", "types": ["document"], "max_mb": 10},
+    {"key": "audio", "label": "Үзүүлбэрийн ая / бичлэг", "label_en": "Performance music / video",
+     "types": ["audio", "video"], "max_mb": 150},
+    {"key": "script", "label": "Зохиол", "label_en": "Script", "types": ["document"], "max_mb": 10},
 ]
 
 
@@ -57,6 +58,10 @@ def clean_slots(value) -> list[dict]:
         label = label.strip()
         if len(label) > 100:
             raise serializers.ValidationError(f"«{label[:20]}…»: нэр 100 тэмдэгтээс ихгүй.")
+        # Англи нэр заавал биш (хоосон бол сайтад монгол нэр нь харагдана).
+        label_en = s.get("label_en") or ""
+        if not isinstance(label_en, str) or len(label_en.strip()) > 100:
+            raise serializers.ValidationError(f"«{label}»: англи нэр 100 тэмдэгтээс ихгүй текст байна.")
         types = s.get("types")
         if not isinstance(types, list) or not types or any(t not in FILE_TYPES for t in types):
             raise serializers.ValidationError(f"«{label}»: файлын төрлөөс дор хаяж нэгийг сонгоно уу.")
@@ -71,7 +76,10 @@ def clean_slots(value) -> list[dict]:
         if not isinstance(key, str) or not KEY_RE.match(key) or key in keys:
             key = f"f{secrets.token_hex(3)}"
         keys.add(key)
-        slots.append({"key": key, "label": label, "types": [t for t in FILE_TYPES if t in types], "max_mb": max_mb})
+        slot = {"key": key, "label": label, "types": [t for t in FILE_TYPES if t in types], "max_mb": max_mb}
+        if label_en.strip():
+            slot["label_en"] = label_en.strip()
+        slots.append(slot)
     return slots
 
 
@@ -88,8 +96,10 @@ def files_data(reg) -> list[dict]:
     """Илгээсэн файлууд (тэмцээний тохиргооны дарааллаар; хасагдсан хэсгийн файл сүүлд)."""
     order = {s["key"]: i for i, s in enumerate(reg.contest.material_slots or [])}
     labels = {s["key"]: s["label"] for s in reg.contest.material_slots or []}
+    labels_en = {s["key"]: s.get("label_en", "") for s in reg.contest.material_slots or []}
     files = sorted(reg.files.all(), key=lambda f: order.get(f.slot, len(order)))
     return [
-        {"key": f.slot, "label": labels.get(f.slot, f.label), "name": os.path.basename(f.file.name), "uploaded_at": f.uploaded_at}
+        {"key": f.slot, "label": labels.get(f.slot, f.label), "label_en": labels_en.get(f.slot, ""),
+         "name": os.path.basename(f.file.name), "uploaded_at": f.uploaded_at}
         for f in files
     ]

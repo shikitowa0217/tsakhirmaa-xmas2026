@@ -8,13 +8,18 @@ from apps.accounts.validators import normalize_phone, validate_phone
 from apps.events.services import bank_info
 
 from .materials import files_data, public_slot
-from .models import MAX_MEMBERS, Contest, ContestMember, ContestRegistration, FormType
+from .models import MAX_MEMBERS, PERFORMANCE_LABELS, Contest, ContestMember, ContestRegistration, FormType
 
 
 DUPLICATE_MESSAGE = (
     "Танай багийн бүртгэл аль хэдийн үүссэн байна. Багаа бүртгүүлсэн гишүүнээсээ лавлах эсвэл "
     "зохион байгуулагчтай холбогдоно уу."
 )
+DUPLICATE_PLAYER_MESSAGE = "Энэ нэр, утсаар аль хэдийн бүртгүүлсэн байна. Зохион байгуулагчтай холбогдоно уу."
+
+
+def full_message(contest) -> str:
+    return f"Бүртгэл дүүрсэн байна ({contest.max_teams} {'тоглогч' if contest.is_solo else 'баг'})."
 
 
 def _norm(text: str) -> str:
@@ -26,7 +31,8 @@ def find_duplicate(contest, attrs, exclude=None) -> ContestRegistration | None:
     """Ижил баг өөр хэн нэгний нэрээр давхар бүртгүүлж байгаа эсэх.
 
     Давхардал гэж үзэх: багийн нэр ижил, холбоо барих утас ижил, эсвэл гишүүдийн тоо ижил бөгөөд
-    гишүүдийн тал ба түүнээс дээш нь (дүр+фандом эсвэл нэрээр) давхцсан.
+    гишүүдийн тал ба түүнээс дээш нь (дүр+фандом эсвэл нэрээр) давхцсан. Ганцаарчилсан тэмцээнд зөвхөн нэр,
+    утас хоёулаа ижил бол давхардал (өөр хүмүүсийн нэр, эсвэл эцэг эхийн утас давхцаж болно).
     """
     name = _norm(attrs["team_name"])
     members = attrs["members"]
@@ -41,6 +47,10 @@ def find_duplicate(contest, attrs, exclude=None) -> ContestRegistration | None:
     if exclude is not None:
         active = active.exclude(pk=exclude.pk)
     for reg in active:
+        if contest.is_solo:
+            if _norm(reg.team_name) == name and reg.contact_phone == attrs["contact_phone"]:
+                return reg
+            continue
         if _norm(reg.team_name) == name or reg.contact_phone == attrs["contact_phone"]:
             return reg
         if reg.member_count != attrs["member_count"]:
@@ -67,20 +77,22 @@ def can_edit(reg) -> bool:
 
 
 def _registrations_qs():
-    return ContestRegistration.objects.select_related("contest").prefetch_related("members", "payments", "files")
+    return ContestRegistration.objects.select_related("contest").prefetch_related("members", "payments", "refunds", "files")
 
 
 class ContestSerializer(serializers.ModelSerializer):
+    has_registration = serializers.BooleanField(read_only=True)
     is_accepting = serializers.BooleanField(read_only=True)
     is_full = serializers.BooleanField(read_only=True)
     rules = serializers.JSONField(source="effective_rules", read_only=True)
+    rules_en = serializers.JSONField(source="effective_rules_en", read_only=True)
     material_slots = serializers.SerializerMethodField()
 
     class Meta:
         model = Contest
         fields = [
-            "slug", "name", "rules", "form_type", "fee", "registration_deadline", "materials_deadline",
-            "material_slots", "max_teams", "is_full", "is_accepting",
+            "slug", "name", "name_en", "rules", "rules_en", "form_type", "fee", "registration_deadline", "materials_deadline",
+            "material_slots", "max_teams", "has_registration", "is_full", "is_accepting",
         ]
 
     def get_material_slots(self, obj):
@@ -96,8 +108,14 @@ class ContestMemberSerializer(serializers.ModelSerializer):
 class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
     """Косплей тэмцээний (багийн) бүртгэлийн маягт."""
 
+    duplicate_message = DUPLICATE_MESSAGE
+
     contest = serializers.CharField(source="contest.name", read_only=True)
+    contest_en = serializers.CharField(source="contest.name_en", read_only=True)
     contest_slug = serializers.CharField(source="contest.slug", read_only=True)
+    form_type = serializers.CharField(source="contest.form_type", read_only=True)
+    # Загварын сонголтод ганцаарчилсан (1) ч бий — багийн маягтад зөвхөн 3–7.
+    member_count = serializers.ChoiceField(choices=[(n, str(n)) for n in PERFORMANCE_LABELS])
     members = ContestMemberSerializer(many=True)
     performance_seconds = serializers.IntegerField(read_only=True)
     performance_label = serializers.CharField(read_only=True)
@@ -112,7 +130,7 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
     class Meta:
         model = ContestRegistration
         fields = [
-            "id", "contest", "contest_slug", "team_name", "contact_email", "contact_phone", "member_count", "members",
+            "id", "contest", "contest_en", "contest_slug", "form_type", "team_name", "contact_email", "contact_phone", "member_count", "members",
             "performance_seconds", "performance_label", "payment_code", "fee_per_member", "amount_due",
             "paid_amount", "remaining_amount", "covered_members", "status", "status_label", "bank", "materials", "created_at",
             "share_token", "can_edit",
@@ -149,7 +167,7 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
             return self._validate_update(attrs)
         contest = self.context["contest"]
         if contest.is_full:
-            raise serializers.ValidationError(f"Бүртгэл дүүрсэн байна ({contest.max_teams} баг).")
+            raise serializers.ValidationError(full_message(contest))
         if not contest.is_accepting:
             raise serializers.ValidationError("Энэ тэмцээний бүртгэл хаагдсан байна.")
         user = self.context["request"].user
@@ -159,7 +177,7 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
         if len(members) != count or count > MAX_MEMBERS:
             raise serializers.ValidationError({"members": f"{count} гишүүний мэдээлэл оруулна уу."})
         if find_duplicate(contest, attrs):
-            raise serializers.ValidationError(DUPLICATE_MESSAGE)
+            raise serializers.ValidationError(self.duplicate_message)
         return attrs
 
     def _validate_update(self, attrs):
@@ -176,7 +194,7 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
                 "member_count": "Төлбөр баталгаажсан тул гишүүдийн тоог өөрчлөх боломжгүй. Зохион байгуулагчтай холбогдоно уу."
             })
         if find_duplicate(reg.contest, attrs, exclude=reg):
-            raise serializers.ValidationError(DUPLICATE_MESSAGE)
+            raise serializers.ValidationError(self.duplicate_message)
         return attrs
 
     @transaction.atomic
@@ -206,7 +224,7 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
         # Зэрэг бүртгүүлэхэд багийн дээд тоо хэтрэхээс сэргийлж тэмцээний мөрийг түгжээд дахин шалгана.
         contest = Contest.objects.select_for_update().get(pk=self.context["contest"].pk)
         if contest.is_full:
-            raise serializers.ValidationError(f"Бүртгэл дүүрсэн байна ({contest.max_teams} баг).")
+            raise serializers.ValidationError(full_message(contest))
         # validate() түгжээгүй шалгадаг тул давхар илгээсэн (double submit) хүсэлтийг энд дахин шалгана.
         user = self.context["request"].user
         if ContestRegistration.objects.filter(contest=contest, user=user).exclude(status="cancelled").exists():
@@ -229,6 +247,22 @@ class CosplayTeamRegistrationSerializer(serializers.ModelSerializer):
         return registration
 
 
+class TcgPlayerRegistrationSerializer(CosplayTeamRegistrationSerializer):
+    """Карт тоглоомын (ганцаарчилсан) маягт: тоглогчийн нэр (`team_name`), имэйл, утас.
+
+    Төлбөр, засвар, дээд тооны дүрэм багийн бүртгэлтэй нэг — нэг гишүүнтэй баг мэт хадгална.
+    """
+
+    duplicate_message = DUPLICATE_PLAYER_MESSAGE
+
+    members = ContestMemberSerializer(many=True, read_only=True)
+    member_count = serializers.IntegerField(read_only=True)
+
+    def validate(self, attrs):
+        player = {"name": attrs["team_name"], "character": "", "fandom": ""}
+        return super().validate({**attrs, "member_count": 1, "members": [player]})
+
+
 def shared_registration_data(reg) -> dict:
     """Хуваалцах холбоосоор (нэвтрэхгүйгээр) харах мэдээлэл.
 
@@ -245,6 +279,7 @@ def shared_registration_data(reg) -> dict:
 # Маягтын төрөл → serializer. Шинэ тэмцээний маягт нэмэхэд энд бүртгэнэ.
 FORM_SERIALIZERS = {
     FormType.COSPLAY_TEAM: CosplayTeamRegistrationSerializer,
+    FormType.TCG_PLAYER: TcgPlayerRegistrationSerializer,
 }
 
 

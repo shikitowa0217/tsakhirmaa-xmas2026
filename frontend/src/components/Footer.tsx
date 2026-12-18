@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CONTACT, COPYRIGHT, EVENT_NAME, ORGANIZER, img, type EventInfo } from "@/lib/event";
+import T from "@/components/T";
+import {
+  CONTACT, COPYRIGHT, COPYRIGHT_EN, EVENT_NAME, ORGANIZER, ORGANIZER_EN, img, localizeEvent, type EventInfo,
+} from "@/lib/event";
 import styles from "./Footer.module.css";
 
 const svg = (children: ReactNode) => (
@@ -33,6 +36,8 @@ const lineIcon = (children: ReactNode) => (
   </svg>
 );
 
+const place = (event: EventInfo) => (event.venueTBA ? event.when : `${event.when} · ${event.venue}`);
+
 export default function Footer({ event }: { event: EventInfo }) {
   return (
     <footer className={styles.footer}>
@@ -41,18 +46,18 @@ export default function Footer({ event }: { event: EventInfo }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={img("badge.webp")} alt="" width={64} height={64} className={styles.badge} />
           <div>
-            <span className={styles.label}>Зохион байгуулагч</span>
-            <strong className={styles.org}>{ORGANIZER}</strong>
+            <span className={styles.label}><T mn="Зохион байгуулагч" en="Organizer" /></span>
+            <strong className={styles.org}><T mn={ORGANIZER} en={ORGANIZER_EN} /></strong>
             <p className={styles.event}>
               {EVENT_NAME}
               <br />
-              {event.venueTBA ? event.when : `${event.when} · ${event.venue}`}
+              <T mn={place(event)} en={place(localizeEvent(event, "en"))} />
             </p>
           </div>
         </div>
 
         <div className={styles.right}>
-          <span className={styles.label}>Холбоо барих</span>
+          <span className={styles.label}><T mn="Холбоо барих" en="Contact" /></span>
           <a href={`tel:${CONTACT.tel}`} className={styles.contact}>
             {lineIcon(<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" />)}
             {CONTACT.phone}
@@ -78,11 +83,11 @@ export default function Footer({ event }: { event: EventInfo }) {
 
       <div className={styles.bottom}>
         <div className="container">
-          <p>{COPYRIGHT}. Бүх эрх хуулиар хамгаалагдсан.</p>
+          <p><T mn={`${COPYRIGHT}. Бүх эрх хуулиар хамгаалагдсан.`} en={`${COPYRIGHT_EN}. All rights reserved.`} /></p>
           <p className={styles.legal}>
-            <Link href="/privacy">Нууцлалын бодлого</Link>
+            <Link href="/privacy"><T mn="Нууцлалын бодлого" en="Privacy policy" /></Link>
             <span aria-hidden="true">·</span>
-            <Link href="/terms">Үйлчилгээний нөхцөл</Link>
+            <Link href="/terms"><T mn="Үйлчилгээний нөхцөл" en="Terms of service" /></Link>
           </p>
         </div>
       </div>

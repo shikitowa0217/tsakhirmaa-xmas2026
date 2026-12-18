@@ -192,6 +192,28 @@
   color: var(--btn);
 }
 
+.lang {
+  flex-shrink: 0;
+  min-width: 42px;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid rgba(244, 247, 251, 0.35);
+  border-radius: var(--radius);
+  background: rgba(244, 247, 251, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.lang:hover {
+  background: rgba(244, 247, 251, 0.14);
+  color: var(--gold);
+}
+
 .burger {
   display: none;
   flex-shrink: 0;
@@ -267,7 +289,19 @@
   }
 }
 
-@media (max-width: 480px) {
+/* Хэлний товч, гамбургер логотой нэг мөрөнд багтана */
+@media (max-width: 600px) {
+  .bar {
+    gap: 8px;
+  }
+
+  .lang {
+    min-width: 36px;
+    height: 44px;
+    padding: 0 4px;
+    font-size: 0.75rem;
+  }
+
   .brand {
     /* Гамбургер товч үргэлж эхний мөрөнд үлдэнэ */
     flex: 1 1 0;
@@ -301,5 +335,13 @@
 
   .meta {
     font-size: 0.64rem;
+  }
+}
+
+/* Хэл солих товч нэмэгдсэн тул хамгийн нарийн дэлгэцэд огноог нууна (Hero-д харагдана) */
+@media (max-width: 345px) {
+  .divider,
+  .meta {
+    display: none;
   }
 }

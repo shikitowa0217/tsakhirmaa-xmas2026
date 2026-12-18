@@ -12,7 +12,7 @@ type Dashboard = {
   /** paid/used — тасалбарын ширхэг; *_people — нэвтрэх хүний тоо */
   tickets_total: { limit: number; reserved: number; paid: number; used: number; paid_people: number; used_people: number };
   orders_pending: number;
-  contests: { id: number; name: string; fee: number; open: boolean; registered: number; paid: number; pending: number }[];
+  contests: { id: number; name: string; fee: number; has_registration: boolean; open: boolean; registered: number; paid: number; pending: number }[];
   revenue: { ticket: number; contest: number; total: number };
   expenses: { total: number; uncategorized: number };
   bank: { unmatched: number; review: number; last_import: string | null };
@@ -117,10 +117,14 @@ export default function DashboardPage() {
                   <strong>{c.name}</strong>
                   <br />
                   <span className={a.muted}>
-                    Хураамж {money(c.fee)} · Төлсөн {c.paid} · Хүлээгдэж буй {c.pending}
+                    Хураамж {money(c.fee)}
+                    {(c.has_registration || c.registered > 0) && ` · Төлсөн ${c.paid} · Хүлээгдэж буй ${c.pending}`}
                   </span>
                 </span>
-                <Badge status={c.open ? "paid" : "cancelled"} label={c.open ? "Бүртгэл нээлттэй" : "Хаалттай"} />
+                <Badge
+                  status={c.open ? "paid" : "cancelled"}
+                  label={!c.has_registration ? "Зөвхөн удирдамж" : c.open ? "Бүртгэл нээлттэй" : "Хаалттай"}
+                />
               </li>
             ))}
           </ul>

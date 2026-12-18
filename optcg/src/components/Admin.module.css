@@ -1,0 +1,125 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  justify-items: start;
+  padding: 40px var(--gutter) 80px;
+}
+
+.page h1 {
+  font-size: clamp(2.4rem, 5vw, 3.6rem);
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.section h2 {
+  font-size: 2.2rem;
+}
+
+.tableWrap {
+  position: relative;
+  overflow-x: auto;
+  border: var(--line);
+  border-radius: 8px;
+}
+
+.tableWrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.tableWrap th,
+.tableWrap td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #cfc9c2;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.tableWrap th {
+  background: var(--straw);
+}
+
+.tableWrap tr:last-child td {
+  border-bottom: 0;
+}
+
+.tableWrap tr[data-status="paid"] td:nth-child(6) {
+  color: #0b6b3c;
+  font-weight: 700;
+}
+
+.tableWrap tr[data-status="cancelled"] {
+  color: var(--muted);
+}
+
+.link {
+  min-height: 32px;
+  border: 0;
+  background: none;
+  color: var(--red-deep);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+
+.rules {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+}
+
+.rules legend {
+  padding: 0 8px;
+  font-weight: 800;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.check input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--red);
+}
+
+.save {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

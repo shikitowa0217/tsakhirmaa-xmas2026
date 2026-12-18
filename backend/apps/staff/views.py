@@ -2,7 +2,7 @@ import csv
 from datetime import timedelta
 
 from django.conf import settings
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Case, Count, F, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import HttpResponse
 from django.utils import timezone
@@ -15,13 +15,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.contest.desk import review_materials
-from apps.contest.models import Contest, ContestRegistration
+from apps.contest.models import SEPARATE_SITE_SLUGS, Contest, ContestRegistration
 from apps.events.models import FaqItem, ProgramItem
 from apps.events.services import current_event
+from apps.events.venue import VENUE
 from apps.payments.models import (
-    BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment, TxnStatus,
+    NON_EXPENSE_CATEGORIES, BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment,
+    Refund, TxnStatus,
 )
-from apps.payments.services import EXCLUDED_INCOME, auto_match, categorize_income, import_statement, manual_match
+from apps.payments.services import (
+    EXCLUDED_INCOME, auto_match, categorize_income, create_refund, find_target, import_statement, manual_match,
+    preview_refund, reassign_payment,
+)
 from apps.payments.statement_parser import StatementError, parse_statement
 from apps.tickets.models import OrderStatus, Ticket, TicketOrder, TicketType
 from apps.tickets.services import cancel_order, create_gift_order, reactivate_order
@@ -101,7 +106,8 @@ class DashboardView(APIView):
         ]
 
         contests = [
-            {"id": c.id, "name": c.name, "fee": c.fee, "open": c.is_accepting,
+            {"id": c.id, "name": c.name, "fee": c.fee, "has_registration": c.has_registration,
+             "open": c.is_accepting,
              "registered": c.registered, "paid": c.paid, "pending": c.pending}
             for c in Contest.objects.filter(event=event).annotate(
                 registered=Count("registrations", filter=~Q(registrations__status="cancelled")),
@@ -110,8 +116,9 @@ class DashboardView(APIView):
             )
         ]
 
-        revenue = {k: int(Payment.objects.filter(kind=k).aggregate(s=Sum("amount"))["s"] or 0) for k in Payment.Kind.values}
-        expenses_qs = Expense.objects.exclude(category=ExpenseCategory.EXCLUDED)
+        # Буцаасан мөнгийг орлогоос хасна (буцаалтын зарлага зардалд тооцогдохгүй).
+        revenue = {k: _net_income(k)["total"] for k in Payment.Kind.values}
+        expenses_qs = Expense.objects.exclude(category__in=NON_EXPENSE_CATEGORIES)
         expense_total = int(expenses_qs.aggregate(s=Sum("transaction__amount"))["s"] or 0)
 
         # Сүүлийн 30 хоногийн баталгаажсан орлого (гүйлгээний огноогоор).
@@ -132,7 +139,7 @@ class DashboardView(APIView):
             series.append({"date": d.isoformat(), "ticket": day.get("ticket", 0), "contest": day.get("contest", 0)})
 
         return Response({
-            "event": {"name": event.name, "date": event.date, "venue": event.venue,
+            "event": {"name": event.name, "date": event.date, "venue": VENUE,
                       "days_left": (event.date - timezone.localdate()).days},
             "tickets": tickets,
             "tickets_total": {
@@ -204,6 +211,7 @@ class ContestViewSet(StaffMixin, viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch"]
 
     def get_queryset(self):
+        # Тусдаа сайттай тэмцээн (OPTCG) бүртгэлээ харуулахын тулд жагсаалтад орно, засагдахгүй.
         return Contest.objects.filter(event=current_event()).annotate(
             registered=Count("registrations", filter=~Q(registrations__status="cancelled")),
             paid=Count("registrations", filter=Q(registrations__status="paid")),
@@ -212,14 +220,22 @@ class ContestViewSet(StaffMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(event=current_event())
 
+    def perform_update(self, serializer):
+        if serializer.instance.slug in SEPARATE_SITE_SLUGS:
+            raise ValidationError(f"Энэ тэмцээний тохиргоог /{serializer.instance.slug}/admin хуудаснаас засна.")
+        serializer.save()
+
 
 class RegistrationViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = s.RegistrationSerializer
 
     def get_queryset(self):
+        # OPTCG-ийн бүртгэл ч энд харагдана (/desk-д харагдахгүй).
         qs = ContestRegistration.objects.select_related("contest", "user").prefetch_related(
-            "members", "payments__transaction", "files"
-        )
+            "members", "payments__transaction", "refunds", "files"
+        ).annotate(
+            cancelled_last=Case(When(status="cancelled", then=Value(1)), default=Value(0)),
+        ).order_by("cancelled_last", "-created_at", "-id")  # цуцлагдсан нь хамгийн доор, бусад нь шинээс хуучин руу
         qs = _filter(qs, self.request, "contest", "status", "member_count", "materials_status")
         return _search(qs, self.request, "team_name", "payment_code", "contact_phone", "contact_email", "members__name")
 
@@ -236,6 +252,8 @@ class RegistrationViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     def materials_review(self, request, pk=None):
         """Материалыг баталгаажуулах эсвэл засуулахаар буцаах."""
         reg = self.get_object()
+        if not reg.contest.material_slots:
+            raise ValidationError("Энэ тэмцээн материал авдаггүй.")
         review_materials(reg, request.data.get("status"), request.data.get("note"))
         return Response(self.get_serializer(reg).data)
 
@@ -261,7 +279,7 @@ class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         # Хугацаа дууссан захиалгыг worker (run_worker, 15 минут тутам) цуцална — уншихад өгөгдөл өөрчлөхгүй.
-        qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket").prefetch_related("payments__transaction")
+        qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket").prefetch_related("payments__transaction", "refunds")
         qs = _filter(qs, self.request, "status", "ticket_type")
         # Цуцлагдсан захиалгыг жагсаалтад харуулахгүй (үйлдлүүд get_object-оор хандсаар байна).
         if self.action == "list":
@@ -354,7 +372,8 @@ class TransactionViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = BankTransaction.objects.select_related(
-            "payment__ticket_order__ticket_type", "payment__contest_registration", "expense"
+            "payment__ticket_order__ticket_type", "payment__contest_registration", "expense",
+            "refund__ticket_order__ticket_type", "refund__contest_registration",
         )
         qs = _filter(qs, self.request, "direction", "status")
         params = self.request.query_params
@@ -411,6 +430,29 @@ class TransactionViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
         return Response(self.get_serializer(self.get_queryset().get(pk=txn.pk)).data)
 
     @action(detail=True, methods=["post"])
+    def reassign(self, request, pk=None):
+        """Андуурч өөр код руу тулгагдсан төлбөрийг зөв захиалга/бүртгэл рүү шилжүүлнэ."""
+        txn = self.get_object()
+        payment = getattr(txn, "payment", None)
+        if payment is None:
+            raise ValidationError({"code": "Энэ гүйлгээ төлбөрт холбогдоогүй байна."})
+        try:
+            reassign_payment(payment, request.data.get("code", ""), user=request.user, note=request.data.get("note", ""))
+        except ValueError as e:
+            raise ValidationError({"code": str(e)})
+        return Response(self.get_serializer(self.get_queryset().get(pk=txn.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def refund(self, request, pk=None):
+        """Банкны зарлагын гүйлгээг буцаалт гэж бүртгэнэ (хүлээгдэж буй ижил буцаалт байвал түүнтэй нийлүүлнэ)."""
+        txn = self.get_object()
+        try:
+            create_refund(request.data.get("code", ""), reason=request.data.get("reason", ""), user=request.user, txn=txn)
+        except ValueError as e:
+            raise ValidationError({"code": str(e)})
+        return Response(self.get_serializer(self.get_queryset().get(pk=txn.pk)).data)
+
+    @action(detail=True, methods=["post"])
     def rematch(self, request, pk=None):
         txn = self._income()
         auto_match(txn)
@@ -422,6 +464,59 @@ class TransactionViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
 
 
 # ---------- Санхүүгийн тойм ----------
+
+class RefundViewSet(StaffMixin, mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
+    """Буцаалт: жагсаалт (?pending=1 — зарлагатай нийлээгүй), урьдчилан бүртгэх, цуцлагдах эсэхийг урьдчилан харах."""
+
+    serializer_class = s.RefundSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = Refund.objects.select_related(
+            "ticket_order__ticket_type", "contest_registration", "transaction", "created_by"
+        )
+        if self.request.query_params.get("pending") in ("1", "true"):
+            qs = qs.filter(transaction__isnull=True)
+        return qs
+
+    def create(self, request):
+        try:
+            refund = create_refund(
+                request.data.get("code", ""), amount=request.data.get("amount"),
+                reason=request.data.get("reason", ""), user=request.user,
+            )
+        except ValueError as e:
+            raise ValidationError({"detail": str(e)})
+        return Response(self.get_serializer(self.get_queryset().get(pk=refund.pk)).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False)
+    def preview(self, request):
+        """Админ батлахаас өмнө: орсон цэвэр дүн, энэ буцаалтын дараа захиалга/бүртгэл цуцлагдах эсэх."""
+        from decimal import Decimal, InvalidOperation
+
+        from django.db import transaction as db_transaction
+
+        with db_transaction.atomic():
+            target = find_target((request.query_params.get("code") or "").strip().upper())
+        if target is None:
+            raise ValidationError({"code": "Код бүхий захиалга, бүртгэл олдсонгүй."})
+        try:
+            amount = Decimal(request.query_params.get("amount") or "0")
+        except InvalidOperation:
+            amount = Decimal(0)
+        return Response({
+            "code": target.payment_code, "status": target.status, "paid_amount": target.paid_amount,
+            "amount_due": target.amount_due, "will_cancel": amount > 0 and preview_refund(target, amount),
+        })
+
+
+def _net_income(kind: str) -> dict:
+    """Тасалбар/тэмцээний орлого: орсон төлбөрөөс буцаалтыг хассан цэвэр дүн."""
+    paid = Payment.objects.filter(kind=kind).aggregate(total=Sum("amount"), count=Count("id"))
+    refunded = int(Refund.objects.filter(kind=kind).aggregate(s=Sum("amount"))["s"] or 0)
+    gross = int(paid["total"] or 0)
+    return {"total": gross - refunded, "gross": gross, "refunded": refunded, "count": paid["count"]}
+
 
 class FinanceView(APIView):
     """Орлого (тасалбар, тэмцээн, бусад ангилал), зарлага (ангиллаар), ангилаагүй гүйлгээний тоо."""
@@ -435,7 +530,7 @@ class FinanceView(APIView):
 
         txns = BankTransaction.objects
         income = [
-            {"key": k, "label": label, **agg(Payment.objects.filter(kind=k))}
+            {"key": k, "label": label, **_net_income(k)}
             for k, label in (("ticket", "Тасалбар"), ("contest", "Тэмцээний бүртгэл"))
         ]
         other = {
@@ -451,7 +546,7 @@ class FinanceView(APIView):
         exp_labels = dict(ExpenseCategory.choices)
         expense = [
             {"key": r["category"], "label": exp_labels[r["category"]], "total": int(r["total"] or 0), "count": r["count"]}
-            for r in Expense.objects.exclude(category=ExpenseCategory.EXCLUDED).values("category")
+            for r in Expense.objects.exclude(category__in=NON_EXPENSE_CATEGORIES).values("category")
             .annotate(total=Sum("transaction__amount"), count=Count("id")).order_by("-total")
         ]
         income_total = sum(i["total"] for i in income)
@@ -464,6 +559,10 @@ class FinanceView(APIView):
             "expense": expense,
             "expense_total": expense_total,
             "expense_uncategorized": Expense.objects.filter(category=ExpenseCategory.UNCATEGORIZED).count(),
+            "refunds": {
+                **agg(Refund.objects.all()),
+                "pending": agg(Refund.objects.filter(transaction__isnull=True)),
+            },
             "net": income_total - expense_total,
             "groups": {
                 "auto": txns.filter(status=TxnStatus.MATCHED).count(),
@@ -488,7 +587,8 @@ class ExpenseViewSet(StaffMixin, mixins.ListModelMixin, mixins.UpdateModelMixin,
 
     @action(detail=False)
     def categories(self, request):
-        return Response([{"value": v, "label": l} for v, l in ExpenseCategory.choices])
+        # «Буцаалт» ангиллыг зөвхөн буцаалт бүртгэхэд автоматаар тавина.
+        return Response([{"value": v, "label": l} for v, l in ExpenseCategory.choices if v != ExpenseCategory.REFUND])
 
     @action(detail=False)
     def summary(self, request):

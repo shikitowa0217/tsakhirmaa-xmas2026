@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import T from "@/components/T";
 import styles from "./Legal.module.css";
 
 /** Нууцлалын бодлого, үйлчилгээний нөхцөл зэрэг текст хуудасны нийтлэг хүрээ. */
 export default function LegalPage({ eyebrow, title, updated, children }: {
-  eyebrow: string;
-  title: string;
+  eyebrow: ReactNode;
+  title: ReactNode;
   updated: string;
   children: ReactNode;
 }) {
@@ -14,11 +15,11 @@ export default function LegalPage({ eyebrow, title, updated, children }: {
       <article className={styles.card}>
         <span className={styles.eyebrow}>{eyebrow}</span>
         <h1>{title}</h1>
-        <p className={styles.updated}>Сүүлд шинэчилсэн: {updated}</p>
+        <p className={styles.updated}><T mn="Сүүлд шинэчилсэн" en="Last updated" />: {updated}</p>
         {children}
         <p style={{ marginTop: 32 }}>
           <Link href="/" className="btn btn-ghost">
-            ← Нүүр хуудас
+            <T mn="← Нүүр хуудас" en="← Home" />
           </Link>
         </p>
       </article>

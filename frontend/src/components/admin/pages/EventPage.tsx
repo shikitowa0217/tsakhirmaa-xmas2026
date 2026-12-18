@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { a, PageHead } from "@/components/admin/ui";
 import { apiMessage, useAdmin } from "@/components/admin/useAdmin";
 import { useAuth } from "@/lib/auth";
+import { VENUE } from "@/lib/event";
 import { refreshEvent } from "@/lib/useEvent";
 
 type EventForm = {
@@ -11,30 +12,14 @@ type EventForm = {
   start_time: string;
   end_time: string;
   date_tba: boolean;
-  venue: string;
-  address: string;
-  venue_tba: boolean;
-  map_embed: string;
 };
-type EventData = EventForm & { id: number; name: string; map_link: string };
-
-const EMBED_PREFIX = "https://www.google.com/maps/embed?";
-
-/** Бүтэн <iframe> код эсвэл холбоосоос src-г гаргана (урьдчилан харахад). Backend мөн адил шалгана. */
-function embedSrc(value: string): string | null {
-  const src = (value.match(/src\s*=\s*["']([^"']+)["']/i)?.[1] ?? value).replaceAll("&amp;", "&").trim();
-  return src.startsWith(EMBED_PREFIX) ? src : null;
-}
+type EventData = EventForm & { id: number; name: string };
 
 const toForm = (d: EventData): EventForm => ({
   date: d.date,
   start_time: d.start_time.slice(0, 5),
   end_time: d.end_time.slice(0, 5),
   date_tba: d.date_tba,
-  venue: d.venue,
-  address: d.address,
-  venue_tba: d.venue_tba,
-  map_embed: d.map_embed,
 });
 
 export default function EventPage() {
@@ -46,7 +31,6 @@ export default function EventPage() {
 
 function EventEditor({ initial }: { initial: EventData }) {
   const { authApi } = useAuth();
-  const [current, setCurrent] = useState(initial);
   const [form, setForm] = useState(() => toForm(initial));
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -56,7 +40,6 @@ function EventEditor({ initial }: { initial: EventData }) {
     setSaved(false);
     setForm({ ...form, [key]: value });
   };
-  const preview = form.map_embed ? embedSrc(form.map_embed) : null;
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -64,7 +47,6 @@ function EventEditor({ initial }: { initial: EventData }) {
     setSaving(true);
     try {
       const data = await authApi<EventData>("/admin/event/", { method: "PATCH", body: JSON.stringify(form) });
-      setCurrent(data);
       setForm(toForm(data));
       refreshEvent();
       setSaved(true);
@@ -104,50 +86,11 @@ function EventEditor({ initial }: { initial: EventData }) {
 
         <section className={a.section}>
           <h2>Байршил</h2>
-          <div className={`${a.card} ${a.form}`}>
-            <label>
-              Газрын нэр
-              <input className={a.input} value={form.venue} onChange={(e) => set("venue", e.target.value)} placeholder="Газрын нэр, танхим" required />
-            </label>
-            <label>
-              Дэлгэрэнгүй хаяг <span className={a.hint}>(заавал биш)</span>
-              <input className={a.input} value={form.address} onChange={(e) => set("address", e.target.value)} />
-            </label>
-            <label className={a.wide}>
-              Газрын зургийн embed код <span className={a.hint}>(заавал биш)</span>
-              <textarea
-                className={`${a.textarea} ${a.mono}`}
-                rows={4}
-                value={form.map_embed}
-                onChange={(e) => set("map_embed", e.target.value)}
-                placeholder='<iframe src="https://www.google.com/maps/embed?pb=..." ...></iframe>'
-              />
-              <span className={a.hint}>
-                Google Maps дээр газраа олоод «Share» → «Embed a map» → «Copy HTML» дарж, кодоо энд бүтнээр нь буулгана.
-              </span>
-            </label>
-            {form.map_embed && !preview && (
-              <p className={`${a.error} ${a.wide}`}>Энэ нь Google Maps-ийн embed код биш байна.</p>
-            )}
-            {preview && (
-              <iframe
-                className={a.wide}
-                src={preview}
-                title="Газрын зураг (урьдчилан харах)"
-                loading="lazy"
-                referrerPolicy="strict-origin-when-cross-origin"
-                style={{ width: "100%", height: 280, border: 0, borderRadius: 8 }}
-              />
-            )}
-            {current.map_link && preview === current.map_embed && (
-              <a className={`${a.wide} ${a.muted}`} href={current.map_link} target="_blank" rel="noopener noreferrer">
-                «Google Maps-д нээх» холбоос: {current.map_link}
-              </a>
-            )}
-            <label className={`${a.check} ${a.wide}`}>
-              <input type="checkbox" checked={form.venue_tba} onChange={(e) => set("venue_tba", e.target.checked)} />
-              Байршил зарлагдаагүй — сайтад «Тун удахгүй» гэж харагдана
-            </label>
+          <div className={a.card}>
+            <p className={a.muted} style={{ margin: 0 }}>
+              <a href={VENUE.link} target="_blank" rel="noopener noreferrer">{VENUE.mn}</a> ({VENUE.en}). Байршил кодонд
+              тогтмол бичигдсэн тул эндээс өөрчлөгдөхгүй.
+            </p>
           </div>
         </section>
 

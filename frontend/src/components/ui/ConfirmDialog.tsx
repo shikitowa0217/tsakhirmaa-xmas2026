@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLang } from "@/lib/lang";
 import styles from "./ConfirmDialog.module.css";
 
 const CLOSE_MS = 200;
@@ -20,13 +21,14 @@ export default function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = "Тийм",
-  cancelLabel = "Болих",
+  confirmLabel,
+  cancelLabel,
   onConfirm,
   onCancel,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
+  const { t } = useLang();
 
   useEffect(() => {
     const d = ref.current;
@@ -62,10 +64,10 @@ export default function ConfirmDialog({
           {message && <p>{message}</p>}
           <div className={styles.actions}>
             <button type="button" className="btn btn-ghost" onClick={cancel}>
-              {cancelLabel}
+              {cancelLabel ?? t("Болих", "Cancel")}
             </button>
             <button type="button" className="btn btn-primary" onClick={onConfirm} autoFocus>
-              {confirmLabel}
+              {confirmLabel ?? t("Тийм", "Yes")}
             </button>
           </div>
         </div>

@@ -11,7 +11,9 @@ import { useConfirm } from "@/components/ui/useConfirm";
 type TicketType = {
   id: number;
   name: string;
+  name_en: string;
   description: string;
+  description_en: string;
   price: number;
   /** Нэг тасалбарт тооцох хүний тоо */
   people_per_ticket: number;
@@ -55,6 +57,8 @@ type Order = {
     email_sent_at: string | null;
   } | null;
   payments: { amount: number; posted_at: string; method: string; description: string }[];
+  refunded_amount: number;
+  refunds: { id: number; amount: number; reason: string; created_at: string; settled: boolean }[];
   is_gift: boolean;
   gift_note: string;
   issued_by: string;
@@ -167,6 +171,8 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
   const [form, setForm] = useState({
     name: initial?.name ?? "",
     description: initial?.description ?? "",
+    name_en: initial?.name_en ?? "",
+    description_en: initial?.description_en ?? "",
     price: String(initial?.price ?? ""),
     sales_limit: String(initial?.sales_limit ?? ""),
     sales_end: toLocalInput(initial?.sales_end) || "2027-01-17T12:00",
@@ -246,6 +252,14 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
         <label className={a.wide}>
           Тайлбар
           <input className={a.input} value={form.description} onChange={set("description")} />
+        </label>
+        <label>
+          Тасалбарын нэр (англи) <span className={a.hint}>(хоосон бол монголоороо харагдана)</span>
+          <input className={a.input} value={form.name_en} onChange={set("name_en")} placeholder={form.name} />
+        </label>
+        <label>
+          Тайлбар (англи)
+          <input className={a.input} value={form.description_en} onChange={set("description_en")} placeholder={form.description} />
         </label>
         <div className={`${a.actions} ${a.wide}`}>
           <button type="submit" className="btn btn-primary">
@@ -568,6 +582,18 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
                               {o.payments.map((p, i) => (
                                 <li key={i}>
                                   {dateTime(p.posted_at)} · <strong>{money(p.amount)}</strong> · {p.method}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {o.refunds.length > 0 && (
+                            <ul className={a.list} style={{ marginTop: 6 }}>
+                              {o.refunds.map((rf) => (
+                                <li key={rf.id}>
+                                  {dateTime(rf.created_at)} · <strong>−{money(rf.amount)}</strong> · Буцаалт
+                                  {!rf.settled && <span className={a.muted}> (зарлагатай нийлээгүй)</span>}
+                                  <br />
+                                  <span className={a.muted}>{rf.reason}</span>
                                 </li>
                               ))}
                             </ul>

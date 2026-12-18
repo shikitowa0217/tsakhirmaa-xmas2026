@@ -13,7 +13,7 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketType
         fields = [
-            "id", "name", "description", "price", "people_per_ticket", "sales_end", "max_per_order", "sold_out",
+            "id", "name", "name_en", "description", "description_en", "price", "people_per_ticket", "sales_end", "max_per_order", "sold_out",
             "is_on_sale",
         ]
 
@@ -32,6 +32,7 @@ class TicketSerializer(serializers.ModelSerializer):
 
 class TicketOrderSerializer(serializers.ModelSerializer):
     ticket_type_name = serializers.CharField(source="ticket_type.name", read_only=True)
+    ticket_type_name_en = serializers.CharField(source="ticket_type.name_en", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     payment = serializers.SerializerMethodField()
     ticket = serializers.SerializerMethodField()
@@ -40,8 +41,8 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketOrder
         fields = [
-            "payment_code", "ticket_type_name", "quantity", "people", "unit_price", "amount_due", "phone", "email",
-            "status", "status_label", "expires_at", "paid_at", "created_at", "payment", "ticket", "is_gift",
+            "payment_code", "ticket_type_name", "ticket_type_name_en", "quantity", "people", "unit_price", "amount_due", "phone", "email",
+            "status", "status_label", "expires_at", "expired", "paid_at", "created_at", "payment", "ticket", "is_gift",
             "can_cancel",
         ]
 

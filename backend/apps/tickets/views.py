@@ -58,7 +58,7 @@ class MyOrdersView(generics.ListAPIView):
         return (
             TicketOrder.objects.filter(user=self.request.user)
             .select_related("ticket_type", "ticket")
-            .prefetch_related("payments")
+            .prefetch_related("payments", "refunds")
             .order_by("-created_at")
         )
 

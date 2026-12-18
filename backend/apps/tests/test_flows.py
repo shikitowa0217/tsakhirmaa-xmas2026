@@ -171,20 +171,33 @@ class ContestTests(BaseCase):
         self.assertEqual(self.contest(7, members=[{"name": "a", "character": "b", "fandom": "c"}] * 9).status_code, 400)
         self.assertEqual(self.contest(7, members=[{"name": f"g{i}", "character": f"x{i}", "fandom": "c"} for i in range(7)]).status_code, 201)
 
-    def test_contests_have_separate_fees_and_open_state(self):
+    def test_only_cosplay_contest_takes_registrations(self):
+        # Өөр тэмцээн косплей маягттай, нээлттэй байсан ч сайтаар шинэ бүртгэл авахгүй.
         other = Contest.objects.create(event=self.event, name="Өөр тэмцээн", slug="other",
                                        form_type="cosplay_team", fee=20000, registration_open=True)
         r = self.contest(3, slug="other")
-        self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual(r.json()["amount_due"], 60000)
-        # Өөр тэмцээнд ижил багийн нэр зөвшөөрөгдөнө.
-        self.assertEqual(self.contest(3).status_code, 201)
-        other.registration_open = False
-        other.save()
-        r = self.client.post(f"{API}/contest/other/registrations/", {}, format="json")
         self.assertEqual(r.status_code, 400)
-        slugs = [c["slug"] for c in self.client.get(f"{API}/event/").json()["contests"]]
-        self.assertEqual(slugs, ["cosplay", "other"])
+        self.assertFalse(ContestRegistration.objects.filter(contest=other).exists())
+        # Косплей тэмцээний бүртгэл хэвийн.
+        r = self.contest(3)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["amount_due"], 150000)
+        contests = self.client.get(f"{API}/event/").json()["contests"]
+        self.assertEqual([(c["slug"], c["has_registration"], c["is_accepting"]) for c in contests],
+                         [("cosplay", True, True), ("other", False, False)])
+
+    def test_old_registration_of_other_contest_is_kept(self):
+        # Өмнө нь өөр тэмцээнд үүссэн бүртгэл алга болохгүй — эзэмшигч, самбарт харагдсаар байна.
+        other = Contest.objects.create(event=self.event, name="Өөр тэмцээн", slug="other",
+                                       form_type="cosplay_team", fee=20000, registration_open=True)
+        reg_id = self.contest(3).json()["id"]
+        ContestRegistration.objects.filter(pk=reg_id).update(contest=other)
+        mine = self.client.get(f"{API}/contest/my/").json()
+        self.assertEqual([(r["id"], r["contest_slug"]) for r in mine], [(reg_id, "other")])
+        self.client.force_authenticate(User.objects.create_user(
+            "m@gmail.com", "88009900", "Str0ng-pass!", is_contest_manager=True))
+        desk = self.client.get(f"{API}/contest/desk/registrations/").json()["results"]
+        self.assertEqual([r["id"] for r in desk], [reg_id])
 
     def test_announcement_contest_has_no_site_registration(self):
         # Карт тоглоом, дууны тэмцээн: зөвхөн удирдамж зарлагдана, бүртгэл нээлттэй гэж тэмдэглэсэн ч сайтаар авахгүй.

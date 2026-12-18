@@ -1,0 +1,360 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-height: 64px;
+  padding: 8px var(--gutter);
+  border-bottom: var(--line);
+  background: var(--paper);
+}
+
+.brand {
+  display: block;
+}
+
+.brand img {
+  display: block;
+  width: auto;
+  height: 42px;
+}
+
+.account {
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.headLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.headLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.userName {
+  max-width: 180px;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lang {
+  min-width: 44px;
+  min-height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--straw);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ---------- Нүүр ---------- */
+.hero {
+  position: relative;
+  display: grid;
+  align-items: center;
+  overflow: hidden;
+  /* Толгойг (65px) хасаад дэлгэцэнд бүтэн багтана — бичвэр үргэлж харагдах хэсгийн голд */
+  min-height: max(480px, min(56vw, 100svh - 65px));
+  padding: 36px var(--gutter);
+  border-bottom: var(--line);
+  /* 108%, зүүн захаар: зургийн гэрэл яг голд ирж, лого баатрын нүүрийг халхлахгүй. Зохиогчдын нэр хуудасны хөлд бий */
+  background: #cfd9e0 url("./hero.webp") 0 50% / 108% auto no-repeat;
+}
+
+/* Тулааны гэрлийг томруулж, хар логог уншигдахуйц болгоно */
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 34% 52% at 50% 50%, rgba(255, 255, 255, 0.92) 35%, rgba(255, 255, 255, 0.66) 66%, transparent);
+}
+
+.heroText {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.hero h1 {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.hero h1 img {
+  display: block;
+  width: 100%;
+  max-width: min(42vw, 760px);
+  height: auto;
+  margin-inline: auto;
+}
+
+.when {
+  display: grid;
+  gap: 6px;
+  min-height: 2.5em;
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 3.6vw, 3rem);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.when strong {
+  font-weight: 900;
+}
+
+.when a[href] {
+  text-underline-offset: 4px;
+}
+
+.cta {
+  min-height: 60px;
+  padding: 10px 30px;
+  font-size: 1.8rem;
+}
+
+/* ---------- Гол тоо ---------- */
+.facts {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1.3fr;
+  border-block: var(--line);
+  background: var(--ink);
+  color: #fff;
+}
+
+.facts > div {
+  padding: 18px clamp(18px, 3vw, 40px);
+}
+
+.facts > div:first-child {
+  padding-left: var(--gutter);
+}
+
+.facts > div + div {
+  border-left: 2px solid #57514c;
+}
+
+.facts dt {
+  color: #d5cec7;
+}
+
+.facts dd {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.7rem, 3.4vw, 2.7rem);
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Бүртгэл ---------- */
+.register {
+  padding: clamp(40px, 6vw, 84px) var(--gutter);
+  background: var(--sea);
+}
+
+.loading {
+  min-height: 300px;
+  color: #fff;
+  text-align: center;
+}
+
+/* ---------- Дүрэм ---------- */
+.rules {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  padding: clamp(48px, 7vw, 92px) var(--gutter);
+}
+
+.rules h2 {
+  font-size: clamp(2.4rem, 5vw, 3.8rem);
+}
+
+.base {
+  border-top: var(--line);
+}
+
+.base > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  align-items: baseline;
+  gap: 6px 24px;
+  padding: 22px 0;
+  border-bottom: 2px solid var(--ink);
+}
+
+.base dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.base dd {
+  margin: 0;
+}
+
+.base strong {
+  display: block;
+  margin-bottom: 8px;
+  font-family: var(--display);
+  font-size: clamp(1.7rem, 3.4vw, 2.4rem);
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.base p {
+  max-width: 62ch;
+}
+
+.banned dt,
+.banned strong {
+  color: var(--red-deep);
+}
+
+.extra {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 48px;
+}
+
+.rulesText {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.rulesText p {
+  max-width: 62ch;
+  white-space: pre-line;
+}
+
+.lead {
+  font-size: 1.2rem;
+}
+
+.rulesText ul {
+  display: grid;
+  gap: 8px;
+  padding-left: 1.2em;
+}
+
+.prizes {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.prizes ol {
+  padding: 0;
+  border-top: var(--line);
+  list-style: none;
+}
+
+.prizes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 12px 0;
+  border-bottom: 2px solid var(--ink);
+}
+
+.prizes strong {
+  font-family: var(--display);
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.prizes small {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.98rem;
+}
+
+/* ---------- Хөл ---------- */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px 40px;
+  padding: 32px var(--gutter);
+  border-top: var(--line);
+  background: var(--straw);
+}
+
+.footer p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.footer a {
+  display: inline-block;
+  padding: 6px 0;
+}
+
+.footer small {
+  max-width: 46ch;
+}
+
+@media (max-width: 800px) {
+  /* Утсанд бичвэр дээр, хоёр баатар доор нь бүтнээрээ */
+  .hero {
+    min-height: 0;
+    padding: 32px var(--gutter) 80vw;
+    background: #e6ecf0;
+  }
+
+  .hero::before {
+    inset: auto -14% -2.5vw;
+    height: 82vw;
+    background: url("./hero-small.webp") 50% 100% / cover no-repeat;
+    mask-image: linear-gradient(transparent, #000 34%);
+  }
+
+  .hero h1 img {
+    max-width: 100%;
+  }
+
+  .facts {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .facts > div:last-child {
+    grid-column: 1 / -1;
+    border-top: 2px solid #57514c;
+    border-left: 0;
+  }
+
+  .base > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .userName {
+    display: none;
+  }
+}

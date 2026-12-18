@@ -6,8 +6,8 @@ import { apiMessage, useAdmin } from "@/components/admin/useAdmin";
 import { useAuth } from "@/lib/auth";
 import { useConfirm } from "@/components/ui/useConfirm";
 
-type Item = { id: number; question: string; answer: string; position: number; is_published: boolean };
-const empty = { question: "", answer: "", position: 0, is_published: true };
+type Item = { id: number; question: string; answer: string; question_en: string; answer_en: string; position: number; is_published: boolean };
+const empty = { question: "", answer: "", question_en: "", answer_en: "", position: 0, is_published: true };
 
 export default function FaqPage() {
   const { authApi } = useAuth();
@@ -72,6 +72,25 @@ export default function FaqPage() {
                 value={form.answer}
                 onChange={(e) => setForm({ ...form, answer: e.target.value })}
                 required
+              />
+            </label>
+            <label className={a.wide}>
+              Асуулт (англи) <span className={a.hint}>(хоосон бол монголоороо харагдана)</span>
+              <input
+                className={a.input}
+                value={form.question_en}
+                onChange={(e) => setForm({ ...form, question_en: e.target.value })}
+                placeholder={form.question}
+              />
+            </label>
+            <label className={a.wide}>
+              Хариулт (англи)
+              <textarea
+                className={a.textarea}
+                rows={4}
+                value={form.answer_en}
+                onChange={(e) => setForm({ ...form, answer_en: e.target.value })}
+                placeholder={form.answer}
               />
             </label>
             <label>

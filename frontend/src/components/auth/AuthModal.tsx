@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, errorText, type ApiErrors } from "@/lib/api";
 import { useAuth, type AuthMode, type ResetChannel } from "@/lib/auth";
+import { useLang } from "@/lib/lang";
 import Field, { FormError } from "../ui/Field";
 import styles from "./AuthModal.module.css";
 
@@ -11,6 +12,7 @@ const CLOSE_MS = 220;
 
 export default function AuthModal() {
   const { modal, openAuth, closeAuth } = useAuth();
+  const { t } = useLang();
   const ref = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
 
@@ -60,7 +62,7 @@ export default function AuthModal() {
                     className={modal === m ? styles.tabActive : ""}
                     onClick={() => openAuth(m)}
                   >
-                    {m === "login" ? "Нэвтрэх" : "Бүртгүүлэх"}
+                    {m === "login" ? t("Нэвтрэх", "Log in") : t("Бүртгүүлэх", "Sign up")}
                   </button>
                 ))}
               </div>
@@ -101,6 +103,7 @@ function useSubmit() {
 
 function LoginForm() {
   const { login, openAuth } = useAuth();
+  const { t } = useLang();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const { errors, busy, run, general } = useSubmit();
@@ -112,26 +115,26 @@ function LoginForm() {
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
-      <h2 id="auth-title">Тавтай морил!</h2>
-      <Field label="Имэйл эсвэл утасны дугаар" error={errorText(errors.identifier)}>
+      <h2 id="auth-title">{t("Тавтай морил!", "Welcome!")}</h2>
+      <Field label={t("Имэйл эсвэл утасны дугаар", "Email or phone number")} error={errorText(errors.identifier)}>
         <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" autoFocus />
       </Field>
-      <Field label="Нууц үг" error={errorText(errors.password)}>
+      <Field label={t("Нууц үг", "Password")} error={errorText(errors.password)}>
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
       </Field>
       <p className={styles.forgot}>
         <button type="button" onClick={() => openAuth("reset")}>
-          Нууц үгээ мартсан уу?
+          {t("Нууц үгээ мартсан уу?", "Forgot your password?")}
         </button>
       </p>
       <FormError>{general}</FormError>
       <button type="submit" className="btn btn-primary" disabled={busy}>
-        {busy ? "Түр хүлээнэ үү..." : "Нэвтрэх"}
+        {busy ? t("Түр хүлээнэ үү...", "Please wait...") : t("Нэвтрэх", "Log in")}
       </button>
       <p className={styles.switch}>
-        Бүртгэлгүй юу?{" "}
+        {t("Бүртгэлгүй юу?", "No account yet?")}{" "}
         <button type="button" onClick={() => openAuth("register")}>
-          Бүртгүүлэх
+          {t("Бүртгүүлэх", "Sign up")}
         </button>
       </p>
     </form>
@@ -140,10 +143,11 @@ function LoginForm() {
 
 function RegisterForm() {
   const { startRegister, resendRegisterCode, verifyRegister, openAuth } = useAuth();
+  const { t } = useLang();
   const [form, setForm] = useState({ full_name: "", email: "", phone: "", password: "", password2: "" });
   const [pending, setPending] = useState<{ token: string; email: string; phone: string; ttl: number } | null>(null);
   const [code, setCode] = useState("");
-  const [notice, setNotice] = useState("");
+  const [resent, setResent] = useState(false);
   const { errors, setErrors, busy, run, general } = useSubmit();
   const emailTimer = useCountdown();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
@@ -166,10 +170,10 @@ function RegisterForm() {
   const resend = () =>
     pending &&
     run(async () => {
-      setNotice("");
+      setResent(false);
       const res = await resendRegisterCode(pending.token);
       emailTimer.start(res.resend_in);
-      setNotice("Имэйл рүү шинэ код илгээлээ.");
+      setResent(true);
     });
 
   const verify = (e: FormEvent) => {
@@ -195,12 +199,16 @@ function RegisterForm() {
     const left = leftText ? Number(leftText) : null;
     return (
       <form className={styles.form} onSubmit={verify} noValidate>
-        <h2 id="auth-title">Баталгаажуулах</h2>
+        <h2 id="auth-title">{t("Баталгаажуулах", "Verification")}</h2>
         <p className={styles.hint}>
-          <strong>{pending.email}</strong> имэйл рүү 6 оронтой код илгээлээ. Код {pending.ttl} минут хүчинтэй. Ирэхгүй
-          бол Spam хавтсаа шалгана уу.
+          {t("", "We sent a 6-digit code to ")}
+          <strong>{pending.email}</strong>
+          {t(
+            ` имэйл рүү 6 оронтой код илгээлээ. Код ${pending.ttl} минут хүчинтэй. Ирэхгүй бол Spam хавтсаа шалгана уу.`,
+            `. The code is valid for ${pending.ttl} minutes. If it doesn't arrive, check your spam folder.`,
+          )}
         </p>
-        <Field label="Имэйлд ирсэн код" error={errorText(errors.email_code)}>
+        <Field label={t("Имэйлд ирсэн код", "Code from the email")} error={errorText(errors.email_code)}>
           <input
             className={styles.code}
             value={code}
@@ -213,17 +221,18 @@ function RegisterForm() {
           />
         </Field>
         <button type="button" className={styles.resend} onClick={resend} disabled={busy || emailTimer.left > 0}>
-          {emailTimer.left > 0 ? `Имэйл рүү дахин илгээх (${emailTimer.left}с)` : "Имэйл рүү дахин илгээх"}
+          {t("Имэйл рүү дахин илгээх", "Resend to email")}
+          {emailTimer.left > 0 && ` (${emailTimer.left}${t("с", "s")})`}
         </button>
-        {notice && <p className={styles.hint}>{notice}</p>}
-        {left !== null && left > 0 && <p className={styles.hint}>Дахин {left} удаа оролдох боломжтой.</p>}
+        {resent && <p className={styles.hint}>{t("Имэйл рүү шинэ код илгээлээ.", "We sent a new code to your email.")}</p>}
+        {left !== null && left > 0 && <p className={styles.hint}>{t(`Дахин ${left} удаа оролдох боломжтой.`, `Attempts left: ${left}.`)}</p>}
         <FormError>{general}</FormError>
         <button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}>
-          {busy ? "Түр хүлээнэ үү..." : "Бүртгэл үүсгэх"}
+          {busy ? t("Түр хүлээнэ үү...", "Please wait...") : t("Бүртгэл үүсгэх", "Create account")}
         </button>
         <p className={styles.switch}>
-          <button type="button" onClick={() => { setPending(null); setErrors({}); setNotice(""); }}>
-            ← Мэдээллээ засах
+          <button type="button" onClick={() => { setPending(null); setErrors({}); setResent(false); }}>
+            {t("← Мэдээллээ засах", "← Edit your details")}
           </button>
         </p>
       </form>
@@ -232,42 +241,44 @@ function RegisterForm() {
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
-      <h2 id="auth-title">Бүртгэл үүсгэх</h2>
-      <Field label="Нэр" error={errorText(errors.full_name)}>
+      <h2 id="auth-title">{t("Бүртгэл үүсгэх", "Create an account")}</h2>
+      <Field label={t("Нэр", "Name")} error={errorText(errors.full_name)}>
         <input value={form.full_name} onChange={set("full_name")} autoComplete="name" autoFocus />
       </Field>
-      <Field label="Имэйл" error={errorText(errors.email)}>
+      <Field label={t("Имэйл", "Email")} error={errorText(errors.email)}>
         <input type="email" value={form.email} onChange={set("email")} autoComplete="email" />
       </Field>
-      <Field label="Утасны дугаар" error={errorText(errors.phone)}>
+      <Field label={t("Утасны дугаар", "Phone number")} error={errorText(errors.phone)}>
         <input type="tel" inputMode="numeric" value={form.phone} onChange={set("phone")} placeholder="99112233" autoComplete="tel" />
       </Field>
-      <Field label="Нууц үг" error={errorText(errors.password)}>
+      <Field label={t("Нууц үг", "Password")} error={errorText(errors.password)}>
         <input type="password" value={form.password} onChange={set("password")} autoComplete="new-password" />
       </Field>
-      <Field label="Нууц үг давтах" error={errorText(errors.password2)}>
+      <Field label={t("Нууц үг давтах", "Repeat password")} error={errorText(errors.password2)}>
         <input type="password" value={form.password2} onChange={set("password2")} autoComplete="new-password" />
       </Field>
-      <p className={styles.hint}>Имэйлээ баталгаажуулахын тулд нэг удаагийн код илгээнэ.</p>
       <p className={styles.hint}>
-        Бүртгүүлснээр та{" "}
+        {t("Имэйлээ баталгаажуулахын тулд нэг удаагийн код илгээнэ.", "We will send a one-time code to verify your email.")}
+      </p>
+      <p className={styles.hint}>
+        {t("Бүртгүүлснээр та", "By signing up, you agree to the")}{" "}
         <Link href="/terms" target="_blank">
-          Үйлчилгээний нөхцөл
+          {t("Үйлчилгээний нөхцөл", "Terms of service")}
         </Link>{" "}
-        болон{" "}
+        {t("болон", "and the")}{" "}
         <Link href="/privacy" target="_blank">
-          Нууцлалын бодлого
+          {t("Нууцлалын бодлого", "Privacy policy")}
         </Link>
-        -г зөвшөөрнө.
+        {t("-г зөвшөөрнө.", ".")}
       </p>
       <FormError>{general}</FormError>
       <button type="submit" className="btn btn-primary" disabled={busy}>
-        {busy ? "Түр хүлээнэ үү..." : "Үргэлжлүүлэх"}
+        {busy ? t("Түр хүлээнэ үү...", "Please wait...") : t("Үргэлжлүүлэх", "Continue")}
       </button>
       <p className={styles.switch}>
-        Бүртгэлтэй юу?{" "}
+        {t("Бүртгэлтэй юу?", "Already have an account?")}{" "}
         <button type="button" onClick={() => openAuth("login")}>
-          Нэвтрэх
+          {t("Нэвтрэх", "Log in")}
         </button>
       </p>
     </form>
@@ -296,6 +307,7 @@ function useCountdown() {
 /** Нууц үг сэргээх / солих: имэйл эсвэл утас руу 6 оронтой код илгээж, шинэ нууц үг тавина. */
 function ResetForm() {
   const { user, requestPasswordReset, confirmPasswordReset, openAuth, closeAuth } = useAuth();
+  const { t } = useLang();
   const [step, setStep] = useState<"request" | "confirm" | "done">("request");
   const [identifier, setIdentifier] = useState(user?.email ?? "");
   const [channel, setChannel] = useState<ResetChannel>("email");
@@ -335,24 +347,34 @@ function ResetForm() {
   if (step === "done") {
     return (
       <div className={styles.form}>
-        <h2 id="auth-title">Нууц үг солигдлоо</h2>
-        <p className={styles.hint}>Шинэ нууц үгээрээ нэвтэрлээ. Бусад төхөөрөмж дээрх нэвтрэлт хүчингүй боллоо.</p>
+        <h2 id="auth-title">{t("Нууц үг солигдлоо", "Password changed")}</h2>
+        <p className={styles.hint}>
+          {t(
+            "Шинэ нууц үгээрээ нэвтэрлээ. Бусад төхөөрөмж дээрх нэвтрэлт хүчингүй боллоо.",
+            "You are logged in with your new password. All other devices have been logged out.",
+          )}
+        </p>
         <button type="button" className="btn btn-primary" onClick={closeAuth}>
-          Хаах
+          {t("Хаах", "Close")}
         </button>
       </div>
     );
   }
 
   if (step === "confirm") {
-    const where = channel === "email" ? "имэйл" : "утас";
+    const where = channel === "email" ? t("имэйл", "email") : t("утас", "phone");
     return (
       <form className={styles.form} onSubmit={submitConfirm} noValidate>
-        <h2 id="auth-title">Код оруулах</h2>
+        <h2 id="auth-title">{t("Код оруулах", "Enter the code")}</h2>
         <p className={styles.hint}>
-          <strong>{identifier}</strong> бүртгэлтэй бол таны {where} руу 6 оронтой код илгээлээ. Код {ttlMinutes} минут хүчинтэй.
+          {t("", "If ")}
+          <strong>{identifier}</strong>
+          {t(
+            ` бүртгэлтэй бол таны ${where} руу 6 оронтой код илгээлээ. Код ${ttlMinutes} минут хүчинтэй.`,
+            ` is registered, we sent a 6-digit code to your ${where}. The code is valid for ${ttlMinutes} minutes.`,
+          )}
         </p>
-        <Field label="Баталгаажуулах код" error={errorText(errors.code)}>
+        <Field label={t("Баталгаажуулах код", "Verification code")} error={errorText(errors.code)}>
           <input
             className={styles.code}
             value={code}
@@ -364,25 +386,28 @@ function ResetForm() {
             autoFocus
           />
         </Field>
-        <Field label="Шинэ нууц үг" error={errorText(errors.password)}>
+        <Field label={t("Шинэ нууц үг", "New password")} error={errorText(errors.password)}>
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         </Field>
-        <Field label="Шинэ нууц үг давтах" error={errorText(errors.password2)}>
+        <Field label={t("Шинэ нууц үг давтах", "Repeat new password")} error={errorText(errors.password2)}>
           <input type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" />
         </Field>
         <FormError>{general ?? errorText(errors.identifier)}</FormError>
         <button type="submit" className="btn btn-primary" disabled={busy || code.length !== 6}>
-          {busy ? "Түр хүлээнэ үү..." : "Нууц үг солих"}
+          {busy ? t("Түр хүлээнэ үү...", "Please wait...") : t("Нууц үг солих", "Change password")}
         </button>
         <p className={styles.switch}>
-          Код ирсэнгүй юу?{" "}
+          {t("Код ирсэнгүй юу?", "Didn't get the code?")}{" "}
           <button type="button" onClick={send} disabled={busy || timer.left > 0}>
-            {timer.left > 0 ? `Дахин илгээх (${timer.left}с)` : "Дахин илгээх"}
+            {t("Дахин илгээх", "Resend")}
+            {timer.left > 0 && ` (${timer.left}${t("с", "s")})`}
           </button>
         </p>
         <p className={styles.switch}>
           <button type="button" onClick={() => { setStep("request"); setCode(""); setErrors({}); }}>
-            {user ? "Өөр сувгаар авах" : "Өөр имэйл / дугаар оруулах"}
+            {user
+              ? t("Өөр сувгаар авах", "Get the code another way")
+              : t("Өөр имэйл / дугаар оруулах", "Use a different email / number")}
           </button>
         </p>
       </form>
@@ -391,14 +416,14 @@ function ResetForm() {
 
   return (
     <form className={styles.form} onSubmit={submitRequest} noValidate>
-      <h2 id="auth-title">{user ? "Нууц үг солих" : "Нууц үг сэргээх"}</h2>
+      <h2 id="auth-title">{user ? t("Нууц үг солих", "Change password") : t("Нууц үг сэргээх", "Reset password")}</h2>
       {user ? (
         <>
-          <p className={styles.hint}>Баталгаажуулах кодыг хаана авах вэ?</p>
-          <div className={styles.channels} role="radiogroup" aria-label="Код авах суваг">
+          <p className={styles.hint}>{t("Баталгаажуулах кодыг хаана авах вэ?", "Where should we send the verification code?")}</p>
+          <div className={styles.channels} role="radiogroup" aria-label={t("Код авах суваг", "Code delivery method")}>
             {[
-              { value: user.email, label: "Имэйлээр" },
-              { value: user.phone, label: "Утсаар (SMS)" },
+              { value: user.email, label: t("Имэйлээр", "By email") },
+              { value: user.phone, label: t("Утсаар (SMS)", "By phone (SMS)") },
             ].map((c) => (
               <button
                 key={c.value}
@@ -416,20 +441,25 @@ function ResetForm() {
         </>
       ) : (
         <>
-          <p className={styles.hint}>Бүртгэлтэй имэйл эсвэл утасны дугаараа оруулна уу. Тэр рүү 6 оронтой код илгээнэ.</p>
-          <Field label="Имэйл эсвэл утасны дугаар" error={errorText(errors.identifier)}>
+          <p className={styles.hint}>
+            {t(
+              "Бүртгэлтэй имэйл эсвэл утасны дугаараа оруулна уу. Тэр рүү 6 оронтой код илгээнэ.",
+              "Enter the email or phone number of your account. We will send a 6-digit code to it.",
+            )}
+          </p>
+          <Field label={t("Имэйл эсвэл утасны дугаар", "Email or phone number")} error={errorText(errors.identifier)}>
             <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" autoFocus />
           </Field>
         </>
       )}
       <FormError>{general}</FormError>
       <button type="submit" className="btn btn-primary" disabled={busy || !identifier.trim()}>
-        {busy ? "Түр хүлээнэ үү..." : "Код авах"}
+        {busy ? t("Түр хүлээнэ үү...", "Please wait...") : t("Код авах", "Get code")}
       </button>
       {!user && (
         <p className={styles.switch}>
           <button type="button" onClick={() => openAuth("login")}>
-            Нэвтрэх рүү буцах
+            {t("Нэвтрэх рүү буцах", "Back to login")}
           </button>
         </p>
       )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLang } from "@/lib/lang";
 import { useEvent } from "@/lib/useEvent";
 import s from "./Section.module.css";
 import f from "./FaqSection.module.css";
@@ -7,6 +8,7 @@ import f from "./FaqSection.module.css";
 /** «Асуулт хариулт» — тусдаа /faq хуудсанд гарчиг нь h1 байна. */
 export default function FaqSection({ heading: Heading = "h2" }: { heading?: "h1" | "h2" }) {
   const { data } = useEvent();
+  const { t } = useLang();
   const items = data?.faq ?? [];
 
   return (
@@ -14,16 +16,16 @@ export default function FaqSection({ heading: Heading = "h2" }: { heading?: "h1"
       <div className={s.head}>
         <span className={s.eyebrow}>FAQ</span>
         <Heading id="faq-title" className={s.title}>
-          Асуулт хариулт
+          {t("Асуулт хариулт", "Frequently asked questions")}
         </Heading>
       </div>
-      {data && items.length === 0 && <div className={`${s.card} ${s.soon}`}>Тун удахгүй.</div>}
+      {data && items.length === 0 && <div className={`${s.card} ${s.soon}`}>{t("Тун удахгүй.", "Coming soon.")}</div>}
       {items.length > 0 && (
         <div className={f.list}>
           {items.map((q) => (
             <details key={q.id} className={f.item}>
-              <summary>{q.question}</summary>
-              <FaqAnswer text={q.answer} />
+              <summary>{t(q.question, q.question_en)}</summary>
+              <FaqAnswer text={t(q.answer, q.answer_en)} />
             </details>
           ))}
         </div>

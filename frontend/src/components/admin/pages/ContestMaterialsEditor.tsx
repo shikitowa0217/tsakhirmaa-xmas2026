@@ -11,10 +11,10 @@ import { FILE_TYPE_LABELS, FILE_TYPES } from "@/lib/materials";
 const MAX_MB = 195;
 const MAX_SLOTS = 10;
 
-type Row = { key?: string; label: string; types: FileType[]; max_mb: string };
+type Row = { key?: string; label: string; label_en: string; types: FileType[]; max_mb: string };
 
 const toRows = (slots: MaterialSlot[]): Row[] =>
-  slots.map((s) => ({ key: s.key, label: s.label, types: s.types, max_mb: String(s.max_mb) }));
+  slots.map((s) => ({ key: s.key, label: s.label, label_en: s.label_en ?? "", types: s.types, max_mb: String(s.max_mb) }));
 
 /** Оролцогчоос авах файлууд: нэр, төрөл, дээд хэмжээ. */
 export default function ContestMaterialsEditor({
@@ -44,7 +44,7 @@ export default function ContestMaterialsEditor({
       const saved = await authApi<{ material_slots: MaterialSlot[] }>(`/admin/contests/${contestId}/`, {
         method: "PATCH",
         body: JSON.stringify({
-          material_slots: rows.map((r) => ({ key: r.key, label: r.label, types: r.types, max_mb: Number(r.max_mb) })),
+          material_slots: rows.map((r) => ({ key: r.key, label: r.label, label_en: r.label_en, types: r.types, max_mb: Number(r.max_mb) })),
         }),
       });
       setRows(toRows(saved.material_slots));
@@ -78,6 +78,14 @@ export default function ContestMaterialsEditor({
                 value={r.label}
                 onChange={(e) => setRow(i, { label: e.target.value })}
               />
+              <input
+                className={a.input}
+                aria-label="Файлын нэр (англи)"
+                placeholder="Англи нэр (ж: Script)"
+                style={{ flex: "1 1 180px" }}
+                value={r.label_en}
+                onChange={(e) => setRow(i, { label_en: e.target.value })}
+              />
               {FILE_TYPES.map((t) => (
                 <label key={t} style={{ display: "inline-flex", alignItems: "center", gap: 4, flexDirection: "row" }}>
                   <input type="checkbox" checked={r.types.includes(t)} onChange={() => toggleType(i, t)} />
@@ -108,7 +116,7 @@ export default function ContestMaterialsEditor({
             type="button"
             className={`btn btn-ghost ${a.small}`}
             disabled={rows.length >= MAX_SLOTS}
-            onClick={() => setRows([...rows, { label: "", types: ["document"], max_mb: "10" }])}
+            onClick={() => setRows([...rows, { label: "", label_en: "", types: ["document"], max_mb: "10" }])}
           >
             + Файл нэмэх
           </button>

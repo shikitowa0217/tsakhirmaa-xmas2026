@@ -7,17 +7,22 @@ import { useAuth } from "@/lib/auth";
 import { downloadMaterial } from "@/lib/download";
 import { dateTime, fromLocalInput, money, toLocalInput } from "@/lib/format";
 import { useConfirm } from "@/components/ui/useConfirm";
+import { COSPLAY_SLUG } from "@/lib/cosplayRules";
 import type { ContestRules, MaterialFile, MaterialSlot } from "@/lib/api";
 import ContestMaterialsEditor from "./ContestMaterialsEditor";
 import ContestRulesEditor from "./ContestRulesEditor";
+import ContestRulesEnEditor from "./ContestRulesEnEditor";
 
 type Contest = {
   id: number;
   name: string;
+  name_en: string;
   slug: string;
   rules: ContestRules;
-  form_type: string;
+  rules_en: ContestRules;
   form_type_label: string;
+  /** Сайтаар бүртгэл авдаг эсэх — зөвхөн косплей тэмцээн */
+  has_registration: boolean;
   fee: number;
   registration_open: boolean;
   registration_deadline: string | null;
@@ -28,13 +33,9 @@ type Contest = {
   registered: number;
   paid: number;
   state: { code: "open" | "closed" | "expired" | "hidden"; label: string; hint: string };
+  /** Өөрийн сайттай (OPTCG): энд зөвхөн бүртгэл нь харагдана, тохиргоог /<slug>/admin-аас засна. */
+  separate_site: boolean;
 };
-
-// Backend apps/contest/models.py FormType-тэй ижил.
-const FORM_TYPES = [
-  { value: "cosplay_team", label: "Косплей (багийн) маягт" },
-  { value: "announcement", label: "Зөвхөн удирдамж (сайтаар бүртгэхгүй)" },
-];
 
 const STATE_TONE: Record<Contest["state"]["code"], string> = {
   open: "paid",
@@ -69,6 +70,11 @@ type Registration = {
   created_at: string;
   paid_at: string | null;
   payments: { amount: number; posted_at: string; method: string; description: string }[];
+  refunded_amount: number;
+  refunds: { id: number; amount: number; reason: string; created_at: string; settled: boolean }[];
+  /** Ганцаарчилсан (OPTCG): team_name нь тоглогчийн нэр, дүр/материалгүй. */
+  is_individual: boolean;
+  has_materials: boolean;
 };
 
 type Panel = { id: number; mode: "edit" | "registrations" } | null;
@@ -85,29 +91,54 @@ export default function ContestsAdminPage() {
       <>
         <PageHead
           title={selected.name}
-          sub={panel.mode === "edit" ? "Тэмцээний тохиргоог засах" : "Энэ тэмцээнд бүртгүүлсэн багууд"}
+          sub={
+            panel.mode === "edit"
+              ? "Тэмцээний тохиргоог засах"
+              : `Энэ тэмцээнд бүртгүүлсэн ${selected.separate_site ? "тоглогчид" : "багууд"}`
+          }
         >
           <button type="button" className="btn btn-ghost" onClick={() => setPanel(null)}>
             ← Тэмцээнүүд
           </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setPanel({ id: selected.id, mode: panel.mode === "edit" ? "registrations" : "edit" })}
-          >
-            {panel.mode === "edit" ? "Бүртгэл харах" : "Засварлах"}
-          </button>
+          {!selected.separate_site && (panel.mode === "registrations" || showsRegistrations(selected)) && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setPanel({ id: selected.id, mode: panel.mode === "edit" ? "registrations" : "edit" })}
+            >
+              {panel.mode === "edit" ? "Бүртгэл харах" : "Засварлах"}
+            </button>
+          )}
         </PageHead>
-        {panel.mode === "edit" ? (
+        {panel.mode === "edit" && !selected.separate_site ? (
           <>
             <ContestCard contest={selected} onSaved={contests.reload} />
-            <ContestMaterialsEditor
-              key={`m-${selected.id}`}
-              contestId={selected.id}
-              slots={selected.material_slots}
-              onSaved={contests.reload}
-            />
-            <ContestRulesEditor key={selected.id} contestId={selected.id} rules={selected.rules} onSaved={contests.reload} />
+            {selected.has_registration && (
+              <ContestMaterialsEditor
+                key={`m-${selected.id}`}
+                contestId={selected.id}
+                slots={selected.material_slots}
+                onSaved={contests.reload}
+              />
+            )}
+            {selected.slug === COSPLAY_SLUG ? (
+              <p className={a.muted} style={{ marginTop: 14, fontSize: "0.85rem" }}>
+                Косплей тэмцээний удирдамжийн текст, шалгуур, шагнал сайтын кодонд тогтмол бичигдсэн тул эндээс
+                засагдахгүй. Хураамж, хугацаа, багийн дээд тоо дээрх тохиргооноос сайтад харагдана.
+              </p>
+            ) : (
+              <>
+                <ContestRulesEditor key={selected.id} contestId={selected.id} rules={selected.rules} onSaved={contests.reload} />
+                <ContestRulesEnEditor
+                  // Монгол шалгуур, шагналын мөр өөрчлөгдвөл англи маягтыг шинэ мөрүүдээр дахин үүсгэнэ.
+                  key={`en-${selected.id}-${JSON.stringify([selected.rules.criteria, selected.rules.prizes])}`}
+                  contestId={selected.id}
+                  mn={selected.rules}
+                  en={selected.rules_en}
+                  onSaved={contests.reload}
+                />
+              </>
+            )}
           </>
         ) : (
           <Registrations contests={contests.data ?? []} contestId={selected.id} />
@@ -149,6 +180,9 @@ export default function ContestsAdminPage() {
   );
 }
 
+/** Бүртгэл авдаггүй тэмцээнд хуучин бүртгэл үлдсэн бол түүнийг харах боломжтой хэвээр байна. */
+const showsRegistrations = (c: Contest) => c.has_registration || c.registered > 0;
+
 function ContestHeader({ contest }: { contest: Contest }) {
   return (
     <>
@@ -156,15 +190,17 @@ function ContestHeader({ contest }: { contest: Contest }) {
         <div>
           <strong style={{ fontSize: "1.1rem" }}>{contest.name}</strong>
           <div className={a.muted} style={{ fontSize: "0.82rem" }}>
-            {contest.form_type_label} · /contest/{contest.slug}
+            {contest.form_type_label} · {contest.separate_site ? `/${contest.slug}` : `/contest/${contest.slug}`}
           </div>
         </div>
         <div style={{ textAlign: "right" }}>
           <Badge status={STATE_TONE[contest.state.code]} label={contest.state.label} />
-          <div className={a.muted} style={{ fontSize: "0.82rem", marginTop: 6 }}>
-            Төлсөн {contest.paid} / {contest.registered}
-            {contest.max_teams ? ` (дээд тал нь ${contest.max_teams})` : ""} баг
-          </div>
+          {showsRegistrations(contest) && (
+            <div className={a.muted} style={{ fontSize: "0.82rem", marginTop: 6 }}>
+              Төлсөн {contest.paid} / {contest.registered}
+              {contest.max_teams ? ` (дээд тал нь ${contest.max_teams})` : ""} {contest.separate_site ? "тоглогч" : "баг"}
+            </div>
+          )}
         </div>
       </div>
       <p className={a.muted} style={{ fontSize: "0.85rem", marginTop: -6, marginBottom: 14 }}>
@@ -179,16 +215,30 @@ function ContestSummary({ contest, onEdit, onRegistrations }: { contest: Contest
     <div className={a.card}>
       <ContestHeader contest={contest} />
       <p className={a.muted} style={{ fontSize: "0.85rem", marginBottom: 14 }}>
-        Хураамж: {money(contest.fee)} / гишүүн
+        Хураамж: {money(contest.fee)}
+        {contest.has_registration && !contest.separate_site ? " / гишүүн" : ""}
         {contest.registration_deadline ? ` · Бүртгэл хаагдах: ${dateTime(contest.registration_deadline)}` : ""}
       </p>
+      {contest.separate_site && (
+        <p className={a.muted} style={{ fontSize: "0.85rem", marginBottom: 14 }}>
+          Өөрийн тусдаа сайттай. Тохиргоог{" "}
+          <a href={`/${contest.slug}/admin`} target="_blank" rel="noopener noreferrer">
+            /{contest.slug}/admin
+          </a>{" "}
+          хуудаснаас засна.
+        </p>
+      )}
       <div className={a.actions}>
-        <button type="button" className="btn btn-ghost" onClick={onEdit}>
-          Засварлах
-        </button>
-        <button type="button" className="btn btn-primary" onClick={onRegistrations}>
-          Бүртгэл харах ({contest.registered})
-        </button>
+        {!contest.separate_site && (
+          <button type="button" className="btn btn-ghost" onClick={onEdit}>
+            Засварлах
+          </button>
+        )}
+        {showsRegistrations(contest) && (
+          <button type="button" className="btn btn-primary" onClick={onRegistrations}>
+            Бүртгэл харах ({contest.registered})
+          </button>
+        )}
       </div>
     </div>
   );
@@ -197,7 +247,7 @@ function ContestSummary({ contest, onEdit, onRegistrations }: { contest: Contest
 function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => void }) {
   const { authApi } = useAuth();
   const [form, setForm] = useState({
-    form_type: contest.form_type,
+    name_en: contest.name_en,
     fee: String(contest.fee),
     registration_open: contest.registration_open,
     registration_deadline: toLocalInput(contest.registration_deadline),
@@ -215,13 +265,16 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
       await authApi(`/admin/contests/${contest.id}/`, {
         method: "PATCH",
         body: JSON.stringify({
-          form_type: form.form_type,
+          name_en: form.name_en,
           fee: Number(form.fee || 0),
-          registration_open: form.registration_open,
           registration_deadline: fromLocalInput(form.registration_deadline),
-          materials_deadline: fromLocalInput(form.materials_deadline),
-          max_teams: form.max_teams === "" ? null : Number(form.max_teams),
           is_published: form.is_published,
+          // Бүртгэлийн тохиргоо зөвхөн косплей тэмцээнд
+          ...(contest.has_registration && {
+            registration_open: form.registration_open,
+            materials_deadline: fromLocalInput(form.materials_deadline),
+            max_teams: form.max_teams === "" ? null : Number(form.max_teams),
+          }),
         }),
       });
       setMsg({ ok: true, text: "Хадгалагдлаа." });
@@ -238,23 +291,17 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
       <ContestHeader contest={contest} />
       <div className={a.form}>
         <label>
-          Төрөл
-          <select
+          Нэр (англи)
+          <input
             className={a.input}
-            value={form.form_type}
-            disabled={contest.registered > 0}
-            title={contest.registered > 0 ? "Бүртгэлтэй тэмцээний төрлийг солих боломжгүй" : undefined}
-            onChange={(e) => setForm({ ...form, form_type: e.target.value })}
-          >
-            {FORM_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+            value={form.name_en}
+            maxLength={150}
+            placeholder={contest.name}
+            onChange={(e) => setForm({ ...form, name_en: e.target.value })}
+          />
         </label>
         <label>
-          Хураамж, нэг гишүүнд (₮)
+          {contest.has_registration ? "Хураамж, нэг гишүүнд (₮)" : "Хураамж (₮)"}
           <input
             className={a.input}
             type="number"
@@ -273,34 +320,38 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
             onChange={(e) => setForm({ ...form, registration_deadline: e.target.value })}
           />
         </label>
-        <label>
-          Материал байршуулах хугацаа
-          <input
-            className={a.input}
-            type="datetime-local"
-            value={form.materials_deadline}
-            onChange={(e) => setForm({ ...form, materials_deadline: e.target.value })}
-          />
-        </label>
-        <label>
-          Багийн дээд тоо
-          <input
-            className={a.input}
-            type="number"
-            min={1}
-            placeholder="Хязгааргүй"
-            value={form.max_teams}
-            onChange={(e) => setForm({ ...form, max_teams: e.target.value })}
-          />
-        </label>
-        <label className={a.check}>
-          <input
-            type="checkbox"
-            checked={form.registration_open}
-            onChange={(e) => setForm({ ...form, registration_open: e.target.checked })}
-          />
-          Бүртгэл нээлттэй
-        </label>
+        {contest.has_registration && (
+          <>
+            <label>
+              Материал байршуулах хугацаа
+              <input
+                className={a.input}
+                type="datetime-local"
+                value={form.materials_deadline}
+                onChange={(e) => setForm({ ...form, materials_deadline: e.target.value })}
+              />
+            </label>
+            <label>
+              Багийн дээд тоо
+              <input
+                className={a.input}
+                type="number"
+                min={1}
+                placeholder="Хязгааргүй"
+                value={form.max_teams}
+                onChange={(e) => setForm({ ...form, max_teams: e.target.value })}
+              />
+            </label>
+            <label className={a.check}>
+              <input
+                type="checkbox"
+                checked={form.registration_open}
+                onChange={(e) => setForm({ ...form, registration_open: e.target.checked })}
+              />
+              Бүртгэл нээлттэй
+            </label>
+          </>
+        )}
         <label className={a.check}>
           <input
             type="checkbox"
@@ -316,7 +367,7 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
           {msg && <span className={msg.ok ? a.ok : a.error}>{msg.text}</span>}
         </div>
       </div>
-      {form.registration_open && Number(form.fee || 0) === 0 && (
+      {contest.has_registration && form.registration_open && Number(form.fee || 0) === 0 && (
         <p className={a.error} style={{ marginTop: 10 }}>
           Анхаар: хураамж 0₮ үед бүртгэл шууд «төлсөн» болно.
         </p>
@@ -327,7 +378,7 @@ function ContestCard({ contest, onSaved }: { contest: Contest; onSaved: () => vo
 
 function NewContest({ onDone }: { onDone: () => void }) {
   const { authApi } = useAuth();
-  const [form, setForm] = useState({ name: "", slug: "", fee: "0", form_type: "announcement" });
+  const [form, setForm] = useState({ name: "", name_en: "", slug: "", fee: "0" });
   const [error, setError] = useState("");
 
   const submit = async () => {
@@ -335,7 +386,8 @@ function NewContest({ onDone }: { onDone: () => void }) {
     try {
       await authApi("/admin/contests/", {
         method: "POST",
-        body: JSON.stringify({ ...form, fee: Number(form.fee || 0), registration_open: false }),
+        // Сайтаар зөвхөн косплей тэмцээн бүртгэл авдаг тул шинэ тэмцээн үргэлж «Зөвхөн удирдамж» байна.
+        body: JSON.stringify({ ...form, fee: Number(form.fee || 0), form_type: "announcement", registration_open: false }),
       });
       onDone();
     } catch (e) {
@@ -351,22 +403,12 @@ function NewContest({ onDone }: { onDone: () => void }) {
           <input className={a.input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </label>
         <label>
-          URL нэр (латин, жишээ: solo)
-          <input className={a.input} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
+          Нэр (англи)
+          <input className={a.input} value={form.name_en} onChange={(e) => setForm({ ...form, name_en: e.target.value })} />
         </label>
         <label>
-          Төрөл
-          <select
-            className={a.input}
-            value={form.form_type}
-            onChange={(e) => setForm({ ...form, form_type: e.target.value })}
-          >
-            {FORM_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          URL нэр (латин, жишээ: solo)
+          <input className={a.input} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
         </label>
         <label>
           Хураамж (₮)
@@ -385,8 +427,8 @@ function NewContest({ onDone }: { onDone: () => void }) {
         </div>
       </div>
       <p className={a.muted} style={{ marginTop: 10, fontSize: "0.82rem" }}>
-        Карт тоглоом, дуу гэх мэт сайтаар бүртгэл авахгүй тэмцээнд «Зөвхөн удирдамж»-ийг сонгоно — сайтад
-        косплейн багийн мэдээлэл (гишүүд, үзүүлбэрийн хугацаа) харагдахгүй. Шинэ тэмцээн хаалттай үүснэ.
+        Сайтаар зөвхөн косплей тэмцээний бүртгэл авна. Шинэ тэмцээний (карт тоглоом, дуу гэх мэт) зөвхөн
+        удирдамж нь сайтад харагдана.
       </p>
       {error && <p className={a.error}>{error}</p>}
     </div>
@@ -397,6 +439,8 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
   const { authApi } = useAuth();
   const [ask, confirmDialog] = useConfirm();
   const [filters, setFilters] = useState({ contest: contestId ? String(contestId) : "", status: "", materials_status: "", q: "" });
+  // Ганцаарчилсан тэмцээний (OPTCG) жагсаалтад баг, үзүүлбэр, материалын багана хэрэггүй.
+  const solo = contests.find((c) => String(c.id) === filters.contest)?.separate_site ?? false;
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const list = useAdmin<Page<Registration>>(`/admin/registrations/${qs({ ...filters, page })}`);
@@ -408,7 +452,7 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
   };
 
   const cancel = async (r: Registration) => {
-    if (!(await ask({ title: "Бүртгэл цуцлах уу?", message: `«${r.team_name}» багийн бүртгэл цуцлагдана.`, confirmLabel: "Цуцлах" }))) return;
+    if (!(await ask({ title: "Бүртгэл цуцлах уу?", message: `«${r.team_name}» ${r.is_individual ? "тоглогчийн" : "багийн"} бүртгэл цуцлагдана.`, confirmLabel: "Цуцлах" }))) return;
     setError("");
     try {
       await authApi(`/admin/registrations/${r.id}/cancel/`, { method: "POST" });
@@ -421,12 +465,12 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
   return (
     <section className={a.section}>
       {confirmDialog}
-      {!contestId && <h2>Бүртгүүлсэн багууд</h2>}
+      {!contestId && <h2>Бүртгэлүүд</h2>}
       <div className={a.toolbar}>
         <input
           className={a.input}
           type="search"
-          placeholder="Баг, код, утас, гишүүний нэр..."
+          placeholder={solo ? "Тоглогч, код, утас..." : "Баг, код, утас, гишүүний нэр..."}
           value={filters.q}
           onChange={(e) => setFilter("q", e.target.value)}
         />
@@ -446,32 +490,34 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
           <option value="paid">Төлбөр баталгаажсан</option>
           <option value="cancelled">Цуцлагдсан</option>
         </select>
-        <select
-          className={a.select}
-          value={filters.materials_status}
-          onChange={(e) => setFilter("materials_status", e.target.value)}
-        >
-          <option value="">Материал: бүгд</option>
-          <option value="none">Илгээгээгүй</option>
-          <option value="submitted">Хянах шаардлагатай</option>
-          <option value="approved">Баталгаажсан</option>
-          <option value="rejected">Засах шаардлагатай</option>
-        </select>
+        {!solo && (
+          <select
+            className={a.select}
+            value={filters.materials_status}
+            onChange={(e) => setFilter("materials_status", e.target.value)}
+          >
+            <option value="">Материал: бүгд</option>
+            <option value="none">Илгээгээгүй</option>
+            <option value="submitted">Хянах шаардлагатай</option>
+            <option value="approved">Баталгаажсан</option>
+            <option value="rejected">Засах шаардлагатай</option>
+          </select>
+        )}
       </div>
       {error && <p className={a.error}>{error}</p>}
       <div className={a.tableWrap}>
         <table className={a.table}>
           <thead>
             <tr>
-              <th>Баг</th>
+              <th>{solo ? "Тоглогч" : "Баг"}</th>
               <th>Тэмцээн</th>
-              <th className={a.num}>Гишүүд</th>
-              <th>Үзүүлбэр</th>
+              {!solo && <th className={a.num}>Гишүүд</th>}
+              {!solo && <th>Үзүүлбэр</th>}
               <th>Холбоо барих</th>
               <th>Код</th>
               <th className={a.num}>Төлсөн / Дүн</th>
               <th>Төлөв</th>
-              <th>Материал</th>
+              {!solo && <th>Материал</th>}
               <th>Огноо</th>
             </tr>
           </thead>
@@ -486,8 +532,8 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
                     <strong>{r.team_name}</strong>
                   </td>
                   <td>{r.contest_name}</td>
-                  <td className={a.num}>{r.member_count}</td>
-                  <td className={a.nowrap}>{r.performance_label}</td>
+                  {!solo && <td className={a.num}>{r.member_count}</td>}
+                  {!solo && <td className={a.nowrap}>{r.performance_label}</td>}
                   <td>
                     {r.contact_phone}
                     <br />
@@ -500,29 +546,47 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
                   <td>
                     <Badge status={r.status} label={r.status_label} />
                   </td>
-                  <td>
-                    <Badge status={MATERIAL_TONE[r.materials_status]} label={r.materials_status_label} />
-                  </td>
+                  {!solo && (
+                    <td>
+                      {r.has_materials ? (
+                        <Badge status={MATERIAL_TONE[r.materials_status]} label={r.materials_status_label} />
+                      ) : (
+                        <span className={a.muted}>—</span>
+                      )}
+                    </td>
+                  )}
                   <td className={a.nowrap}>{dateTime(r.created_at)}</td>
                 </tr>
                 {open === r.id && (
                   <tr className={a.expanded}>
-                    <td colSpan={10}>
+                    <td colSpan={solo ? 7 : 10}>
                       <div className={a.detail}>
-                        <div>
-                          <h3>Гишүүд · {money(r.fee_per_member)} / гишүүн</h3>
-                          <ol className={a.list} style={{ listStyle: "decimal", paddingLeft: 18 }}>
-                            {r.members.map((m) => (
-                              <li key={m.id}>
-                                <strong>{m.name}</strong> — {m.character} <span className={a.muted}>({m.fandom})</span>
-                              </li>
-                            ))}
-                          </ol>
-                          <p className={a.muted} style={{ marginTop: 8, fontSize: "0.82rem" }}>
-                            Багийн код: <span className={a.mono}>{r.payment_code}</span> · {r.covered_members}/
-                            {r.members.length} гишүүний хураамж орсон · Үлдэгдэл {money(r.remaining_amount)}
-                          </p>
-                        </div>
+                        {r.is_individual ? (
+                          <div>
+                            <h3>Тоглогч · {money(r.amount_due)}</h3>
+                            <p>
+                              <strong>{r.team_name}</strong>
+                            </p>
+                            <p className={a.muted} style={{ marginTop: 8, fontSize: "0.82rem" }}>
+                              Код: <span className={a.mono}>{r.payment_code}</span> · Үлдэгдэл {money(r.remaining_amount)}
+                            </p>
+                          </div>
+                        ) : (
+                          <div>
+                            <h3>Гишүүд · {money(r.fee_per_member)} / гишүүн</h3>
+                            <ol className={a.list} style={{ listStyle: "decimal", paddingLeft: 18 }}>
+                              {r.members.map((m) => (
+                                <li key={m.id}>
+                                  <strong>{m.name}</strong> — {m.character} <span className={a.muted}>({m.fandom})</span>
+                                </li>
+                              ))}
+                            </ol>
+                            <p className={a.muted} style={{ marginTop: 8, fontSize: "0.82rem" }}>
+                              Багийн код: <span className={a.mono}>{r.payment_code}</span> · {r.covered_members}/
+                              {r.members.length} гишүүний хураамж орсон · Үлдэгдэл {money(r.remaining_amount)}
+                            </p>
+                          </div>
+                        )}
                         <div>
                           <h3>Төлбөр</h3>
                           {r.payments.length === 0 ? (
@@ -538,11 +602,23 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
                               ))}
                             </ul>
                           )}
+                          {r.refunds.length > 0 && (
+                            <ul className={a.list} style={{ marginTop: 6 }}>
+                              {r.refunds.map((rf) => (
+                                <li key={rf.id}>
+                                  {dateTime(rf.created_at)} · <strong>−{money(rf.amount)}</strong> · Буцаалт
+                                  {!rf.settled && <span className={a.muted}> (зарлагатай нийлээгүй)</span>}
+                                  <br />
+                                  <span className={a.muted}>{rf.reason}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                           <p className={a.muted} style={{ marginTop: 10, fontSize: "0.82rem" }}>
                             Бүртгүүлсэн хэрэглэгч: {r.user_email || "—"}
                           </p>
                         </div>
-                        {r.status === "cancelled" ? (
+                        {!r.has_materials ? null : r.status === "cancelled" ? (
                           <div>
                             <h3>Материал</h3>
                             <p className={a.muted}>Бүртгэл цуцлагдсан тул хянах шаардлагагүй.</p>

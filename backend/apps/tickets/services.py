@@ -15,14 +15,18 @@ def cancel_expired_orders() -> int:
     Устгахгүй — хэрэглэгч «Миний тасалбар»-т «Цуцлагдсан» гэж харна. Хожим төлбөр орвол хуулга
     импортлоход «цуцлагдсан захиалгад төлбөр орсон» гэж админд шалгуулна.
     Хэсэгчлэн ч гэсэн төлбөр орсон захиалгыг цуцлахгүй (админ шийднэ).
+    expired=True: хожим хуулгад хугацаандаа төлсөн гүйлгээ гарвал захиалга автоматаар сэргэнэ (payments.services).
     """
     ids = list(
         TicketOrder.objects.filter(status=OrderStatus.PENDING, expires_at__lt=timezone.now(), payments__isnull=True)
         .values_list("pk", flat=True)
     )
-    # status-ыг UPDATE-д дахин шалгана: SELECT-ийн дараа (жишээ нь хуулга импортлох transaction-д) төлбөр орж
-    # PAID болсон захиалгыг мөрийн түгжээ суларсны дараа дарж цуцлахгүйн тулд.
-    return TicketOrder.objects.filter(pk__in=ids, status=OrderStatus.PENDING).update(status=OrderStatus.CANCELLED)
+    # status, төлбөрийг UPDATE-д дахин шалгана: SELECT-ийн дараа (жишээ нь хуулга импортлох transaction-д) төлбөр
+    # орсон (PAID эсвэл хэсэгчлэн төлөгдсөн) захиалгыг мөрийн түгжээ суларсны дараа дарж цуцлахгүйн тулд.
+    return (
+        TicketOrder.objects.filter(pk__in=ids, status=OrderStatus.PENDING, payments__isnull=True)
+        .update(status=OrderStatus.CANCELLED, expired=True)
+    )
 
 
 # Хуучин нэрийг (cron команд, дуудлагууд) хадгална.
@@ -160,7 +164,8 @@ def cancel_own_order(user, payment_code: str) -> TicketOrder:
 
 def cancel_order(order: TicketOrder) -> None:
     order.status = OrderStatus.CANCELLED
-    order.save(update_fields=["status"])
+    order.expired = False  # админ/хэрэглэгч/буцаалтаар цуцалсан — автоматаар сэргээхгүй
+    order.save(update_fields=["status", "expired"])
     Ticket.objects.filter(order=order, status=Ticket.Status.ACTIVE).update(status=Ticket.Status.CANCELLED)
 
 
@@ -184,8 +189,12 @@ def reactivate_order(order: TicketOrder) -> None:
     if TicketOrder.objects.filter(user_id=order.user_id, status=OrderStatus.PENDING).exclude(pk=order.pk).exists():
         raise ValidationError("Энэ хэрэглэгчид өөр төлөгдөөгүй захиалга байна. Түүнийг эхлээд цуцлах эсвэл төлүүлнэ үү.")
     order.status = OrderStatus.PENDING
+    order.expired = False
     order.expires_at = timezone.now() + timedelta(hours=settings.UNPAID_ORDER_TTL_HOURS)
-    order.save(update_fields=["status", "expires_at"])
+    order.save(update_fields=["status", "expired", "expires_at"])
+    # Цуцлагдсан үед нь холбосон төлбөр (payments.services.manual_match) хүрэлцэж байвал шууд баталгаажна.
+    if order.paid_amount >= order.amount_due:
+        mark_order_paid(order)
 
 
 class CheckInError(Exception):

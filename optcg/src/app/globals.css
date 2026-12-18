@@ -1,0 +1,116 @@
+/* One Piece TCG — xmas2026-аас тусдаа дизайн: сүрлэн шар, улаан, манга маягийн зузаан бэхэн хүрээ. */
+:root {
+  --ink: #14110f;
+  --straw: #ffc81e;
+  --straw-deep: #f2a900;
+  --red: #d8191f;
+  --red-deep: #a80f15;
+  --sea: #0a5f9e;
+  --sea-deep: #07406d;
+  --paper: #ffffff;
+  --mist: #eef4f8;
+  --muted: #5b5650;
+  --line: 3px solid var(--ink);
+  --display: var(--font-display), "Arial Narrow", sans-serif;
+  --gutter: max(clamp(18px, 4vw, 48px), calc((100vw - 1200px) / 2));
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 84px;
+  -webkit-text-size-adjust: 100%;
+}
+
+html[data-lang-pending] body {
+  visibility: hidden;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  font-weight: 900;
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--sea);
+  outline-offset: 3px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 8px 24px;
+  border: var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.btn:hover {
+  background: var(--mist);
+}
+
+.btn:active {
+  transform: translateY(2px);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btn-primary {
+  background: var(--red);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: var(--red-deep);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

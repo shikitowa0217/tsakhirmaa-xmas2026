@@ -113,6 +113,72 @@ class StaffApiTests(TestCase):
         faq = self.client.get("/xmas2026/api/event/").json()["faq"]
         self.assertEqual(faq[0]["question"], "Хүүхэд орох уу?")
 
+    def test_only_cosplay_contest_can_have_registration_form(self):
+        self.client.force_authenticate(self.staff)
+        new = {"name": "Карт", "slug": "cards", "form_type": "cosplay_team"}
+        r = self.client.post(f"{API}/contests/", new, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("form_type", r.json())
+        r = self.client.post(f"{API}/contests/", {**new, "form_type": "announcement"}, format="json")
+        self.assertEqual((r.status_code, r.json()["has_registration"]), (201, False))
+        url = f"{API}/contests/{r.json()['id']}/"
+        self.assertEqual(self.client.patch(url, {"form_type": "cosplay_team"}, format="json").status_code, 400)
+        self.assertEqual(self.client.patch(url, {"fee": 5000}, format="json").status_code, 200)
+        cosplay = next(c for c in self.client.get(f"{API}/contests/").json() if c["slug"] == "cosplay")
+        self.assertTrue(cosplay["has_registration"])
+        r = self.client.patch(f"{API}/contests/{cosplay['id']}/", {"form_type": "cosplay_team", "fee": 1000}, format="json")
+        self.assertEqual(r.status_code, 200)
+
+    def test_cancelled_registrations_listed_last(self):
+        from apps.contest.models import Contest, ContestMember, ContestRegistration
+
+        contest = Contest.objects.get(slug="cosplay")
+        for name, status in (("Хуучин", "pending"), ("Төлсөн", "paid"), ("Цуцлагдсан 1", "cancelled"),
+                             ("Шинэ", "pending"), ("Цуцлагдсан 2", "cancelled")):
+            reg = ContestRegistration.objects.create(
+                contest=contest, team_name=name, contact_email="t@gmail.com", contact_phone="88112233",
+                member_count=3, amount_due=0, status=status)
+            ContestMember.objects.bulk_create(
+                ContestMember(registration=reg, position=i, name=f"Гишүүн{i}", character="Д", fandom="Ф") for i in range(3))
+        self.client.force_authenticate(self.staff)
+        expected = ["Шинэ", "Төлсөн", "Хуучин", "Цуцлагдсан 2", "Цуцлагдсан 1"]
+        # Хайлт (гишүүний нэрээр, distinct) хийсэн ч эрэмбэ хадгалагдаж, мөр давхардахгүй.
+        for params in ({}, {"contest": contest.id}, {"q": "Гишүүн"}):
+            r = self.client.get(f"{API}/registrations/", params).json()
+            self.assertEqual([x["team_name"] for x in r["results"]], expected, params)
+        r = self.client.get(f"{API}/registrations/", {"page": 2, "page_size": 3}).json()
+        self.assertEqual([x["team_name"] for x in r["results"]], expected[3:])
+
+    def test_english_content_editable_and_public(self):
+        self.client.force_authenticate(self.staff)
+        public = "/xmas2026/api"
+        for url, body in (
+            ("faq", {"question": "Асуулт", "answer": "Хариулт", "question_en": "Question", "answer_en": "Answer"}),
+            ("program", {"start_time": "12:00", "title": "Нээлт", "title_en": "Opening", "stage": "Тайз", "stage_en": "Stage"}),
+            ("ticket-types", {"name": "Энгийн", "name_en": "Regular", "price": 1, "sales_limit": 1,
+                              "sales_end": (timezone.now() + timedelta(days=1)).isoformat()}),
+        ):
+            r = self.client.post(f"{API}/{url}/", body, format="json")
+            self.assertEqual(r.status_code, 201, r.content)
+        cosplay = next(c for c in self.client.get(f"{API}/contests/").json() if c["slug"] == "cosplay")
+        self.assertEqual(cosplay["name_en"], "Team Cosplay Contest")  # 0020 migration
+        url = f"{API}/contests/{cosplay['id']}/"
+        self.client.patch(url, {"rules": {"lead": "Танилцуулга"}}, format="json")
+        r = self.client.patch(url, {"rules_en": {"lead": "Intro"}, "material_slots": [
+            {"key": "audio", "label": "Ая", "label_en": " Music ", "types": ["audio"], "max_mb": 10},
+            {"key": "script", "label": "Зохиол", "types": ["document"], "max_mb": 10}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.client.patch(url, {"rules_en": {"bad": 1}}, format="json").status_code, 400)
+
+        data = self.client.get(f"{public}/event/").json()
+        self.assertIn(("Question", "Answer"), [(q["question_en"], q["answer_en"]) for q in data["faq"]])
+        self.assertEqual([(p["title_en"], p["stage_en"]) for p in data["program"]], [("Opening", "Stage")])
+        self.assertIn("Regular", [t["name_en"] for t in data["ticket_types"]])
+        contest = next(c for c in data["contests"] if c["slug"] == "cosplay")
+        # Англи, монгол удирдамж бие биеэ дардаггүй.
+        self.assertEqual((contest["rules"]["lead"], contest["rules_en"]["lead"]), ("Танилцуулга", "Intro"))
+        self.assertEqual([s.get("label_en") for s in contest["material_slots"]], ["Music", None])
+
     def test_contest_rules_editable(self):
         self.client.force_authenticate(self.staff)
         contest = next(c for c in self.client.get(f"{API}/contests/").json() if c["slug"] == "cosplay")
@@ -186,28 +252,21 @@ class StaffApiTests(TestCase):
             {"name": "Хийц", "description": "", "points": 0}, {"name": "Үзүүлбэр", "description": "", "points": 0},
         ]}])
 
-    def test_event_info_map_embed(self):
+    def test_event_info_venue_not_editable(self):
+        """Байршил кодонд тогтмол — админаас илгээсэн ч хадгалагдахгүй, API-д ч гарахгүй."""
         self.client.force_authenticate(self.staff)
-        src = (
-            "https://www.google.com/maps/embed?pb=!1m18!1m12!3m3!1m2!1s0x5d9692561b2befef%3A0xcebd6657d01d56fb"
-            "!2z0JzSrtCt0KHQotCe!5e0"
-        )
-        code = f'<iframe src="{src}" width="600" height="450" style="border:0;" loading="lazy"></iframe>'
-        r = self.client.patch(f"{API}/event/", {"venue": "МҮЭСТО, Их танхим", "map_embed": code, "venue_tba": False}, format="json")
+        before = Event.objects.get(slug="xmas2026").venue
+        r = self.client.patch(f"{API}/event/", {"venue": "Өөр газар", "map_embed": "x", "date": "2027-01-18"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json()["map_embed"], src)
-        self.assertEqual(r.json()["map_link"], "https://maps.google.com/?cid=14897175669751240443")
+        self.assertNotIn("venue", r.json())
+        self.assertEqual(r.json()["date"], "2027-01-18")
+        self.assertEqual(Event.objects.get(slug="xmas2026").venue, before)
 
         public = self.client.get("/xmas2026/api/event/").json()
-        self.assertEqual((public["venue"], public["map_embed"]), ("МҮЭСТО, Их танхим", src))
+        self.assertFalse({"venue", "venue_en", "address", "map_embed", "map_link", "venue_tba"} & public.keys())
 
-        # Google Maps-ээс өөр iframe хадгалагдахгүй
-        r = self.client.patch(f"{API}/event/", {"map_embed": '<iframe src="https://evil.example/x"></iframe>'}, format="json")
-        self.assertEqual(r.status_code, 400)
         r = self.client.patch(f"{API}/event/", {"start_time": "18:00", "end_time": "12:00"}, format="json")
         self.assertEqual(r.status_code, 400)
-        r = self.client.patch(f"{API}/event/", {"map_embed": ""}, format="json")
-        self.assertEqual((r.json()["map_embed"], r.json()["map_link"]), ("", ""))
 
     def test_gift_ticket_only_to_registered_user(self):
         from django.core import mail

@@ -23,7 +23,19 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     // source нь basePath-тай автоматаар /xmas2026/api/... болно.
-    return [{ source: "/api/:path*", destination: `${BACKEND_URL}${BASE_PATH}/api/:path*/` }];
+    const api = { source: "/api/:path*", destination: `${BACKEND_URL}${BASE_PATH}/api/:path*/` };
+    if (process.env.NODE_ENV !== "development") return [api];
+    // Local: One Piece TCG сайтыг (optcg/, порт 3001) энэ порт дээр давхар харуулна — нэвтрэлт нь localStorage-аар
+    // дундаа тул хаяг (origin) нь нэг байх ёстой. Production-д үүнийг nginx хийнэ.
+    // Домэйны үндэс (/) → сонголтын хуудас (src/app/portal). basePath-аас гадуурх замыг дотооддоо rewrite хийх
+    // боломжгүй тул өөр рүүгээ proxy хийнэ — production-д nginx `location = /` яг үүнийг хийдэг.
+    const self = `http://localhost:${process.env.PORT ?? 3000}`;
+    return [
+      api,
+      { source: "/", destination: `${self}${BASE_PATH}/portal`, basePath: false as const },
+      { source: "/optcg", destination: "http://localhost:3001/optcg", basePath: false as const },
+      { source: "/optcg/:path*", destination: "http://localhost:3001/optcg/:path*", basePath: false as const },
+    ];
   },
 };
 
