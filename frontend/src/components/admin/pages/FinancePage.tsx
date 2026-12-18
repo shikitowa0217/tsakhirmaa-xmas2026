@@ -62,7 +62,27 @@ type RefundRow = {
   transaction: number | null;
 };
 
-type RefundPreview = { code: string; status: string; paid_amount: number; amount_due: number; will_cancel: boolean };
+type RefundPreview = {
+  code: string;
+  status: string;
+  paid_amount: number;
+  amount_due: number;
+  /** Урьдчилан бүртгэсэн ижил дүнтэй буцаалттай нийлнэ (шинэ буцаалт үүсэхгүй) */
+  links_pending: boolean;
+  /** Тасалбарын захиалга цуцлагдаж QR хүчингүй болно */
+  will_cancel: boolean;
+  /** Төлөгдсөн тэмцээний бүртгэл «Төлбөр хүлээгдэж байна» болно (бүртгэл цуцлагдахгүй) */
+  will_unpay: boolean;
+};
+
+const refundOutcome = (p: RefundPreview) =>
+  p.links_pending
+    ? "Урьдчилан бүртгэсэн ижил дүнтэй буцаалттай нийлнэ — дахин хасагдахгүй, төлөв өөрчлөгдөхгүй."
+    : p.will_cancel
+      ? "Буцаалтын дараа тасалбарын захиалга ЦУЦЛАГДАНА (QR хүчингүй болж, тоо нь чөлөөлөгдөнө)."
+      : p.will_unpay
+        ? "Бүртгэл «Төлбөр хүлээгдэж байна» болно. Бүртгэл цуцлагдахгүй — цуцлах бол бүртгэлийн хуудаснаас тусад нь цуцална."
+        : "Төлөв өөрчлөгдөхгүй (илүү төлөлтийг буцааж байна, эсвэл аль хэдийн цуцлагдсан).";
 
 type Line = { key: string; label: string; total: number; count: number; gross?: number; refunded?: number };
 type Finance = {
@@ -394,11 +414,7 @@ function Refunds({ pendingTotal, onChange }: { pendingTotal: { total: number; co
       const p = await authApi<RefundPreview>(`/admin/refunds/preview/${qs({ code, amount })}`);
       const ok = await ask({
         title: `${p.code}-д ${money(amount)} буцаалт бүртгэх үү?`,
-        message:
-          `Орсон цэвэр дүн ${money(p.paid_amount)} / шаардлагатай ${money(p.amount_due)}. ` +
-          (p.will_cancel
-            ? "Энэ буцаалтын дараа захиалга/бүртгэл ЦУЦЛАГДАНА (тасалбарын QR хүчингүй болж, тоо нь чөлөөлөгдөнө)."
-            : "Зөвхөн илүү төлөлтийг буцааж байгаа тул төлөв өөрчлөгдөхгүй."),
+        message: `Орсон цэвэр дүн ${money(p.paid_amount)} / шаардлагатай ${money(p.amount_due)}. ${refundOutcome(p)}`,
         confirmLabel: "Бүртгэх",
         cancelLabel: "Болих",
       });
@@ -623,18 +639,14 @@ function TxnRow({
     e.preventDefault();
     let p: RefundPreview;
     try {
-      p = await authApi<RefundPreview>(`/admin/refunds/preview/${qs({ code: target, amount: txn.amount })}`);
+      p = await authApi<RefundPreview>(`/admin/refunds/preview/${qs({ code: target, amount: txn.amount, link: 1 })}`);
     } catch (err) {
       setError(apiMessage(err).replace(/^code: /, ""));
       return;
     }
     const ok = await ask({
       title: `Энэ зарлагыг ${p.code}-ийн буцаалт гэж бүртгэх үү?`,
-      message:
-        `Орсон цэвэр дүн ${money(p.paid_amount)} / шаардлагатай ${money(p.amount_due)}. ` +
-        (p.will_cancel
-          ? "Буцаалтын дараа захиалга/бүртгэл ЦУЦЛАГДАНА (тасалбарын QR хүчингүй болно)."
-          : "Төлөв өөрчлөгдөхгүй (илүү төлөлтийг буцааж байна, эсвэл аль хэдийн цуцлагдсан)."),
+      message: `Орсон цэвэр дүн ${money(p.paid_amount)} / шаардлагатай ${money(p.amount_due)}. ${refundOutcome(p)}`,
       confirmLabel: "Бүртгэх",
       cancelLabel: "Болих",
     });

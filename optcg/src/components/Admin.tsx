@@ -84,6 +84,17 @@ function Players({ players, max, canEdit, onChanged }: { players: Player[]; max:
     setCancel(null);
   };
 
+  // Цуцлагдсан бүртгэлийг сэргээнэ: орсон төлбөр хүрвэл «Төлсөн», үгүй бол «Төлбөр хүлээгдэж байна».
+  const restore = async (p: Player) => {
+    setError("");
+    try {
+      await authApi(`/optcg/admin/registrations/${p.id}/restore/`, { method: "POST" });
+      onChanged();
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
   return (
     <section className={s.section}>
       <h2>Тоглогчид</h2>
@@ -119,6 +130,9 @@ function Players({ players, max, canEdit, onChanged }: { players: Player[]; max:
                     <td>
                       {p.status === "pending" && (
                         <button type="button" className={s.link} onClick={() => setCancel(p)}>Цуцлах</button>
+                      )}
+                      {p.status === "cancelled" && (
+                        <button type="button" className={s.link} onClick={() => restore(p)}>Сэргээх</button>
                       )}
                     </td>
                   )}

@@ -29,8 +29,27 @@ echo "### Асааж байна..."
 "${COMPOSE[@]}" up -d --remove-orphans
 
 echo "### nginx тохиргоо шалгах, reload..."
-"${COMPOSE[@]}" exec nginx nginx -t
-"${COMPOSE[@]}" exec nginx nginx -s reload
+# nginx image deploy/nginx/*/*.template-ийг зөвхөн контейнер асахад conf.d руу хувиргадаг. `up -d` контейнерийг
+# дахин үүсгэхгүй (compose тохиргоо өөрчлөгдөөгүй) тул шинэ template-ийг энд дахин хувиргаж байж reload хийнэ.
+"${COMPOSE[@]}" exec -T nginx /docker-entrypoint.d/20-envsubst-on-templates.sh
+"${COMPOSE[@]}" exec -T nginx nginx -t
+"${COMPOSE[@]}" exec -T nginx nginx -s reload
+
+# behind-proxy: домэйны үндэс (/) болон /xmas2026, /optcg-г серверийн (host) nginx дамжуулдаг — түүнийг энэ script
+# өөрчилж чадахгүй (sudo). Хуучирсан бол анхааруулна.
+if [[ "${NGINX_MODE:-standalone}" == "behind-proxy" ]]; then
+  HOST_SNIPPET=/etc/nginx/snippets/xmas2026-locations.conf
+  if ! cmp -s deploy/nginx/host/xmas2026-locations.conf "$HOST_SNIPPET"; then
+    echo
+    echo "⚠ Серверийн nginx-ийн $HOST_SNIPPET хуучирсан (эсвэл алга) — шинэ замууд (жишээ нь / эхлэл хуудас) ажиллахгүй."
+    echo "  Шинэчлэх:"
+    echo "    sudo cp deploy/nginx/host/xmas2026-locations.conf $HOST_SNIPPET"
+    echo "  tsahirmaa-haru.com-ийн server блокт хуучин 'location = / { return 302 /xmas2026/; }' байвал устгана"
+    echo "  (snippet-д 'location = /' орсон тул давхардвал nginx -t алдаа өгнө):"
+    echo "    sudo grep -rn 'location = /' /etc/nginx/sites-enabled /etc/nginx/conf.d"
+    echo "  Дараа нь: sudo nginx -t && sudo systemctl reload nginx"
+  fi
+fi
 
 # Build үед backend-д хандах боломжгүй тул prerender хийгдсэн хуудас нөөц (FALLBACK_EVENT) утгатай байдаг.
 # Асмагц cache-ийг цэвэрлэж, эхний зочноос л жинхэнэ мэдээлэл харагдуулна.
@@ -51,6 +70,7 @@ echo "### Төлөв:"
 "${COMPOSE[@]}" ps
 
 echo
+echo "✓ https://${DOMAIN}/ (эхлэл)"
 echo "✓ https://${DOMAIN}/xmas2026/"
 echo "✓ https://${DOMAIN}/optcg"
 echo "  Админ эрхтэй хэрэглэгч үүсгэх: docker compose --env-file deploy/.env exec backend python manage.py createsuperuser"

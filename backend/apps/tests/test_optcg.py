@@ -118,3 +118,9 @@ class OptcgTests(TestCase):
             contest=Contest.objects.get(slug="cosplay"), team_name="Баг", contact_email="t@gmail.com",
             contact_phone="88112233", member_count=3, amount_due=0)
         self.assertEqual(staff.post(f"{ADMIN}registrations/{other.id}/cancel/").status_code, 404)
+        # Цуцлагдсан тоглогчийг сэргээнэ; дахин сэргээхэд 400, косплейн бүртгэлд 404.
+        self.assertEqual(staff.post(f"{ADMIN}registrations/{reg_id}/restore/").status_code, 204)
+        self.assertEqual(ContestRegistration.objects.get(pk=reg_id).status, "pending")
+        self.assertEqual(staff.post(f"{ADMIN}registrations/{reg_id}/restore/").status_code, 400)
+        self.assertEqual(staff.post(f"{ADMIN}registrations/{other.id}/restore/").status_code, 404)
+        self.assertEqual(manager.post(f"{ADMIN}registrations/{reg_id}/restore/").status_code, 403)

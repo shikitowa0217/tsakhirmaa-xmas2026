@@ -25,7 +25,7 @@ from apps.payments.models import (
 )
 from apps.payments.services import (
     EXCLUDED_INCOME, auto_match, categorize_income, create_refund, find_target, import_statement, manual_match,
-    preview_refund, reassign_payment,
+    pending_refund_for, preview_refund, preview_unpay, reassign_payment, restore_registration,
 )
 from apps.payments.statement_parser import StatementError, parse_statement
 from apps.tickets.models import OrderStatus, Ticket, TicketOrder, TicketType
@@ -247,6 +247,15 @@ class RegistrationViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
         reg.status = "cancelled"
         reg.save(update_fields=["status"])
         return Response(self.get_serializer(reg).data)
+
+    @action(detail=True, methods=["post"])
+    def reactivate(self, request, pk=None):
+        """Цуцлагдсан бүртгэлийг сэргээнэ (орсон төлбөрөөр дахин тооцно)."""
+        try:
+            reg = restore_registration(self.get_object(), user=request.user)
+        except ValueError as e:
+            raise ValidationError(str(e))
+        return Response(self.get_serializer(self.get_queryset().get(pk=reg.pk)).data)
 
     @action(detail=True, methods=["post"], url_path="materials-review")
     def materials_review(self, request, pk=None):
@@ -504,9 +513,14 @@ class RefundViewSet(StaffMixin, mixins.ListModelMixin, mixins.CreateModelMixin, 
             amount = Decimal(request.query_params.get("amount") or "0")
         except InvalidOperation:
             amount = Decimal(0)
+        # link=1: банкны зарлагын мөрөөс — урьдчилан бүртгэсэн ижил дүнтэй буцаалт байвал түүнтэй нийлнэ (төлөв өөрчлөгдөхгүй).
+        with db_transaction.atomic():
+            links = request.query_params.get("link") in ("1", "true") and amount > 0 and pending_refund_for(target, amount) is not None
         return Response({
             "code": target.payment_code, "status": target.status, "paid_amount": target.paid_amount,
-            "amount_due": target.amount_due, "will_cancel": amount > 0 and preview_refund(target, amount),
+            "amount_due": target.amount_due, "links_pending": links,
+            "will_cancel": not links and amount > 0 and preview_refund(target, amount),
+            "will_unpay": not links and amount > 0 and preview_unpay(target, amount),
         })
 
 

@@ -359,9 +359,37 @@ def _cancel_target(target, *, user, reason: str) -> None:
     _log(PaymentLog.Action.STATUS, user=user, from_code=target.payment_code, note=f"Цуцалсан: {reason}"[:500])
 
 
-def preview_refund(target, amount: Decimal) -> bool:
-    """Энэ буцаалтын дараа захиалга/бүртгэл цуцлагдах эсэх (төлсөн цэвэр дүн шаардлагаас доош орно)."""
+def _short_after(target, amount: Decimal) -> bool:
     return target.status != "cancelled" and Decimal(target.paid_amount) - amount < target.amount_due
+
+
+def preview_refund(target, amount: Decimal) -> bool:
+    """Энэ буцаалтын дараа тасалбарын захиалга цуцлагдах (QR хүчингүй) эсэх.
+
+    Тэмцээний бүртгэлийг буцаалт хэзээ ч цуцлахгүй — гишүүн гарсан, андуурсан мөнгө г.м. хэсэгчилсэн буцаалтаар
+    багийг бүхэлд нь хасахгүйн тулд. Бүртгэлийг цуцлах бол админ «Бүртгэл цуцлах»-аар тусад нь шийднэ.
+    """
+    return isinstance(target, TicketOrder) and _short_after(target, amount)
+
+
+def preview_unpay(target, amount: Decimal) -> bool:
+    """Энэ буцаалтын дараа төлөгдсөн бүртгэл «Төлбөр хүлээгдэж байна» болох эсэх."""
+    return isinstance(target, ContestRegistration) and target.status == "paid" and _short_after(target, amount)
+
+
+def pending_refund_for(target, amount: Decimal):
+    """Зарлагатай хараахан нийлээгүй, ижил дүнтэй (урьдчилан бүртгэсэн) буцаалт."""
+    target_filter = {"ticket_order": target} if isinstance(target, TicketOrder) else {"contest_registration": target}
+    return (
+        Refund.objects.select_for_update()
+        .filter(transaction__isnull=True, amount=amount, **target_filter)
+        .order_by("created_at").first()
+    )
+
+
+def _has_unlinked_refunds(target) -> bool:
+    target_filter = {"ticket_order": target} if isinstance(target, TicketOrder) else {"contest_registration": target}
+    return Refund.objects.filter(transaction__isnull=True, **target_filter).exists()
 
 
 def _mark_refund_expense(txn: BankTransaction, refund: Refund, user) -> None:
@@ -421,18 +449,20 @@ def create_refund(code: str, *, reason: str, user=None, amount=None, txn: BankTr
     target = _locked(_target_by_code(code))
     if txn is not None:
         _check_refund_txn(txn, amount)
-        target_filter = {"ticket_order": target} if isinstance(target, TicketOrder) else {"contest_registration": target}
-        pending = (
-            Refund.objects.select_for_update()
-            .filter(transaction__isnull=True, amount=amount, **target_filter)
-            .order_by("created_at").first()
-        )
+        pending = pending_refund_for(target, amount)
         if pending is not None:
             return link_refund(pending, txn, user)
+        if _has_unlinked_refunds(target):
+            # Урьдчилан бүртгэсэн буцаалт байхад өөр дүнтэй шинэ буцаалт үүсгэвэл нэг мөнгийг хоёр удаа хасна.
+            raise ValueError(
+                f"{target.payment_code}-д зарлагатай нийлээгүй, өөр дүнтэй буцаалт бүртгэгдсэн байна. "
+                "Давхар хасагдахгүйн тулд эхлээд тэр буцаалтын дүнг шалгана уу."
+            )
     paid = Decimal(target.paid_amount)
     if amount > paid:
         raise ValueError(f"Буцаах дүн ({amount:,.0f}₮) {target.payment_code}-д орсон цэвэр дүнгээс ({paid:,.0f}₮) их байна.")
     cancels = preview_refund(target, amount)
+    unpays = preview_unpay(target, amount)
     if cancels and _has_used_ticket(target):
         raise ValueError("Үүдэнд ашигласан тасалбарын мөнгийг бүтэн буцаах боломжгүй (зөвхөн илүү төлөлтийг буцаана).")
     fields = _target_fields(target)
@@ -443,7 +473,29 @@ def create_refund(code: str, *, reason: str, user=None, amount=None, txn: BankTr
         _mark_refund_expense(txn, refund, user)
     if cancels:
         _cancel_target(target, user=user, reason=f"мөнгийг буцаасан ({amount:,.0f}₮)")
+    elif unpays:
+        target.status, target.paid_at = ContestStatus.PENDING, None
+        target.save(update_fields=["status", "paid_at"])
+        _log(PaymentLog.Action.STATUS, user=user, from_code=target.payment_code,
+             note=f"Төлбөр хүлээгдэж байна болгосон: {amount:,.0f}₮ буцаасан")
     return refund
+
+
+@transaction.atomic
+def restore_registration(reg: ContestRegistration, *, user=None) -> ContestRegistration:
+    """Цуцлагдсан тэмцээний бүртгэлийг сэргээнэ: орсон цэвэр төлбөр хүрвэл «Төлсөн», үгүй бол «Төлбөр хүлээгдэж байна»."""
+    reg = ContestRegistration.objects.select_for_update().get(pk=reg.pk)
+    if reg.status != ContestStatus.CANCELLED:
+        raise ValueError("Зөвхөн цуцлагдсан бүртгэлийг сэргээнэ.")
+    if reg.member_count > 1 and ContestRegistration.objects.filter(
+        contest=reg.contest, team_name__iexact=reg.team_name
+    ).exclude(status=ContestStatus.CANCELLED).exclude(pk=reg.pk).exists():
+        raise ValueError(f"«{reg.team_name}» нэртэй өөр идэвхтэй баг байна.")
+    reg.status, reg.paid_at = ContestStatus.PENDING, None
+    reg.save(update_fields=["status", "paid_at"])
+    _settle_registration(reg)
+    _log(PaymentLog.Action.STATUS, user=user, from_code=reg.payment_code, note=f"Бүртгэлийг сэргээсэн → {reg.status}")
+    return reg
 
 
 @transaction.atomic

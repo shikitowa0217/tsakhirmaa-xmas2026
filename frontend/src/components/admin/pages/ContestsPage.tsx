@@ -462,6 +462,24 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
     }
   };
 
+  const reactivate = async (r: Registration) => {
+    if (
+      !(await ask({
+        title: "Бүртгэл сэргээх үү?",
+        message: `«${r.team_name}» бүртгэл сэргэнэ. Орсон цэвэр төлбөр хураамжид хүрвэл «Төлбөр баталгаажсан», үгүй бол «Төлбөр хүлээгдэж байна» болно.`,
+        confirmLabel: "Сэргээх",
+      }))
+    )
+      return;
+    setError("");
+    try {
+      await authApi(`/admin/registrations/${r.id}/reactivate/`, { method: "POST" });
+      list.reload();
+    } catch (e) {
+      setError(apiMessage(e));
+    }
+  };
+
   return (
     <section className={a.section}>
       {confirmDialog}
@@ -631,6 +649,14 @@ function Registrations({ contests, contestId }: { contests: Contest[]; contestId
                             <h3>Үйлдэл</h3>
                             <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => cancel(r)}>
                               Бүртгэл цуцлах
+                            </button>
+                          </div>
+                        )}
+                        {r.status === "cancelled" && (
+                          <div>
+                            <h3>Үйлдэл</h3>
+                            <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => reactivate(r)}>
+                              Бүртгэл сэргээх
                             </button>
                           </div>
                         )}

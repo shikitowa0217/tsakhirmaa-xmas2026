@@ -151,9 +151,24 @@ class AdminCancelView(APIView):
         return Response(status=204)
 
 
+class AdminRestoreView(APIView):
+    permission_classes = [IsStaff]
+
+    def post(self, request, pk):
+        from apps.payments.services import restore_registration  # payments нь contest-ийг импортолдог
+
+        reg = get_object_or_404(_registrations(), pk=pk)
+        try:
+            restore_registration(reg, user=request.user)
+        except ValueError as e:
+            raise ValidationError(str(e))
+        return Response(status=204)
+
+
 urlpatterns = [
     path("", InfoView.as_view()),
     path("registration/", MyRegistrationView.as_view()),
     path("admin/", AdminView.as_view()),
     path("admin/registrations/<int:pk>/cancel/", AdminCancelView.as_view()),
+    path("admin/registrations/<int:pk>/restore/", AdminRestoreView.as_view()),
 ]

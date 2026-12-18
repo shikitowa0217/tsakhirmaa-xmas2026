@@ -323,3 +323,64 @@ class RefundTests(TestCase):
             client.force_authenticate(order.user)
             flags.update({o["payment_code"]: o["expired"] for o in client.get("/xmas2026/api/tickets/my/").json()})
         self.assertEqual(flags, {expired.payment_code: True, manual.payment_code: False})
+
+    # ---------- буцаалт тэмцээний бүртгэлийг цуцлахгүй ----------
+    def test_refund_never_cancels_team_registration(self):
+        """Бодит тохиолдол: багийн мөнгийг буцаахад бүртгэл цуцлагдсан — одоо «Төлбөр хүлээгдэж байна» л болно."""
+        reg = self.registration(members=3, fee=10000)
+        self.statement((30000, 0, reg.payment_code))
+        reg.refresh_from_db()
+        self.assertEqual(reg.status, "paid")
+        p = self.staff.get(f"{API}/refunds/preview/", {"code": reg.payment_code, "amount": 10000}).json()
+        self.assertEqual((p["will_cancel"], p["will_unpay"]), (False, True))
+        r = self.staff.post(f"{API}/refunds/", {"code": reg.payment_code, "amount": 10000, "reason": "гишүүн гарсан"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        reg.refresh_from_db()
+        self.assertEqual((reg.status, reg.paid_amount, reg.paid_at), ("pending", 20000, None))
+        # Бүтэн буцаасан ч цуцлагдахгүй — админ тусад нь цуцална.
+        self.staff.post(f"{API}/refunds/", {"code": reg.payment_code, "amount": 20000, "reason": "оролцохгүй"}, format="json")
+        reg.refresh_from_db()
+        self.assertEqual((reg.status, reg.paid_amount), ("pending", 0))
+
+    def test_restore_cancelled_registration(self):
+        reg = self.registration(members=2, fee=10000)
+        self.statement((20000, 0, reg.payment_code))
+        ContestRegistration.objects.filter(pk=reg.pk).update(status="cancelled")
+        r = self.staff.post(f"{API}/registrations/{reg.id}/reactivate/")
+        self.assertEqual(r.status_code, 200, r.content)
+        reg.refresh_from_db()
+        self.assertEqual(reg.status, "paid")
+        self.assertEqual(self.staff.post(f"{API}/registrations/{reg.id}/reactivate/").status_code, 400)
+
+    def test_restore_blocked_by_active_team_with_same_name(self):
+        reg = self.registration(members=2, fee=10000)
+        ContestRegistration.objects.filter(pk=reg.pk).update(status="cancelled")
+        other = self.registration(members=2, fee=10000)
+        ContestRegistration.objects.filter(pk=other.pk).update(team_name=reg.team_name.upper())
+        r = self.staff.post(f"{API}/registrations/{reg.id}/reactivate/")
+        self.assertEqual(r.status_code, 400)
+        reg.refresh_from_db()
+        self.assertEqual(reg.status, "cancelled")
+
+    def test_expense_refund_with_mismatched_pending_refund_is_refused(self):
+        """Урьдчилан 10,000₮ бүртгэсэн байхад зарлагын мөрөөс 12,000₮ шинэ буцаалт үүсгэвэл давхар хасна — хориглоно."""
+        reg = self.registration(members=3, fee=10000)
+        self.statement((40000, 0, reg.payment_code), (0, 12000, "refund 12k"), (0, 10000, "refund 10k"))
+        self.staff.post(f"{API}/refunds/", {"code": reg.payment_code, "amount": 10000, "reason": "илүү"}, format="json")
+        out12 = self.txn("refund 12k")
+        r = self.staff.post(f"{API}/transactions/{out12.id}/refund/", {"code": reg.payment_code, "reason": "x"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(Refund.objects.count(), 1)
+        out10 = self.txn("refund 10k")
+        p = self.staff.get(f"{API}/refunds/preview/", {"code": reg.payment_code, "amount": 10000, "link": 1}).json()
+        self.assertEqual((p["links_pending"], p["will_cancel"], p["will_unpay"]), (True, False, False))
+        r = self.staff.post(f"{API}/transactions/{out10.id}/refund/", {"code": reg.payment_code, "reason": "x"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Refund.objects.get().transaction_id, out10.id)
+
+    def test_ticket_full_refund_still_cancels_order(self):
+        order = self.order()
+        self.statement((30000, 0, order.payment_code))
+        self.staff.post(f"{API}/refunds/", {"code": order.payment_code, "amount": 30000, "reason": "буцаасан"}, format="json")
+        order.refresh_from_db()
+        self.assertEqual((order.status, order.ticket.status), ("cancelled", Ticket.Status.CANCELLED))
