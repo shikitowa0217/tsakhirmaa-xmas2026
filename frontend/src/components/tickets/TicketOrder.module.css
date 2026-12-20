@@ -138,6 +138,48 @@
   font-weight: 800;
 }
 
+.oldTotal {
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+
+.promo {
+  margin-top: -4px;
+}
+
+.promoField {
+  max-width: 420px;
+}
+
+.promoRow {
+  display: flex;
+  gap: 10px;
+}
+
+.promoRow input {
+  flex: 1;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.promoApplied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(244, 197, 66, 0.45);
+  background: rgba(244, 197, 66, 0.08);
+  font-size: 0.9rem;
+  color: var(--text-dim);
+}
+
+.promoApplied strong {
+  color: var(--text);
+}
+
 .fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path("orders/", views.OrderCreateView.as_view()),
+    path("promo/check/", views.PromoCheckView.as_view()),
     path("orders/<str:payment_code>/", views.OrderLookupView.as_view()),
     path("my/", views.MyOrdersView.as_view()),
     path("my/<str:payment_code>/cancel/", views.MyOrderCancelView.as_view()),

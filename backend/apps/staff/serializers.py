@@ -1,3 +1,5 @@
+import re
+
 from rest_framework import serializers
 
 from apps.contest.models import COSPLAY_SLUG, SEPARATE_SITE_SLUGS, Contest, ContestMember, ContestRegistration, FormType
@@ -5,7 +7,7 @@ from apps.contest.materials import MAX_MB, clean_slots, files_data, public_slot
 from apps.contest.rules import clean_rules
 from apps.events.models import Event, FaqItem, ProgramItem
 from apps.payments.models import BankStatement, BankTransaction, Expense, ExpenseCategory, Refund
-from apps.tickets.models import Ticket, TicketOrder, TicketType
+from apps.tickets.models import PROMO_CODE_RE, PromoCode, Ticket, TicketOrder, TicketType, normalize_promo_code
 
 
 class EventSerializer(serializers.ModelSerializer):
@@ -223,6 +225,48 @@ class TicketTypeSerializer(serializers.ModelSerializer):
         ]
 
 
+class PromoCodeSerializer(serializers.ModelSerializer):
+    # Model-ийн regex validator жижиг үсгийг татгалзах тул томруулсны дараа validate_code-д шалгана.
+    code = serializers.CharField(max_length=30)
+    # Цуцлагдаагүй захиалга (= ашигласан тоо), үүнээс төлбөр нь баталгаажсан, тэдгээрт олгосон нийт хөнгөлөлт.
+    used = serializers.IntegerField(read_only=True)
+    paid = serializers.IntegerField(read_only=True)
+    discount_total = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = PromoCode
+        fields = [
+            "id", "code", "discount_type", "discount_value", "usage_limit", "is_active", "note", "created_at",
+            "used", "paid", "discount_total",
+        ]
+        read_only_fields = ["created_at"]
+        # (event, code) unique-ийг validate_code-д шалгана (event нь perform_create-д тавигдана).
+        validators = []
+
+    def validate_code(self, value):
+        value = normalize_promo_code(value)
+        if not re.fullmatch(PROMO_CODE_RE, value):
+            raise serializers.ValidationError("Код 3-30 тэмдэгт: латин үсэг, тоо, «-», «_» л байна.")
+        event = self.context["event"]
+        dup = PromoCode.objects.filter(event=event, code=value)
+        if self.instance:
+            dup = dup.exclude(pk=self.instance.pk)
+        if dup.exists():
+            raise serializers.ValidationError("Ийм промо код аль хэдийн байна.")
+        return value
+
+    def validate(self, attrs):
+        kind = attrs.get("discount_type", getattr(self.instance, "discount_type", None))
+        value = attrs.get("discount_value", getattr(self.instance, "discount_value", None))
+        if kind == PromoCode.DiscountType.PERCENT and value is not None and value > 100:
+            raise serializers.ValidationError({"discount_value": "Хувь 1-100 хооронд байна."})
+        if self.instance and self.instance.orders.exists():
+            # Ашиглагдсан кодын нэрийг солих нь захиалгын түүхийг төөрөгдүүлнэ — шинэ код үүсгэнэ.
+            if "code" in attrs and attrs["code"] != self.instance.code:
+                raise serializers.ValidationError({"code": "Ашиглагдсан кодын нэрийг солих боломжгүй. Шинэ код үүсгэнэ үү."})
+        return attrs
+
+
 class IssuedTicketSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source="get_status_display", read_only=True)
 
@@ -241,12 +285,13 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     payments = serializers.SerializerMethodField()
     refunds = serializers.SerializerMethodField()
     ticket = IssuedTicketSerializer(read_only=True)
+    promo_code = serializers.CharField(source="promo_code.code", read_only=True, default="")
 
     class Meta:
         model = TicketOrder
         fields = [
             "id", "payment_code", "ticket",
-            "ticket_type_name", "quantity", "people", "amount_due", "paid_amount", "refunded_amount", "phone", "email",
+            "ticket_type_name", "quantity", "people", "unit_price", "promo_code", "discount_amount", "amount_due", "paid_amount", "refunded_amount", "phone", "email",
             "user_email", "status", "status_label", "created_at", "expires_at", "paid_at", "payments", "refunds",
             "is_gift", "gift_note", "issued_by",
         ]

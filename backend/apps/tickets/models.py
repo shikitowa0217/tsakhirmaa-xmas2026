@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Sum
 from django.utils import timezone
@@ -57,6 +57,79 @@ class OrderStatus(models.TextChoices):
     CANCELLED = "cancelled", "Цуцлагдсан"
 
 
+PROMO_CODE_RE = r"^[A-Z0-9_-]{3,30}$"
+
+
+def normalize_promo_code(value: str) -> str:
+    return (value or "").strip().upper()
+
+
+class PromoCode(models.Model):
+    """Тасалбарын хөнгөлөлтийн код (админ тохируулна).
+
+    Нэг захиалга = нэг удаа ашиглалт (тасалбарын тооноос үл хамаарна). Цуцлагдсан захиалга тоолохгүй —
+    тасалбарын хязгаартай (reserved_count) адил зарчмаар ашиглалт буцаж чөлөөлөгдөнө.
+    """
+
+    class DiscountType(models.TextChoices):
+        PERCENT = "percent", "Хувиар (%)"
+        AMOUNT = "amount", "Тогтмол дүнгээр (нэг тасалбарт, ₮)"
+
+    event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="promo_codes")
+    code = models.CharField("Код", max_length=30, validators=[RegexValidator(PROMO_CODE_RE)])
+    discount_type = models.CharField("Хөнгөлөлтийн төрөл", max_length=10, choices=DiscountType.choices)
+    discount_value = models.PositiveIntegerField("Хөнгөлөлтийн хэмжээ", validators=[MinValueValidator(1)])
+    usage_limit = models.PositiveIntegerField(
+        "Нийт ашиглах тоо", null=True, blank=True, validators=[MinValueValidator(1)],
+        help_text="Хоосон бол хязгааргүй. Нэг захиалга = нэг удаа.",
+    )
+    is_active = models.BooleanField("Идэвхтэй", default=True)
+    note = models.CharField("Тайлбар (зөвхөн админд)", max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Промо код"
+        verbose_name_plural = "Промо кодууд"
+        constraints = [
+            models.UniqueConstraint(fields=["event", "code"], name="promo_code_unique_per_event"),
+            models.CheckConstraint(
+                condition=~models.Q(discount_type="percent") | models.Q(discount_value__lte=100),
+                name="promo_percent_max_100",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.code} ({self.discount_label})"
+
+    def save(self, *args, **kwargs):
+        self.code = normalize_promo_code(self.code)
+        super().save(*args, **kwargs)
+
+    @property
+    def discount_label(self) -> str:
+        if self.discount_type == self.DiscountType.PERCENT:
+            return f"-{self.discount_value}%"
+        return f"-{self.discount_value:,}₮ / тасалбар"
+
+    @property
+    def used_count(self) -> int:
+        return self.orders.exclude(status=OrderStatus.CANCELLED).count()
+
+    @property
+    def remaining_uses(self) -> int | None:
+        if self.usage_limit is None:
+            return None
+        return max(self.usage_limit - self.used_count, 0)
+
+    def discount_for(self, unit_price: int, quantity: int) -> int:
+        """Захиалгын нийт хөнгөлөлт (₮). Нийт үнээс хэтрэхгүй; хувийн бутархайг доош тоймлоно."""
+        total = unit_price * quantity
+        if self.discount_type == self.DiscountType.PERCENT:
+            return total * min(self.discount_value, 100) // 100
+        return min(self.discount_value, unit_price) * quantity
+
+
 class TicketOrder(models.Model):
     """Тасалбарын захиалга. Төлбөр баталгаажих хүртэл pending; 12 цагт төлөгдөхгүй бол цуцлагдана.
 
@@ -73,6 +146,12 @@ class TicketOrder(models.Model):
     # Захиалах үеийн утга — дараа нь төрлийн тохиргоо өөрчлөгдсөн ч энэ захиалгад нөлөөлөхгүй.
     people_per_ticket = models.PositiveSmallIntegerField("Нэг тасалбарт тооцох хүний тоо", default=1)
     unit_price = models.PositiveIntegerField("Нэгж үнэ (₮)")
+    # Захиалах үеийн хөнгөлөлт — кодын тохиргоо дараа нь өөрчлөгдсөн ч энэ захиалгын дүн хэвээр.
+    # amount_due = unit_price × quantity − discount_amount.
+    promo_code = models.ForeignKey(
+        PromoCode, on_delete=models.PROTECT, null=True, blank=True, related_name="orders", verbose_name="Промо код"
+    )
+    discount_amount = models.PositiveIntegerField("Хөнгөлөлт (₮)", default=0)
     amount_due = models.PositiveIntegerField("Төлөх дүн (₮)")
     payment_code = models.CharField("Гүйлгээний утгын код", max_length=10, unique=True, editable=False)
     status = models.CharField("Төлөв", max_length=20, choices=OrderStatus.choices, default=OrderStatus.PENDING)

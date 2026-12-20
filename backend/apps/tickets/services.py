@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from .models import OrderStatus, Ticket, TicketOrder, TicketType
+from .models import OrderStatus, PromoCode, Ticket, TicketOrder, TicketType, normalize_promo_code
 from .qr import read_qr_token
 
 
@@ -37,8 +37,34 @@ def pending_order_for(user) -> TicketOrder | None:
     return TicketOrder.objects.filter(user=user, status=OrderStatus.PENDING).first()
 
 
+PROMO_INVALID = "Промо код буруу эсвэл идэвхгүй байна."
+PROMO_EXHAUSTED = "Энэ промо кодын ашиглах тоо дууссан байна."
+
+
+def find_promo(code: str, event_id: int, *, lock: bool = False) -> PromoCode:
+    """Идэвхтэй, ашиглах тоо нь дуусаагүй промо кодыг олно. Үгүй бол ValidationError({"promo_code": ...}).
+
+    lock=True: захиалга үүсгэхэд мөрийг түгжиж, зэрэг ирсэн хүсэлтүүд хязгаарыг хэтрүүлэхээс сэргийлнэ.
+    """
+    qs = PromoCode.objects.select_for_update() if lock else PromoCode.objects
+    promo = qs.filter(event_id=event_id, code=normalize_promo_code(code), is_active=True).first()
+    if promo is None:
+        raise ValidationError({"promo_code": PROMO_INVALID})
+    if promo.remaining_uses == 0:
+        raise ValidationError({"promo_code": PROMO_EXHAUSTED})
+    return promo
+
+
+def ticket_type_on_sale(ticket_type_id, *, lock: bool = False) -> TicketType:
+    qs = TicketType.objects.select_for_update() if lock else TicketType.objects
+    ticket_type = qs.filter(pk=ticket_type_id).first()
+    if ticket_type is None or not ticket_type.is_on_sale:
+        raise ValidationError({"ticket_type": "Энэ тасалбар борлуулалтад байхгүй байна."})
+    return ticket_type
+
+
 @transaction.atomic
-def create_order(*, ticket_type_id, quantity, user) -> TicketOrder:
+def create_order(*, ticket_type_id, quantity, user, promo_code: str = "") -> TicketOrder:
     """Зөвхөн нэвтэрсэн хэрэглэгч захиална. Нэг хүнд нэгээс илүү төлөгдөөгүй захиалга байхгүй."""
     if user is None or not user.is_authenticated:
         raise ValidationError({"detail": "Тасалбар захиалахын тулд нэвтэрнэ үү."})
@@ -53,14 +79,14 @@ def create_order(*, ticket_type_id, quantity, user) -> TicketOrder:
             "pending_code": pending.payment_code,
         })
     # Нэг төрлийн тасалбарыг зэрэг зарахад хязгаар хэтрэхээс сэргийлж мөрийг түгжинэ.
-    ticket_type = TicketType.objects.select_for_update().filter(pk=ticket_type_id).first()
-    if ticket_type is None or not ticket_type.is_on_sale:
-        raise ValidationError({"ticket_type": "Энэ тасалбар борлуулалтад байхгүй байна."})
+    ticket_type = ticket_type_on_sale(ticket_type_id, lock=True)
     if not 1 <= quantity <= ticket_type.max_per_order:
         raise ValidationError({"quantity": f"1-{ticket_type.max_per_order} ширхэг захиална уу."})
     if quantity > ticket_type.remaining:
         # Үлдсэн тоог олон нийтэд ил гаргахгүй.
         raise ValidationError({"quantity": "Хүссэн тоогоор тасалбар үлдээгүй байна. Тоогоо багасгаж үзнэ үү."})
+    promo = find_promo(promo_code, ticket_type.event_id, lock=True) if normalize_promo_code(promo_code) else None
+    discount = promo.discount_for(ticket_type.price, quantity) if promo else 0
 
     order = TicketOrder.objects.create(
         ticket_type=ticket_type,
@@ -70,7 +96,9 @@ def create_order(*, ticket_type_id, quantity, user) -> TicketOrder:
         quantity=quantity,
         people_per_ticket=ticket_type.people_per_ticket,
         unit_price=ticket_type.price,
-        amount_due=ticket_type.price * quantity,
+        promo_code=promo,
+        discount_amount=discount,
+        amount_due=ticket_type.price * quantity - discount,
         expires_at=timezone.now() + timedelta(hours=settings.UNPAID_ORDER_TTL_HOURS),
     )
     if order.amount_due == 0:
@@ -188,6 +216,13 @@ def reactivate_order(order: TicketOrder) -> None:
     # «Нэг хэрэглэгчид нэг л төлөгдөөгүй захиалга» (create_order) зарчмыг хадгална.
     if TicketOrder.objects.filter(user_id=order.user_id, status=OrderStatus.PENDING).exclude(pk=order.pk).exists():
         raise ValidationError("Энэ хэрэглэгчид өөр төлөгдөөгүй захиалга байна. Түүнийг эхлээд цуцлах эсвэл төлүүлнэ үү.")
+    if order.promo_code_id:
+        # Цуцлагдсан захиалга ашиглалтад тоологддоггүй — сэргээхэд кодын хязгаар хэтрэхгүй эсэхийг шалгана.
+        promo = PromoCode.objects.select_for_update().get(pk=order.promo_code_id)
+        if promo.remaining_uses == 0:
+            raise ValidationError(
+                f"«{promo.code}» промо кодын ашиглах тоо ({promo.usage_limit}) дууссан. Хязгаарыг нэмээд дахин оролдоно уу."
+            )
     order.status = OrderStatus.PENDING
     order.expired = False
     order.expires_at = timezone.now() + timedelta(hours=settings.UNPAID_ORDER_TTL_HOURS)
