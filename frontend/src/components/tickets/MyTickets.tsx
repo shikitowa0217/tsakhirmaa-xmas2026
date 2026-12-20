@@ -12,6 +12,9 @@ import t from "./MyTickets.module.css";
 import TicketQr from "./TicketQr";
 import { useConfirm } from "@/components/ui/useConfirm";
 
+/** Промо кодоор хөнгөлсөн бол: " (−6,000₮ · SNOW20)" — код нь хэлнээс үл хамаарна. */
+const promoNote = (o: TicketOrder) => (o.discount_amount > 0 ? ` (−${money(o.discount_amount)} · ${o.promo_code})` : "");
+
 export default function MyTickets() {
   const { user, ready, authApi, openAuth } = useAuth();
   const { lang, t: tr } = useLang();
@@ -94,8 +97,8 @@ export default function MyTickets() {
                 {o.is_gift
                   ? tr("🎁 Үнэгүй тасалбар", "🎁 Free ticket")
                   : o.status === "paid"
-                    ? `${money(o.amount_due)} · ${tr("Баталгаажсан", "Confirmed")} ${dateTime(o.paid_at)}`
-                    : `${money(o.amount_due)} · ${tr("Захиалсан", "Ordered")} ${dateTime(o.created_at)}`}
+                    ? `${money(o.amount_due)}${promoNote(o)} · ${tr("Баталгаажсан", "Confirmed")} ${dateTime(o.paid_at)}`
+                    : `${money(o.amount_due)}${promoNote(o)} · ${tr("Захиалсан", "Ordered")} ${dateTime(o.created_at)}`}
               </p>
 
               {o.status === "pending" && (

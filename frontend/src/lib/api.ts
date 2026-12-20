@@ -174,6 +174,22 @@ export type TicketType = {
   is_on_sale: boolean;
 };
 
+/** POST /tickets/promo/check/ — промо кодын урьдчилсан тооцоо */
+export type PromoCheck = {
+  code: string;
+  discount_type: "percent" | "amount";
+  discount_value: number;
+  subtotal: number;
+  discount_amount: number;
+  amount_due: number;
+};
+
+/** Backend-ийн PromoCode.discount_for-той ижил: хувийг доош тоймлоно, тогтмол дүн нэг тасалбарт, үнээс хэтрэхгүй. */
+export function promoDiscount(promo: Pick<PromoCheck, "discount_type" | "discount_value">, price: number, quantity: number): number {
+  if (promo.discount_type === "percent") return Math.floor((price * quantity * Math.min(promo.discount_value, 100)) / 100);
+  return Math.min(promo.discount_value, price) * quantity;
+}
+
 export type ProgramItem = {
   id: number;
   start_time: string;
@@ -205,6 +221,10 @@ export type TicketOrder = {
   /** Нэвтрэх хүний тоо (ширхэг × нэг тасалбарт тооцох хүн) */
   people: number;
   unit_price: number;
+  /** Хэрэглэсэн промо код ("" — хэрэглээгүй) */
+  promo_code: string;
+  /** Промо кодын нийт хөнгөлөлт (₮); amount_due = unit_price × quantity − discount_amount */
+  discount_amount: number;
   amount_due: number;
   phone: string;
   email: string;

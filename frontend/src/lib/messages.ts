@@ -56,6 +56,8 @@ const EXACT: Record<string, string> = {
   // Тасалбар
   "Тасалбар захиалахын тулд нэвтэрнэ үү.": "Please log in to order tickets.",
   "Энэ тасалбар борлуулалтад байхгүй байна.": "This ticket is not on sale.",
+  "Промо код буруу эсвэл идэвхгүй байна.": "Invalid or inactive promo code.",
+  "Энэ промо кодын ашиглах тоо дууссан байна.": "This promo code has reached its usage limit.",
   "Хүссэн тоогоор тасалбар үлдээгүй байна. Тоогоо багасгаж үзнэ үү.": "Not enough tickets left. Please try a smaller quantity.",
   "Захиалга олдсонгүй.": "Order not found.",
   "Зөвхөн төлбөр хүлээгдэж буй захиалгыг цуцална.": "Only orders awaiting payment can be cancelled.",

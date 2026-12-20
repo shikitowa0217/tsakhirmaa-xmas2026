@@ -28,7 +28,7 @@ from apps.payments.services import (
     pending_refund_for, preview_refund, preview_unpay, reassign_payment, restore_registration,
 )
 from apps.payments.statement_parser import StatementError, parse_statement
-from apps.tickets.models import OrderStatus, Ticket, TicketOrder, TicketType
+from apps.tickets.models import OrderStatus, PromoCode, Ticket, TicketOrder, TicketType
 from apps.tickets.services import cancel_order, create_gift_order, reactivate_order
 
 from . import serializers as s
@@ -283,13 +283,41 @@ class TicketTypeViewSet(StaffMixin, viewsets.ModelViewSet):
         serializer.save(event=current_event())
 
 
+class PromoCodeViewSet(StaffMixin, viewsets.ModelViewSet):
+    """Тасалбарын промо код. Ашиглагдсан кодыг устгахгүй — идэвхгүй болгоно."""
+
+    serializer_class = s.PromoCodeSerializer
+    pagination_class = None
+    http_method_names = ["get", "post", "patch", "delete"]
+
+    def get_queryset(self):
+        active = ~Q(orders__status=OrderStatus.CANCELLED)
+        paid = Q(orders__status=OrderStatus.PAID)
+        return PromoCode.objects.filter(event=current_event()).annotate(
+            used=Count("orders", filter=active),
+            paid=Count("orders", filter=paid),
+            discount_total=Coalesce(Sum("orders__discount_amount", filter=paid), 0),
+        )
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "event": current_event()}
+
+    def perform_create(self, serializer):
+        serializer.save(event=current_event())
+
+    def perform_destroy(self, instance):
+        if instance.orders.exists():
+            raise ValidationError("Энэ кодоор захиалга хийгдсэн тул устгах боломжгүй. Идэвхгүй болгоно уу.")
+        instance.delete()
+
+
 class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = s.TicketOrderSerializer
 
     def get_queryset(self):
         # Хугацаа дууссан захиалгыг worker (run_worker, 15 минут тутам) цуцална — уншихад өгөгдөл өөрчлөхгүй.
-        qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket").prefetch_related("payments__transaction", "refunds")
-        qs = _filter(qs, self.request, "status", "ticket_type")
+        qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket", "promo_code").prefetch_related("payments__transaction", "refunds")
+        qs = _filter(qs, self.request, "status", "ticket_type", "promo_code")
         # Цуцлагдсан захиалгыг жагсаалтад харуулахгүй (үйлдлүүд get_object-оор хандсаар байна).
         if self.action == "list":
             qs = qs.exclude(status=OrderStatus.CANCELLED)

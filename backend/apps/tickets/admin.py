@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 
 from apps.payments.admin import PaymentInlineForTicketOrder
 
-from .models import OrderStatus, Ticket, TicketOrder, TicketType
+from .models import OrderStatus, PromoCode, Ticket, TicketOrder, TicketType
 from rest_framework.exceptions import ValidationError
 
 from .services import cancel_order, reactivate_order
@@ -17,6 +17,17 @@ class TicketTypeAdmin(admin.ModelAdmin):
     @admin.display(description="Захиалагдсан")
     def sold(self, obj):
         return obj.reserved_count
+
+
+@admin.register(PromoCode)
+class PromoCodeAdmin(admin.ModelAdmin):
+    list_display = ["code", "discount_type", "discount_value", "used", "usage_limit", "is_active", "created_at"]
+    list_filter = ["event", "is_active", "discount_type"]
+    search_fields = ["code", "note"]
+
+    @admin.display(description="Ашигласан")
+    def used(self, obj):
+        return obj.used_count
 
 
 class TicketInline(admin.StackedInline):
@@ -35,7 +46,9 @@ class TicketOrderAdmin(admin.ModelAdmin):
     list_display = ["payment_code", "ticket_type", "quantity", "amount_due", "phone", "email", "user", "status", "created_at"]
     list_filter = ["status", "ticket_type"]
     search_fields = ["payment_code", "ticket__number", "phone", "email"]
-    readonly_fields = ["payment_code", "unit_price", "amount_due", "status", "created_at", "paid_at"]
+    readonly_fields = [
+        "payment_code", "unit_price", "promo_code", "discount_amount", "amount_due", "status", "created_at", "paid_at",
+    ]
     inlines = [TicketInline, PaymentInlineForTicketOrder]
     actions = ["cancel_orders", "reactivate_orders"]
 

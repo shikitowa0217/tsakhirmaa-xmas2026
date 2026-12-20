@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ApiError, errorText, type ApiErrors, type TicketOrder, type TicketType } from "@/lib/api";
+import { ApiError, errorText, promoDiscount, type ApiErrors, type PromoCheck, type TicketOrder, type TicketType } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money } from "@/lib/format";
 import { useLang } from "@/lib/lang";
@@ -10,7 +10,7 @@ import { trMsg } from "@/lib/messages";
 import { useEvent } from "@/lib/useEvent";
 import s from "../landing/Section.module.css";
 import CopyCode from "../ui/CopyCode";
-import { FormError } from "../ui/Field";
+import { FormError, fieldStyles } from "../ui/Field";
 import t from "./TicketOrder.module.css";
 import { useConfirm } from "@/components/ui/useConfirm";
 
@@ -137,11 +137,47 @@ function OrderForm({
   onPendingExists: () => void;
 }) {
   const { user, authApi } = useAuth();
-  const { t: tr } = useLang();
+  const { lang, t: tr } = useLang();
   const max = Math.max(1, type.max_per_order);
   const [qty, setQty] = useState(1);
   const [errors, setErrors] = useState<ApiErrors>({});
   const [busy, setBusy] = useState(false);
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoInput, setPromoInput] = useState("");
+  const [promo, setPromo] = useState<PromoCheck | null>(null);
+  const [promoError, setPromoError] = useState("");
+  const [promoBusy, setPromoBusy] = useState(false);
+
+  const subtotal = type.price * qty;
+  const discount = promo ? promoDiscount(promo, type.price, qty) : 0;
+
+  const applyPromo = async () => {
+    const code = promoInput.trim();
+    if (!code) return;
+    setPromoBusy(true);
+    setPromoError("");
+    try {
+      setPromo(await authApi<PromoCheck>("/tickets/promo/check/", {
+        method: "POST",
+        body: JSON.stringify({ code, ticket_type: type.id, quantity: qty }),
+      }));
+    } catch (err) {
+      setPromo(null);
+      setPromoError(
+        err instanceof ApiError
+          ? (errorText(err.errors.promo_code) ?? errorText(err.errors.detail) ?? errorText(err.errors.ticket_type) ?? "Алдаа гарлаа.")
+          : "Алдаа гарлаа.",
+      );
+    } finally {
+      setPromoBusy(false);
+    }
+  };
+
+  const removePromo = () => {
+    setPromo(null);
+    setPromoInput("");
+    setPromoError("");
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -150,7 +186,7 @@ function OrderForm({
     try {
       const res = await authApi<TicketOrder>("/tickets/orders/", {
         method: "POST",
-        body: JSON.stringify({ ticket_type: type.id, quantity: qty }),
+        body: JSON.stringify({ ticket_type: type.id, quantity: qty, promo_code: promo?.code ?? "" }),
       });
       onOrdered(res);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -158,6 +194,13 @@ function OrderForm({
       if (err instanceof ApiError && err.errors.pending_code) {
         // Өөр таб/төхөөрөмжөөс захиалсан бол тэр захиалгыг харуулна.
         onPendingExists();
+        return;
+      }
+      if (err instanceof ApiError && err.errors.promo_code) {
+        // Захиалах хооронд код идэвхгүй болсон/дууссан — хөнгөлөлтийг арилгаж, шалтгааныг кодын талбарт харуулна.
+        setPromo(null);
+        setPromoOpen(true);
+        setPromoError(errorText(err.errors.promo_code) ?? "");
         return;
       }
       setErrors(err instanceof ApiError ? err.errors : { detail: "Алдаа гарлаа." });
@@ -184,8 +227,60 @@ function OrderForm({
         </div>
         <div className={t.total}>
           <span>{tr("Нийт", "Total")}</span>
-          <strong>{money(type.price * qty)}</strong>
+          {discount > 0 && <s className={t.oldTotal}>{money(subtotal)}</s>}
+          <strong>{money(subtotal - discount)}</strong>
         </div>
+      </div>
+
+      <div className={t.promo}>
+        {promo ? (
+          <p className={t.promoApplied}>
+            <span>
+              {tr("Промо код", "Promo code")} <strong>{promo.code}</strong>
+              {" · "}
+              {promo.discount_type === "percent"
+                ? `−${promo.discount_value}%`
+                : tr(`Тасалбар бүрээс −${money(promo.discount_value)}`, `−${money(promo.discount_value)} per ticket`)}
+              {" · "}
+              {tr("хөнгөлөлт", "you save")} <strong>{money(discount)}</strong>
+            </span>
+            <button type="button" className={t.link} onClick={removePromo}>
+              {tr("Хасах", "Remove")}
+            </button>
+          </p>
+        ) : promoOpen ? (
+          <div className={`${fieldStyles.field} ${t.promoField}`} data-invalid={promoError ? "" : undefined}>
+            <span>{tr("Промо код", "Promo code")}</span>
+            <div className={t.promoRow}>
+              <input
+                value={promoInput}
+                onChange={(e) => {
+                  setPromoInput(e.target.value.toUpperCase());
+                  setPromoError("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void applyPromo();
+                  }
+                }}
+                maxLength={30}
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={tr("Промо код", "Promo code")}
+              />
+              <button type="button" className="btn btn-ghost" onClick={applyPromo} disabled={!promoInput.trim() || promoBusy}>
+                {promoBusy ? tr("Шалгаж байна...", "Checking...") : tr("Хэрэглэх", "Apply")}
+              </button>
+            </div>
+            {promoError && <small className={fieldStyles.error} role="alert">{trMsg(lang, promoError)}</small>}
+          </div>
+        ) : (
+          <button type="button" className={t.link} onClick={() => setPromoOpen(true)}>
+            {tr("Промо код байна уу?", "Have a promo code?")}
+          </button>
+        )}
       </div>
 
       <p className={t.who}>
@@ -268,6 +363,14 @@ function OrderResult({ order, onCancelled }: { order: TicketOrder; onCancelled: 
           <div>
             <dt>{tr("Нийт дүн", "Total amount")}</dt>
             <dd className={t.amount}>{money(order.amount_due)}</dd>
+            {order.discount_amount > 0 && (
+              <small>
+                {tr(
+                  `${order.promo_code} кодоор ${money(order.discount_amount)} хөнгөлсөн`,
+                  `${money(order.discount_amount)} off with ${order.promo_code}`,
+                )}
+              </small>
+            )}
           </div>
           <div>
             <dt>{tr("Гүйлгээний утга", "Transfer description")}</dt>

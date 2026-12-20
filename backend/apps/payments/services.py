@@ -129,6 +129,8 @@ def _restore_expired_order(order, txn: BankTransaction) -> str:
             f"{code}: хугацаандаа ({deadline}) төлсөн ч тасалбар дууссан (үлдсэн {ticket_type.remaining}). "
             "Холбоод буцаалт хийнэ үү, эсвэл хязгаарыг нэмээд захиалгыг сэргээнэ үү."
         )
+    # Промо кодын хязгаарыг энд шалгахгүй: хэрэглэгч хугацаандаа, хөнгөлөлттэй дүнгээр төлсөн тул хүндэтгэнэ
+    # (хязгаар 1-ээр хэтэрч болно). Админ гараар сэргээхэд (tickets.services.reactivate_order) шалгана.
     order.status, order.expired = OrderStatus.PENDING, False
     order.save(update_fields=["status", "expired"])
     _log(PaymentLog.Action.STATUS, from_code=code, transaction=txn,

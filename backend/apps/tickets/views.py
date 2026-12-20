@@ -5,30 +5,72 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
 from .emails import qr_png
 from .models import Ticket, TicketOrder
 from .qr import read_qr_token
-from .serializers import CreateOrderSerializer, TicketOrderSerializer
-from .services import CheckInError, cancel_own_order, check_in, create_order
+from .serializers import CreateOrderSerializer, PromoCheckSerializer, TicketOrderSerializer
+from .services import CheckInError, cancel_own_order, check_in, create_order, find_promo, ticket_type_on_sale
 
 
 QR_CACHE_SECONDS = 30 * 24 * 3600
+
+
+class PromoThrottle(UserRateThrottle):
+    """Промо код таах (brute force) оролдлогыг хязгаарлана — зөвхөн код илгээсэн хүсэлтийг тоолно.
+
+    Шалгах болон захиалах endpoint нэг тоолуур (scope) хуваалцана.
+    """
+
+    scope = "promo"
+    rate = "30/hour"
+
+    def allow_request(self, request, view):
+        if not (request.data.get("promo_code") or request.data.get("code")):
+            return True
+        return super().allow_request(request, view)
 
 
 class OrderCreateView(APIView):
     """Тасалбар захиалах — зөвхөн нэвтэрсэн хэрэглэгч, нэг хүнд нэг төлөгдөөгүй захиалга."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [AnonRateThrottle, PromoThrottle]
 
     def post(self, request):
         serializer = CreateOrderSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
-        order = create_order(ticket_type_id=d["ticket_type"], quantity=d["quantity"], user=request.user)
+        order = create_order(
+            ticket_type_id=d["ticket_type"], quantity=d["quantity"], user=request.user, promo_code=d["promo_code"],
+        )
         return Response(TicketOrderSerializer(order).data, status=status.HTTP_201_CREATED)
+
+
+class PromoCheckView(APIView):
+    """Промо кодыг шалгаж, сонгосон тасалбар, тоонд ногдох хөнгөлөлтийг буцаана (захиалга үүсгэхгүй)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [PromoThrottle]
+
+    def post(self, request):
+        serializer = PromoCheckSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        ticket_type = ticket_type_on_sale(d["ticket_type"])
+        promo = find_promo(d["code"], ticket_type.event_id)
+        subtotal = ticket_type.price * d["quantity"]
+        discount = promo.discount_for(ticket_type.price, d["quantity"])
+        return Response({
+            "code": promo.code,
+            "discount_type": promo.discount_type,
+            "discount_value": promo.discount_value,
+            "subtotal": subtotal,
+            "discount_amount": discount,
+            "amount_due": subtotal - discount,
+        })
 
 
 class LookupThrottle(AnonRateThrottle):
@@ -57,7 +99,7 @@ class MyOrdersView(generics.ListAPIView):
         # Хугацаа дууссаныг worker цуцална (GET дээр өгөгдөл өөрчлөхгүй).
         return (
             TicketOrder.objects.filter(user=self.request.user)
-            .select_related("ticket_type", "ticket")
+            .select_related("ticket_type", "ticket", "promo_code")
             .prefetch_related("payments", "refunds")
             .order_by("-created_at")
         )

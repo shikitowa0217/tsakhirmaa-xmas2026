@@ -37,11 +37,13 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     payment = serializers.SerializerMethodField()
     ticket = serializers.SerializerMethodField()
     can_cancel = serializers.SerializerMethodField()
+    promo_code = serializers.CharField(source="promo_code.code", read_only=True, default="")
 
     class Meta:
         model = TicketOrder
         fields = [
-            "payment_code", "ticket_type_name", "ticket_type_name_en", "quantity", "people", "unit_price", "amount_due", "phone", "email",
+            "payment_code", "ticket_type_name", "ticket_type_name_en", "quantity", "people", "unit_price", "promo_code", "discount_amount", "amount_due",
+            "phone", "email",
             "status", "status_label", "expires_at", "expired", "paid_at", "created_at", "payment", "ticket", "is_gift",
             "can_cancel",
         ]
@@ -64,3 +66,12 @@ class CreateOrderSerializer(serializers.Serializer):
 
     ticket_type = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1)
+    promo_code = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+
+
+class PromoCheckSerializer(serializers.Serializer):
+    """Захиалахаас өмнө промо кодыг шалгаж, хөнгөлөлтийг урьдчилан харуулна."""
+
+    code = serializers.CharField(max_length=30)
+    ticket_type = serializers.IntegerField()
+    quantity = serializers.IntegerField(min_value=1, default=1)

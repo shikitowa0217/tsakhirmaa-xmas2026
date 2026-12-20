@@ -32,12 +32,33 @@ type TicketType = {
   used_people: number;
 };
 
+type PromoCode = {
+  id: number;
+  code: string;
+  discount_type: "percent" | "amount";
+  discount_value: number;
+  /** null — хязгааргүй */
+  usage_limit: number | null;
+  is_active: boolean;
+  note: string;
+  created_at: string;
+  /** Цуцлагдаагүй захиалгын тоо (= ашигласан удаа) */
+  used: number;
+  /** Үүнээс төлбөр нь баталгаажсан */
+  paid: number;
+  /** Баталгаажсан захиалгуудад олгосон нийт хөнгөлөлт (₮) */
+  discount_total: number;
+};
+
 type Order = {
   id: number;
   payment_code: string;
   ticket_type_name: string;
   quantity: number;
   people: number;
+  unit_price: number;
+  promo_code: string;
+  discount_amount: number;
   amount_due: number;
   paid_amount: number;
   phone: string;
@@ -161,8 +182,249 @@ export default function TicketsAdminPage() {
         </div>
       </section>
 
+      <PromoCodes />
+
       <Orders types={types.data ?? []} version={ordersVersion} />
     </>
+  );
+}
+
+const promoLabel = (p: Pick<PromoCode, "discount_type" | "discount_value">) =>
+  p.discount_type === "percent" ? `−${p.discount_value}%` : `−${money(p.discount_value)} / тасалбар`;
+
+/** Промо код: хөнгөлөлтийн хэмжээ (хувь эсвэл нэг тасалбарт тогтмол дүн), нийт ашиглах тоо. */
+function PromoCodes() {
+  const { authApi } = useAuth();
+  const [ask, confirmDialog] = useConfirm();
+  const list = useAdmin<PromoCode[]>("/admin/promo-codes/");
+  const [editing, setEditing] = useState<PromoCode | "new" | null>(null);
+  const [error, setError] = useState("");
+
+  const toggle = async (p: PromoCode) => {
+    setError("");
+    try {
+      await authApi(`/admin/promo-codes/${p.id}/`, { method: "PATCH", body: JSON.stringify({ is_active: !p.is_active }) });
+      list.reload();
+    } catch (e) {
+      setError(apiMessage(e));
+    }
+  };
+
+  const remove = async (p: PromoCode) => {
+    if (!(await ask({ title: "Промо код устгах уу?", message: `${p.code} устгагдана.`, confirmLabel: "Устгах" }))) return;
+    setError("");
+    try {
+      await authApi(`/admin/promo-codes/${p.id}/`, { method: "DELETE" });
+      list.reload();
+    } catch (e) {
+      setError(apiMessage(e));
+    }
+  };
+
+  return (
+    <section className={a.section}>
+      {confirmDialog}
+      <div className={a.toolbar}>
+        <h2 style={{ margin: 0, flex: 1 }}>Промо код</h2>
+        <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => setEditing("new")}>
+          + Промо код
+        </button>
+      </div>
+      {editing && (
+        <PromoForm
+          initial={editing === "new" ? null : editing}
+          onDone={() => {
+            setEditing(null);
+            list.reload();
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      )}
+      {error && <p className={a.error}>{error}</p>}
+      <div className={a.tableWrap}>
+        <table className={a.table}>
+          <thead>
+            <tr>
+              <th>Код</th>
+              <th>Хөнгөлөлт</th>
+              <th className={a.num}>Ашигласан / Хязгаар</th>
+              <th className={a.num}>Төлсөн</th>
+              <th className={a.num}>Нийт хөнгөлсөн</th>
+              <th>Төлөв</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {list.data?.map((p) => {
+              const exhausted = p.usage_limit !== null && p.used >= p.usage_limit;
+              return (
+                <tr key={p.id}>
+                  <td>
+                    <strong className={a.mono}>{p.code}</strong>
+                    {p.note && <div className={a.muted}>{p.note}</div>}
+                  </td>
+                  <td className={a.nowrap}>{promoLabel(p)}</td>
+                  <td className={a.num}>
+                    {p.used} / {p.usage_limit ?? "∞"}
+                  </td>
+                  <td className={a.num}>{p.paid}</td>
+                  <td className={a.num}>{money(p.discount_total)}</td>
+                  <td>
+                    <Badge
+                      status={!p.is_active ? "cancelled" : exhausted ? "pending" : "paid"}
+                      label={!p.is_active ? "Идэвхгүй" : exhausted ? "Дууссан" : "Идэвхтэй"}
+                    />
+                  </td>
+                  <td>
+                    <div className={a.actions}>
+                      <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => setEditing(p)}>
+                        Засах
+                      </button>
+                      <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => toggle(p)}>
+                        {p.is_active ? "Зогсоох" : "Идэвхжүүлэх"}
+                      </button>
+                      {p.used === 0 && p.paid === 0 && (
+                        <button type="button" className={`btn btn-ghost ${a.small}`} onClick={() => remove(p)}>
+                          Устгах
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {list.data?.length === 0 && <Empty>Промо код үүсгээгүй байна.</Empty>}
+      </div>
+    </section>
+  );
+}
+
+function PromoForm({ initial, onDone, onCancel }: { initial: PromoCode | null; onDone: () => void; onCancel: () => void }) {
+  const { authApi } = useAuth();
+  const [form, setForm] = useState({
+    code: initial?.code ?? "",
+    discount_type: initial?.discount_type ?? "percent",
+    discount_value: String(initial?.discount_value ?? ""),
+    usage_limit: initial?.usage_limit == null ? "" : String(initial.usage_limit),
+    note: initial?.note ?? "",
+    is_active: initial?.is_active ?? true,
+  });
+  const [error, setError] = useState("");
+  const percent = form.discount_type === "percent";
+  // Ашиглагдсан кодын нэрийг backend солихыг зөвшөөрөхгүй.
+  const codeLocked = !!initial && initial.used + initial.paid > 0;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const body = {
+      ...form,
+      discount_value: Number(form.discount_value),
+      usage_limit: form.usage_limit.trim() === "" ? null : Number(form.usage_limit),
+    };
+    try {
+      await authApi(initial ? `/admin/promo-codes/${initial.id}/` : "/admin/promo-codes/", {
+        method: initial ? "PATCH" : "POST",
+        body: JSON.stringify(body),
+      });
+      onDone();
+    } catch (err) {
+      setError(apiMessage(err));
+    }
+  };
+
+  return (
+    <form className={`${a.card} ${a.section}`} onSubmit={submit}>
+      <h2 className={a.statLabel} style={{ marginBottom: 12 }}>
+        {initial ? `«${initial.code}» засах` : "Шинэ промо код"}
+      </h2>
+      <div className={a.form}>
+        <label>
+          Код
+          <input
+            className={`${a.input} ${a.mono}`}
+            value={form.code}
+            onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+            pattern="[A-Za-z0-9_\-]{3,30}"
+            maxLength={30}
+            placeholder="SNOW20"
+            disabled={codeLocked}
+            required
+          />
+          <span className={a.hint}>
+            {codeLocked ? "Ашиглагдсан кодын нэрийг солихгүй." : "3-30 тэмдэгт: латин үсэг, тоо, - эсвэл _"}
+          </span>
+        </label>
+        <label>
+          Хөнгөлөлтийн төрөл
+          <select
+            className={a.select}
+            value={form.discount_type}
+            onChange={(e) => setForm({ ...form, discount_type: e.target.value as PromoCode["discount_type"] })}
+          >
+            <option value="percent">Хувиар (%)</option>
+            <option value="amount">Тогтмол дүнгээр (нэг тасалбарт, ₮)</option>
+          </select>
+        </label>
+        <label>
+          {percent ? "Хөнгөлөх хувь (%)" : "Нэг тасалбараас хасах дүн (₮)"}
+          <input
+            className={a.input}
+            type="number"
+            min={1}
+            max={percent ? 100 : undefined}
+            value={form.discount_value}
+            onChange={(e) => setForm({ ...form, discount_value: e.target.value })}
+            required
+          />
+          <span className={a.hint}>
+            {percent ? "100% бол тасалбар үнэгүй болж шууд баталгаажна." : "Тасалбарын үнээс их бол тасалбар үнэгүй болно."}
+          </span>
+        </label>
+        <label>
+          Нийт ашиглах тоо
+          <input
+            className={a.input}
+            type="number"
+            min={1}
+            value={form.usage_limit}
+            onChange={(e) => setForm({ ...form, usage_limit: e.target.value })}
+            placeholder="Хязгааргүй"
+          />
+          <span className={a.hint}>Нэг захиалга = нэг удаа. Цуцлагдсан захиалга тоологдохгүй. Хоосон бол хязгааргүй.</span>
+        </label>
+        <label className={a.check}>
+          <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
+          Идэвхтэй
+        </label>
+        <label className={a.wide}>
+          Тайлбар (зөвхөн админд)
+          <input
+            className={a.input}
+            value={form.note}
+            maxLength={200}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+            placeholder="Instagram giveaway, ивээн тэтгэгчийн ажилчид..."
+          />
+        </label>
+        {initial && (
+          <p className={`${a.muted} ${a.wide}`} style={{ fontSize: "0.82rem" }}>
+            Хөнгөлөлтийн хэмжээг өөрчилбөл зөвхөн шинэ захиалгад нөлөөлнө. Өмнөх захиалгын дүн хэвээр үлдэнэ.
+          </p>
+        )}
+        <div className={`${a.actions} ${a.wide}`}>
+          <button type="submit" className="btn btn-primary">
+            Хадгалах
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            Болих
+          </button>
+          {error && <span className={a.error}>{error}</span>}
+        </div>
+      </div>
+    </form>
   );
 }
 
@@ -531,6 +793,11 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
                   </td>
                   <td className={a.num}>
                     {money(o.paid_amount)} / {money(o.amount_due)}
+                    {o.promo_code && (
+                      <div className={a.muted}>
+                        🏷 {o.promo_code} −{money(o.discount_amount)}
+                      </div>
+                    )}
                   </td>
                   <td>
                     {o.phone}
