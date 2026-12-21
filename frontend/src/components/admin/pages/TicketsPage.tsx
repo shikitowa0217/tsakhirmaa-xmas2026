@@ -20,6 +20,8 @@ type TicketType = {
   sales_limit: number;
   sales_end: string;
   max_per_order: number;
+  /** false бол промо код хэрэглэх боломжгүй */
+  allows_promo: boolean;
   is_active: boolean;
   /** reserved/paid/used/gift — тасалбарын ширхэгээр */
   reserved: number;
@@ -151,6 +153,7 @@ export default function TicketsAdminPage() {
                     <strong>{t.name}</strong>
                     {t.people_per_ticket > 1 && <div className={a.muted}>1 тасалбар = {t.people_per_ticket} хүн</div>}
                     {t.description && <div className={a.muted}>{t.description}</div>}
+                    {!t.allows_promo && <div className={a.muted}>Промо код хамаарахгүй</div>}
                   </td>
                   <td className={a.num}>{money(t.price)}</td>
                   <td className={a.num}>
@@ -440,6 +443,7 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
     sales_end: toLocalInput(initial?.sales_end) || "2027-01-17T12:00",
     max_per_order: String(initial?.max_per_order ?? 10),
     people_per_ticket: String(initial?.people_per_ticket ?? 1),
+    allows_promo: initial?.allows_promo ?? true,
     is_active: initial?.is_active ?? true,
   });
   const [error, setError] = useState("");
@@ -506,6 +510,10 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
         <label>
           Нэг захиалгад дээд тал нь
           <input className={a.input} type="number" min={1} value={form.max_per_order} onChange={set("max_per_order")} />
+        </label>
+        <label className={a.check}>
+          <input type="checkbox" checked={form.allows_promo} onChange={(e) => setForm({ ...form, allows_promo: e.target.checked })} />
+          Промо код хэрэглэж болно
         </label>
         <label className={a.check}>
           <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />

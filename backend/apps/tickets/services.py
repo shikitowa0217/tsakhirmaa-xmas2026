@@ -39,15 +39,19 @@ def pending_order_for(user) -> TicketOrder | None:
 
 PROMO_INVALID = "Промо код буруу эсвэл идэвхгүй байна."
 PROMO_EXHAUSTED = "Энэ промо кодын ашиглах тоо дууссан байна."
+PROMO_NOT_ALLOWED = "Энэ тасалбарт промо код хэрэглэх боломжгүй."
 
 
-def find_promo(code: str, event_id: int, *, lock: bool = False) -> PromoCode:
-    """Идэвхтэй, ашиглах тоо нь дуусаагүй промо кодыг олно. Үгүй бол ValidationError({"promo_code": ...}).
+def find_promo(code: str, ticket_type: TicketType, *, lock: bool = False) -> PromoCode:
+    """Тухайн тасалбарт хэрэглэж болох, идэвхтэй, ашиглах тоо нь дуусаагүй промо кодыг олно.
+    Үгүй бол ValidationError({"promo_code": ...}).
 
     lock=True: захиалга үүсгэхэд мөрийг түгжиж, зэрэг ирсэн хүсэлтүүд хязгаарыг хэтрүүлэхээс сэргийлнэ.
     """
+    if not ticket_type.allows_promo:
+        raise ValidationError({"promo_code": PROMO_NOT_ALLOWED})
     qs = PromoCode.objects.select_for_update() if lock else PromoCode.objects
-    promo = qs.filter(event_id=event_id, code=normalize_promo_code(code), is_active=True).first()
+    promo = qs.filter(event_id=ticket_type.event_id, code=normalize_promo_code(code), is_active=True).first()
     if promo is None:
         raise ValidationError({"promo_code": PROMO_INVALID})
     if promo.remaining_uses == 0:
@@ -85,7 +89,7 @@ def create_order(*, ticket_type_id, quantity, user, promo_code: str = "") -> Tic
     if quantity > ticket_type.remaining:
         # Үлдсэн тоог олон нийтэд ил гаргахгүй.
         raise ValidationError({"quantity": "Хүссэн тоогоор тасалбар үлдээгүй байна. Тоогоо багасгаж үзнэ үү."})
-    promo = find_promo(promo_code, ticket_type.event_id, lock=True) if normalize_promo_code(promo_code) else None
+    promo = find_promo(promo_code, ticket_type, lock=True) if normalize_promo_code(promo_code) else None
     discount = promo.discount_for(ticket_type.price, quantity) if promo else 0
 
     order = TicketOrder.objects.create(

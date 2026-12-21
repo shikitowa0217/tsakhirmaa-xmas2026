@@ -14,7 +14,7 @@ class TicketTypeSerializer(serializers.ModelSerializer):
         model = TicketType
         fields = [
             "id", "name", "name_en", "description", "description_en", "price", "people_per_ticket", "sales_end", "max_per_order", "sold_out",
-            "is_on_sale",
+            "is_on_sale", "allows_promo",
         ]
 
     def get_sold_out(self, obj):

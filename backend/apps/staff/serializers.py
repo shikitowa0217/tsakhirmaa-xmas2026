@@ -221,7 +221,7 @@ class TicketTypeSerializer(serializers.ModelSerializer):
         model = TicketType
         fields = [
             "id", "name", "name_en", "description", "description_en", "price", "people_per_ticket", "sales_limit", "sales_end", "max_per_order",
-            "is_active", "reserved", "paid", "used", "gift", "paid_people", "used_people",
+            "allows_promo", "is_active", "reserved", "paid", "used", "gift", "paid_people", "used_people",
         ]
 
 

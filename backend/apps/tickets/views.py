@@ -60,7 +60,7 @@ class PromoCheckView(APIView):
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
         ticket_type = ticket_type_on_sale(d["ticket_type"])
-        promo = find_promo(d["code"], ticket_type.event_id)
+        promo = find_promo(d["code"], ticket_type)
         subtotal = ticket_type.price * d["quantity"]
         discount = promo.discount_for(ticket_type.price, d["quantity"])
         return Response({
