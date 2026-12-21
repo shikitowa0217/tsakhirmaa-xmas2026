@@ -2,13 +2,15 @@
 #   docker compose --env-file deploy/.env up -d --build
 # Дэлгэрэнгүйг DEPLOY.md-ээс харна уу.
 
-name: xmas2026
+# STACK_NAME: production-д тавихгүй (xmas2026). Тест орчин (deploy/.env.test.example) xmas2026-test гэж тавина —
+# ингэснээр контейнер, volume, image-ийн нэр production-тай давхцахгүй (DEPLOY.md → «Тест орчин»).
+name: ${STACK_NAME:-xmas2026}
 
 # PostgreSQL нь серверийн (host) өөр дээр суусан. Контейнер дотроос "localhost" нь контейнер өөрөө тул
 # host-руу host.docker.internal-аар холбогдоно (DEPLOY.md → «PostgreSQL бэлдэх»).
 x-backend: &backend
   build: ./backend
-  image: xmas2026-backend
+  image: ${STACK_NAME:-xmas2026}-backend
   env_file: deploy/.env
   environment:
     DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB}
@@ -41,7 +43,7 @@ services:
 
   frontend:
     build: ./frontend
-    image: xmas2026-frontend
+    image: ${STACK_NAME:-xmas2026}-frontend
     environment:
       # Заавал биш — deploy/.env-д тавибал backend-ийнхтэй ижил байна (nginx /internal/-ийг гаднаас аль хэдийн хаадаг).
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
@@ -50,7 +52,7 @@ services:
   # One Piece TCG тэмцээний тусдаа сайт (/optcg). Backend, нэвтрэлт нь xmas2026-тай нэг.
   optcg:
     build: ./optcg
-    image: xmas2026-optcg
+    image: ${STACK_NAME:-xmas2026}-optcg
     restart: unless-stopped
 
   nginx:
