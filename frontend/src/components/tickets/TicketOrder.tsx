@@ -142,7 +142,6 @@ function OrderForm({
   const [qty, setQty] = useState(1);
   const [errors, setErrors] = useState<ApiErrors>({});
   const [busy, setBusy] = useState(false);
-  const [promoOpen, setPromoOpen] = useState(false);
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState<PromoCheck | null>(null);
   const [promoError, setPromoError] = useState("");
@@ -199,7 +198,6 @@ function OrderForm({
       if (err instanceof ApiError && err.errors.promo_code) {
         // Захиалах хооронд код идэвхгүй болсон/дууссан — хөнгөлөлтийг арилгаж, шалтгааныг кодын талбарт харуулна.
         setPromo(null);
-        setPromoOpen(true);
         setPromoError(errorText(err.errors.promo_code) ?? "");
         return;
       }
@@ -248,7 +246,7 @@ function OrderForm({
               {tr("Хасах", "Remove")}
             </button>
           </p>
-        ) : promoOpen ? (
+        ) : (
           <div className={`${fieldStyles.field} ${t.promoField}`} data-invalid={promoError ? "" : undefined}>
             <span>{tr("Промо код", "Promo code")}</span>
             <div className={t.promoRow}>
@@ -276,10 +274,6 @@ function OrderForm({
             </div>
             {promoError && <small className={fieldStyles.error} role="alert">{trMsg(lang, promoError)}</small>}
           </div>
-        ) : (
-          <button type="button" className={t.link} onClick={() => setPromoOpen(true)}>
-            {tr("Промо код байна уу?", "Have a promo code?")}
-          </button>
         )}
       </div>
 
