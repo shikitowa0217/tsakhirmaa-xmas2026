@@ -27,6 +27,8 @@ class TicketType(models.Model):
     people_per_ticket = models.PositiveSmallIntegerField(
         "Нэг тасалбарт тооцох хүний тоо", default=1, validators=[MinValueValidator(1), MaxValueValidator(MAX_PEOPLE_PER_TICKET)]
     )
+    # False бол энэ тасалбарт промо код хэрэглэх боломжгүй (ж: аль хэдийн хямдруулсан тасалбар).
+    allows_promo = models.BooleanField("Промо код хэрэглэж болно", default=True)
     is_active = models.BooleanField("Идэвхтэй", default=True)
 
     class Meta:

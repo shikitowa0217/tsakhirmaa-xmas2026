@@ -84,6 +84,23 @@ class PromoOrderTests(PromoBase):
         d = self.order(code="").json()
         self.assertEqual((d["promo_code"], d["discount_amount"], d["amount_due"]), ("", 0, 30000))
 
+    def test_ticket_type_without_promo_rejects_codes(self):
+        self.make_promo()
+        r = self.admin.patch(f"{API}/admin/ticket-types/{self.ticket_type.id}/", {"allows_promo": False}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["allows_promo"])
+        listed = {t["id"]: t for t in APIClient().get(f"{API}/event/").json()["ticket_types"]}
+        self.assertFalse(listed[self.ticket_type.id]["allows_promo"])
+
+        r = self.order()
+        self.assertEqual((r.status_code, r.json()["promo_code"]), (400, "Энэ тасалбарт промо код хэрэглэх боломжгүй."))
+        client = self.buyer_client()
+        body = {"code": "SNOW20", "ticket_type": self.ticket_type.id, "quantity": 1}
+        r = client.post(f"{API}/tickets/promo/check/", body, format="json")
+        self.assertEqual((r.status_code, r.json()["promo_code"]), (400, "Энэ тасалбарт промо код хэрэглэх боломжгүй."))
+        d = self.order(client=client, code="").json()  # кодгүй бол хэвийн захиалагдана
+        self.assertEqual((d["discount_amount"], d["amount_due"]), (0, 30000))
+
     def test_usage_limit_counts_orders_and_frees_on_cancel(self):
         promo = self.make_promo(usage_limit=2)
         first = self.order(quantity=3)  # нэг захиалга = нэг удаа (тасалбарын тооноос үл хамаарна)

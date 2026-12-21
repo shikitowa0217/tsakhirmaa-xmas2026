@@ -172,6 +172,8 @@ export type TicketType = {
   max_per_order: number;
   sold_out: boolean;
   is_on_sale: boolean;
+  /** false бол энэ тасалбарт промо код хэрэглэх боломжгүй */
+  allows_promo: boolean;
 };
 
 /** POST /tickets/promo/check/ — промо кодын урьдчилсан тооцоо */

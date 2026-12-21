@@ -81,6 +81,7 @@ export default function TicketOrderPage() {
                     <strong className={t.price}>{money(tt.price)}</strong>
                     {tt.people_per_ticket > 1 && <span className={t.desc}>{tr(`1 тасалбар — ${tt.people_per_ticket} хүн`, `1 ticket — ${tt.people_per_ticket} people`)}</span>}
                     {tt.description && <span className={t.desc}>{tr(tt.description, tt.description_en)}</span>}
+                    {!tt.allows_promo && <span className={t.desc}>{tr("Промо код хамаарахгүй", "Promo codes not applicable")}</span>}
                     <span className={t.meta}>
                       {soldOut
                         ? tr("Дууссан", "Sold out")
@@ -231,7 +232,9 @@ function OrderForm({
       </div>
 
       <div className={t.promo}>
-        {promo ? (
+        {!type.allows_promo ? (
+          <p className={t.who}>{tr("Энэ тасалбарт промо код хэрэглэх боломжгүй.", "Promo codes can’t be used for this ticket.")}</p>
+        ) : promo ? (
           <p className={t.promoApplied}>
             <span>
               {tr("Промо код", "Promo code")} <strong>{promo.code}</strong>
