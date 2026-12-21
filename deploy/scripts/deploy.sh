@@ -37,20 +37,16 @@ echo "### nginx тохиргоо шалгах, reload..."
 
 # behind-proxy: домэйны үндэс (/) болон /xmas2026, /optcg-г серверийн (host) nginx дамжуулдаг — түүнийг энэ script
 # өөрчилж чадахгүй (sudo). Хуучирсан бол анхааруулна.
-# Production: snippet (xmas2026-locations.conf). Тест: deploy/.env-д HOST_NGINX_SRC/DEST (бүтэн site файл).
 if [[ "${NGINX_MODE:-standalone}" == "behind-proxy" ]]; then
-  HOST_SRC="${HOST_NGINX_SRC:-deploy/nginx/host/xmas2026-locations.conf}"
-  HOST_DEST="${HOST_NGINX_DEST:-/etc/nginx/snippets/xmas2026-locations.conf}"
-  if ! cmp -s "$HOST_SRC" "$HOST_DEST"; then
+  HOST_SNIPPET=/etc/nginx/snippets/xmas2026-locations.conf
+  if ! cmp -s deploy/nginx/host/xmas2026-locations.conf "$HOST_SNIPPET"; then
     echo
-    echo "⚠ Серверийн nginx-ийн $HOST_DEST хуучирсан (эсвэл алга) — шинэ замууд (жишээ нь / эхлэл хуудас) ажиллахгүй."
+    echo "⚠ Серверийн nginx-ийн $HOST_SNIPPET хуучирсан (эсвэл алга) — шинэ замууд (жишээ нь / эхлэл хуудас) ажиллахгүй."
     echo "  Шинэчлэх:"
-    echo "    sudo cp $HOST_SRC $HOST_DEST"
-    if [[ -z "${HOST_NGINX_SRC:-}" ]]; then
-      echo "  tsahirmaa-haru.com-ийн server блокт хуучин 'location = / { return 302 /xmas2026/; }' байвал устгана"
-      echo "  (snippet-д 'location = /' орсон тул давхардвал nginx -t алдаа өгнө):"
-      echo "    sudo grep -rn 'location = /' /etc/nginx/sites-enabled /etc/nginx/conf.d"
-    fi
+    echo "    sudo cp deploy/nginx/host/xmas2026-locations.conf $HOST_SNIPPET"
+    echo "  tsahirmaa-haru.com-ийн server блокт хуучин 'location = / { return 302 /xmas2026/; }' байвал устгана"
+    echo "  (snippet-д 'location = /' орсон тул давхардвал nginx -t алдаа өгнө):"
+    echo "    sudo grep -rn 'location = /' /etc/nginx/sites-enabled /etc/nginx/conf.d"
     echo "  Дараа нь: sudo nginx -t && sudo systemctl reload nginx"
   fi
 fi

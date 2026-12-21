@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
 # deploy/.env-ийг deploy/.env.example-ээс үүсгэж, нууц утгуудыг (SECRET_KEY, DB нууц үг, QR түлхүүр) санамсаргүйгээр бөглөнө.
-# Хэрэглээ: ./deploy/scripts/setup-env.sh          → production (deploy/.env.example)
-#           ./deploy/scripts/setup-env.sh test     → тест орчин (deploy/.env.test.example, DEPLOY.md → «Тест орчин»)
+# Хэрэглээ: ./deploy/scripts/setup-env.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-case "${1:-}" in
-  "")   EXAMPLE=deploy/.env.example ;;
-  test) EXAMPLE=deploy/.env.test.example ;;
-  *)    echo "Хэрэглээ: $0 [test]"; exit 1 ;;
-esac
+EXAMPLE=deploy/.env.example
 TARGET=deploy/.env
 
 if [[ -f "$TARGET" ]]; then
