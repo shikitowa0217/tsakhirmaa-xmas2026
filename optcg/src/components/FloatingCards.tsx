@@ -14,11 +14,37 @@ import eb01057 from "./cards/eb01-057.webp";
 import eb01060 from "./cards/eb01-060.webp";
 import eb01061 from "./cards/eb01-061.webp";
 import eb02061 from "./cards/eb02-061.webp";
+import op09004 from "./cards/op09-004.webp";
+import op09118 from "./cards/op09-118.webp";
+import op09119 from "./cards/op09-119.webp";
+import op10119 from "./cards/op10-119.webp";
+import op11118 from "./cards/op11-118.webp";
+import op11119 from "./cards/op11-119.webp";
+import op13028 from "./cards/op13-028.webp";
+import op13042 from "./cards/op13-042.webp";
+import op13064 from "./cards/op13-064.webp";
+import op14009 from "./cards/op14-009.webp";
+import op14119 from "./cards/op14-119.webp";
+import op14120 from "./cards/op14-120.webp";
+import op15118 from "./cards/op15-118.webp";
+import op16119 from "./cards/op16-119.webp";
+import op17005 from "./cards/op17-005.webp";
+import op17118 from "./cards/op17-118.webp";
+import op17119 from "./cards/op17-119.webp";
+import op18065 from "./cards/op18-065.webp";
+import op18118 from "./cards/op18-118.webp";
+import op18119 from "./cards/op18-119.webp";
 import s from "./FloatingCards.module.css";
 
 /** Тал бүрд ээлжлэн эргэх картууд. Тэмцээнд хориотой Block 1 карт оруулахгүй. Нэг талд дор хаяж 3 карт байна. */
-const LEFT = [eb02061, eb01046, eb01009, eb01057, eb01018, eb01015];
-const RIGHT = [eb01012, eb01061, eb01051, eb01060, eb01048, eb01038];
+const LEFT = [
+  op18118, op09004, op14119, op15118, op13064, op11119, op17005, op10119,
+  op17119, op18065, eb02061, eb01046, eb01009, eb01057, eb01018, eb01015,
+];
+const RIGHT = [
+  op09118, op14009, op17118, op11118, op16119, op13028, op14120, op18119,
+  op09119, op13042, eb01012, eb01061, eb01051, eb01060, eb01048, eb01038,
+];
 
 /** Хоёр тал ээлжилж солигдох тул карт бүр үүнээс 2 дахин удаан харагдана */
 const TICK_MS = 3000;
