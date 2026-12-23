@@ -1,0 +1,99 @@
+/* Эцэг хэсэг нь position: relative байна */
+.cards {
+  --card: min(270px, 50vw - 390px);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.card {
+  position: absolute;
+  width: var(--card);
+  perspective: 900px;
+  filter: drop-shadow(18px 22px 5px rgba(20, 17, 15, 0.28));
+}
+
+.left {
+  top: 36px;
+  right: calc(50% + 365px);
+  rotate: -11deg;
+}
+
+.right {
+  top: 72px;
+  left: calc(50% + 365px);
+  rotate: 9deg;
+}
+
+.face {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 63 / 88;
+  object-fit: cover;
+  border-radius: 4.8% / 3.5%;
+  animation: float 12s ease-in-out infinite;
+}
+
+.right .face {
+  animation-duration: 10s;
+  animation-delay: 0.2s;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  25% {
+    transform: translateY(-4%) rotateX(10deg) rotateY(-9deg);
+  }
+
+  50% {
+    transform: translateY(-1%) rotateX(-5deg) rotateY(8deg);
+  }
+
+  75% {
+    transform: translateY(-5%) rotateX(2deg) rotateY(1deg);
+  }
+}
+
+/* Дэлгэцэд орж ирэхдээ доороос тодорно */
+@supports (animation-timeline: view()) {
+  .card {
+    animation: rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 60%;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 40px;
+  }
+}
+
+/* Хажууд зай байхгүй үед формын доор зэрэгцэнэ. Зайг нь Site.module.css-ийн .register үлдээнэ */
+@media (max-width: 1080px) {
+  .cards {
+    --card: var(--card-stacked);
+  }
+
+  .left,
+  .right {
+    top: auto;
+    bottom: 44px;
+  }
+
+  .left {
+    right: calc(50% + 14px);
+  }
+
+  .right {
+    bottom: 30px;
+    left: calc(50% + 14px);
+  }
+}

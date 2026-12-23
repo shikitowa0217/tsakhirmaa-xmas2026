@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type Info, type Prize } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 import { useLang, type Lang } from "@/lib/lang";
+import FloatingCards from "./FloatingCards";
 import Header from "./Header";
 import Logo from "./Logo";
 import Register from "./Register";
@@ -79,6 +80,7 @@ export default function Site() {
         )}
 
         <section id="register" className={s.register}>
+          <FloatingCards />
           {failed ? (
             <p className={s.loading}>{t("Мэдээлэл ачаалж чадсангүй. Хуудсаа дахин ачаална уу.", "Could not load the information. Please reload the page.")}</p>
           ) : info ? (

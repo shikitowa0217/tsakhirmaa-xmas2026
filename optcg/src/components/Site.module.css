@@ -175,6 +175,7 @@
 
 /* ---------- Бүртгэл ---------- */
 .register {
+  position: relative;
   padding: clamp(40px, 6vw, 84px) var(--gutter);
   border-bottom: var(--line);
 }
@@ -322,6 +323,14 @@
 
 .footer small {
   max-width: 46ch;
+}
+
+/* Хөвөх картууд формын доор орох зай (FloatingCards.module.css) */
+@media (max-width: 1080px) {
+  .register {
+    --card-stacked: min(36vw, 200px);
+    padding-bottom: calc(var(--card-stacked) * 1.4 + 90px);
+  }
 }
 
 @media (max-width: 800px) {
