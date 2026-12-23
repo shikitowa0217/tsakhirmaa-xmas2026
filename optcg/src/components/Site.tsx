@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type Info, type Prize } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 import { useLang, type Lang } from "@/lib/lang";
+import FloatingCards from "./FloatingCards";
 import Header from "./Header";
 import Logo from "./Logo";
 import Register from "./Register";
@@ -79,6 +80,7 @@ export default function Site() {
         )}
 
         <section id="register" className={s.register}>
+          <FloatingCards />
           {failed ? (
             <p className={s.loading}>{t("Мэдээлэл ачаалж чадсангүй. Хуудсаа дахин ачаална уу.", "Could not load the information. Please reload the page.")}</p>
           ) : info ? (
@@ -105,8 +107,8 @@ export default function Site() {
         </div>
         <small>
           {t(
-            "One Piece Card Game-ийн нэр, лого нь эрх эзэмшигчдийн өмч. ©Eiichiro Oda/Shueisha, Toei Animation, Bandai. Нүүрний зураг: Eiichiro Oda, өнгийг Eschbach Olivier.",
-            "The One Piece Card Game name and logo belong to their rights holders. ©Eiichiro Oda/Shueisha, Toei Animation, Bandai. Cover art: Eiichiro Oda, colors by Eschbach Olivier.",
+            "One Piece Card Game-ийн нэр, лого нь эрх эзэмшигчдийн өмч. ©Eiichiro Oda/Shueisha, Toei Animation, Bandai.",
+            "The One Piece Card Game name and logo belong to their rights holders. ©Eiichiro Oda/Shueisha, Toei Animation, Bandai.",
           )}
         </small>
       </footer>

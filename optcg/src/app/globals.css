@@ -39,6 +39,16 @@ body {
   line-height: 1.55;
 }
 
+/* Бүх хуудасны ард тогтмол газрын зураг. background-attachment: fixed нь iOS дээр ажилладаггүй тул тусдаа давхарга */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url("./map.webp") 50% 50% / cover no-repeat;
+  pointer-events: none;
+}
+
 h1,
 h2,
 h3 {
