@@ -43,7 +43,7 @@ export default function Portal() {
 
       <a href="/optcg" className={`${styles.panel} ${styles.optcg}`}>
         <Image
-          src={img("optcg-hero.webp")}
+          src={img("optcg-luffy.webp")}
           alt=""
           fill
           priority
