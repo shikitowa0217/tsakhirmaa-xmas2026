@@ -14,19 +14,11 @@ import eb01057 from "./cards/eb01-057.webp";
 import eb01060 from "./cards/eb01-060.webp";
 import eb01061 from "./cards/eb01-061.webp";
 import eb02061 from "./cards/eb02-061.webp";
-import op01039 from "./cards/op01-039.webp";
-import op01055 from "./cards/op01-055.webp";
-import op02005 from "./cards/op02-005.webp";
-import op02068 from "./cards/op02-068.webp";
-import op03008 from "./cards/op03-008.webp";
-import op03044 from "./cards/op03-044.webp";
-import op03048 from "./cards/op03-048.webp";
-import op03072 from "./cards/op03-072.webp";
 import s from "./FloatingCards.module.css";
 
-/** Тал бүрд ээлжлэн эргэх картууд. Нэг талд дор хаяж 3 карт байна. */
-const LEFT = [eb02061, eb01046, op03008, eb01009, eb01057, op02005, eb01018, op03072, eb01015, op01055];
-const RIGHT = [eb01012, op02068, eb01061, op03048, eb01051, eb01060, op01039, eb01048, op03044, eb01038];
+/** Тал бүрд ээлжлэн эргэх картууд. Тэмцээнд хориотой Block 1 карт оруулахгүй. Нэг талд дор хаяж 3 карт байна. */
+const LEFT = [eb02061, eb01046, eb01009, eb01057, eb01018, eb01015];
+const RIGHT = [eb01012, eb01061, eb01051, eb01060, eb01048, eb01038];
 
 /** Хоёр тал ээлжилж солигдох тул карт бүр үүнээс 2 дахин удаан харагдана */
 const TICK_MS = 3000;
