@@ -175,6 +175,8 @@
 
 /* ---------- Бүртгэл ---------- */
 .register {
+  /* .panel, .panel.wide-ийн хагас өргөн (Register.module.css) */
+  --panel-half: 330px;
   position: relative;
   padding: clamp(40px, 6vw, 84px) var(--gutter);
   border-bottom: var(--line);
@@ -323,6 +325,17 @@
 
 .footer small {
   max-width: 46ch;
+}
+
+.register:has([data-wide]) {
+  --panel-half: 460px;
+}
+
+/* Өргөн формын хажууд карт багтахгүй завсрын дэлгэцэд картыг нууна */
+@media (min-width: 1081px) and (max-width: 1240px) {
+  .register:has([data-wide]) > [aria-hidden] {
+    display: none;
+  }
 }
 
 /* Хөвөх картууд формын доор орох зай (FloatingCards.module.css) */
