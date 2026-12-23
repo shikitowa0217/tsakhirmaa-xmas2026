@@ -105,8 +105,8 @@ export default function Site() {
         </div>
         <small>
           {t(
-            "One Piece Card Game-ийн нэр, лого нь эрх эзэмшигчдийн өмч. ©Eiichiro Oda/Shueisha, Toei Animation, Bandai. Нүүрний зураг: Eiichiro Oda, өнгийг Eschbach Olivier.",
-            "The One Piece Card Game name and logo belong to their rights holders. ©Eiichiro Oda/Shueisha, Toei Animation, Bandai. Cover art: Eiichiro Oda, colors by Eschbach Olivier.",
+            "One Piece Card Game-ийн нэр, лого нь эрх эзэмшигчдийн өмч. ©Eiichiro Oda/Shueisha, Toei Animation, Bandai.",
+            "The One Piece Card Game name and logo belong to their rights holders. ©Eiichiro Oda/Shueisha, Toei Animation, Bandai.",
           )}
         </small>
       </footer>

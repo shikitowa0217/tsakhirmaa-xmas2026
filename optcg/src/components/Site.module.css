@@ -77,24 +77,28 @@
   min-height: max(480px, min(56vw, 100svh - 65px));
   padding: 36px var(--gutter);
   border-bottom: var(--line);
-  /* 108%, зүүн захаар: зургийн гэрэл яг голд ирж, лого баатрын нүүрийг халхлахгүй. Зохиогчдын нэр хуудасны хөлд бий */
-  background: #cfd9e0 url("./hero.webp") 0 50% / 108% auto no-repeat;
+  /* Баатар зүүн талд, нүүр нь үргэлж бүтэн харагдана; бичвэр баруун талын газрын зураг дээр */
+  background: #d9a441 url("./hero.webp") 0 20% / cover no-repeat;
 }
 
-/* Тулааны гэрлийг томруулж, хар логог уншигдахуйц болгоно */
+/* Газрын зургийг цайруулж, хар лого, огноог уншигдахуйц болгоно */
 .hero::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 34% 52% at 50% 50%, rgba(255, 255, 255, 0.92) 35%, rgba(255, 255, 255, 0.66) 66%, transparent);
+  background: radial-gradient(ellipse 36% 62% at 79% 48%, rgba(255, 248, 225, 0.94) 35%, rgba(255, 248, 225, 0.7) 66%, transparent);
 }
 
 .heroText {
   position: relative;
   z-index: 1;
   display: grid;
+  justify-self: end;
   justify-items: center;
   gap: 18px;
+  width: 38vw;
+  /* Гэрлийн төвтэй (79%) давхцуулна */
+  margin-right: calc(2vw - var(--gutter));
   text-align: center;
 }
 
@@ -106,7 +110,7 @@
 .hero h1 img {
   display: block;
   width: 100%;
-  max-width: min(42vw, 760px);
+  max-width: 680px;
   height: auto;
   margin-inline: auto;
 }
@@ -321,15 +325,21 @@
 }
 
 @media (max-width: 800px) {
-  /* Утсанд бичвэр дээр, хоёр баатар доор нь бүтнээрээ */
+  /* Утсанд бичвэр дээр, баатар доор нь */
   .hero {
     min-height: 0;
     padding: 32px var(--gutter) 80vw;
-    background: #e6ecf0;
+    background: #f3dca6;
+  }
+
+  .heroText {
+    justify-self: stretch;
+    width: auto;
+    margin-right: 0;
   }
 
   .hero::before {
-    inset: auto -14% -2.5vw;
+    inset: auto 0 0;
     height: 82vw;
     background: url("./hero-small.webp") 50% 100% / cover no-repeat;
     mask-image: linear-gradient(transparent, #000 34%);
