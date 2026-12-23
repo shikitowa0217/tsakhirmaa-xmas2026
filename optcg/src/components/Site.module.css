@@ -172,12 +172,11 @@
 /* ---------- Бүртгэл ---------- */
 .register {
   padding: clamp(40px, 6vw, 84px) var(--gutter);
-  background: var(--sea);
+  border-bottom: var(--line);
 }
 
 .loading {
   min-height: 300px;
-  color: #fff;
   text-align: center;
 }
 
