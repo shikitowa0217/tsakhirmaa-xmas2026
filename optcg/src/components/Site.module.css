@@ -325,24 +325,25 @@
 }
 
 @media (max-width: 800px) {
-  /* Утсанд бичвэр дээр, баатар доор нь */
+  /* Утсанд зураг дээр, лого зургийн доод хэсэгт; огноо, газар, товч зургийн доор тусдаа */
   .hero {
     min-height: 0;
-    padding: 32px var(--gutter) 80vw;
-    background: #f3dca6;
+    padding: 64vw var(--gutter) 32px;
+    background: none;
+  }
+
+  .hero::before {
+    inset: 0 0 auto;
+    height: 88vw;
+    background: url("./hero-small.webp") 50% 0 / cover no-repeat;
+    /* Доод хэсгийг цайруулж, хар логог уншигдахуйц болгоно */
+    mask-image: linear-gradient(#000 52%, rgba(0, 0, 0, 0.3) 76%, transparent);
   }
 
   .heroText {
     justify-self: stretch;
     width: auto;
     margin-right: 0;
-  }
-
-  .hero::before {
-    inset: auto 0 0;
-    height: 82vw;
-    background: url("./hero-small.webp") 50% 100% / cover no-repeat;
-    mask-image: linear-gradient(transparent, #000 34%);
   }
 
   .hero h1 img {
