@@ -91,8 +91,9 @@ export default function Register({ info, left, onChanged }: { info: Info; left: 
     );
   }
 
+  const wide = !!reg && !editing;
   return (
-    <div className={`${s.panel} ${reg && !editing ? s.wide : ""}`}>
+    <div className={`${s.panel} ${wide ? s.wide : ""}`} data-wide={wide || undefined}>
       <h2>{title}</h2>
       {body}
       {!reg && info.is_accepting && left !== null && (

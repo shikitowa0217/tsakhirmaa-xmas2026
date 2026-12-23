@@ -1,6 +1,8 @@
-/* Эцэг хэсэг нь position: relative байна */
+/*
+ * Карт бүр формын хүрээ ба хуудасны захын хоорондох зайн яг голд, өндрөөрөө формын голтой тэнцүү байрлана.
+ * Эцэг хэсэг нь position: relative, формын хагас өргөнийг --panel-half-аар өгнө (Site.module.css).
+ */
 .cards {
-  --card: min(270px, 50vw - 390px);
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -9,20 +11,22 @@
 
 .card {
   position: absolute;
-  width: var(--card);
+  inset: 0;
+  /* Налсан карт өөрөөсөө ~1.25 дахин өргөн зай эзэлнэ; хоёр талдаа 20px үлдээнэ */
+  width: min(270px, (50% - var(--panel-half) - 40px) * 0.8);
+  height: fit-content;
+  margin: auto;
   perspective: 900px;
   filter: drop-shadow(18px 22px 5px rgba(20, 17, 15, 0.28));
 }
 
 .left {
-  top: 36px;
-  right: calc(50% + 365px);
+  right: calc(50% + var(--panel-half));
   rotate: -11deg;
 }
 
 .right {
-  top: 72px;
-  left: calc(50% + 365px);
+  left: calc(50% + var(--panel-half));
   rotate: 9deg;
 }
 
@@ -74,22 +78,23 @@
   animation-delay: 0.2s;
 }
 
+/* Голоосоо дээш доош тэнцүү хазайна */
 @keyframes float {
   0%,
   100% {
-    transform: none;
+    transform: translateY(2.5%);
   }
 
   25% {
-    transform: translateY(-4%) rotateX(10deg) rotateY(-9deg);
+    transform: translateY(-1.5%) rotateX(10deg) rotateY(-9deg);
   }
 
   50% {
-    transform: translateY(-1%) rotateX(-5deg) rotateY(8deg);
+    transform: translateY(1.5%) rotateX(-5deg) rotateY(8deg);
   }
 
   75% {
-    transform: translateY(-5%) rotateX(2deg) rotateY(1deg);
+    transform: translateY(-2.5%) rotateX(2deg) rotateY(1deg);
   }
 }
 
@@ -111,21 +116,20 @@
 
 /* Хажууд зай байхгүй үед формын доор зэрэгцэнэ. Зайг нь Site.module.css-ийн .register үлдээнэ */
 @media (max-width: 1080px) {
-  .cards {
-    --card: var(--card-stacked);
-  }
-
-  .left,
-  .right {
+  .card {
     top: auto;
-    bottom: 44px;
+    width: var(--card-stacked);
+    margin: 0;
   }
 
   .left {
     right: calc(50% + 14px);
+    bottom: 44px;
+    left: auto;
   }
 
   .right {
+    right: auto;
     bottom: 30px;
     left: calc(50% + 14px);
   }
