@@ -26,17 +26,50 @@
   rotate: 9deg;
 }
 
+.float {
+  display: grid;
+  transform-style: preserve-3d;
+  animation: float 12s ease-in-out infinite;
+}
+
 .face {
   display: block;
+  grid-area: 1 / 1;
   width: 100%;
   height: auto;
   aspect-ratio: 63 / 88;
   object-fit: cover;
   border-radius: 4.8% / 3.5%;
-  animation: float 12s ease-in-out infinite;
 }
 
-.right .face {
+/* Карт солигдохдоо ирмэгээрээ эргэнэ */
+.out {
+  animation: flipOut 0.35s ease-in both;
+}
+
+.in {
+  animation: flipIn 0.45s 0.35s ease-out both;
+}
+
+.next {
+  visibility: hidden;
+}
+
+@keyframes flipOut {
+  to {
+    transform: rotateY(90deg);
+    visibility: hidden;
+  }
+}
+
+@keyframes flipIn {
+  from {
+    transform: rotateY(-90deg);
+    visibility: hidden;
+  }
+}
+
+.right .float {
   animation-duration: 10s;
   animation-delay: 0.2s;
 }
