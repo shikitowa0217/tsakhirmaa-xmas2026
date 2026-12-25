@@ -10,6 +10,7 @@
 import logging
 import secrets
 from datetime import timedelta
+from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
 from django.db import transaction
@@ -48,6 +49,11 @@ def _callback_url(token: str) -> str:
     return f"{settings.SITE_URL}/{settings.URL_PREFIX}api/payments/qpay/callback/{token}/"
 
 
+def surcharge_for(amount: int) -> int:
+    """Захиалгын дүн дээр нэмэх QPay нэмэгдэл, бүхэл төгрөг рүү дээш тоймлоно."""
+    return int((amount * settings.QPAY_SURCHARGE_PERCENT / 100).to_integral_value(ROUND_CEILING))
+
+
 @transaction.atomic
 def open_invoice(user, payment_code: str) -> QPayInvoice:
     """Төлөгдөөгүй захиалгын нээлттэй нэхэмжлэх. Мөрийг түгжсэн тул давхар хүсэлт хоёр нэхэмжлэх үүсгэхгүй."""
@@ -63,16 +69,18 @@ def open_invoice(user, payment_code: str) -> QPayInvoice:
     # sender_invoice_no QPay дээр давтагдах ёсгүй — оролдлого бүрт шинэ дугаар.
     number = order.payment_code + random_code(INVOICE_SUFFIX_LENGTH)
     token = secrets.token_urlsafe(32)
+    surcharge = surcharge_for(order.amount_due)
+    total = order.amount_due + surcharge
     try:
         created = qpay.create_invoice(
             number=number, receiver_code=str(user.pk), description=f"Tasalbar {order.payment_code}",
-            amount=order.amount_due, callback_url=_callback_url(token),
+            amount=total, callback_url=_callback_url(token),
         )
     except qpay.QPayError as e:
         log.error("QPay нэхэмжлэх үүсгэж чадсангүй: order=%s %s", order.payment_code, e)
         raise QPayUnavailable("QPay түр ажиллахгүй байна. Дансаар шилжүүлэх эсвэл дараа дахин оролдоно уу.") from e
     return QPayInvoice.objects.create(
-        ticket_order=order, number=number, callback_token=token, amount=order.amount_due,
+        ticket_order=order, number=number, callback_token=token, amount=total, surcharge=surcharge,
         invoice_id=created.invoice_id, qr_text=created.qr_text, qr_image=created.qr_image,
         short_url=created.short_url, bank_links=created.bank_links,
     )
@@ -157,7 +165,10 @@ def record_payment(invoice: QPayInvoice, info: qpay.PaymentInfo) -> QPayTransact
     order = TicketOrder.objects.select_for_update().get(pk=invoice.ticket_order_id)
     txn, created = QPayTransaction.objects.get_or_create(
         payment_id=info.payment_id,
-        defaults={"invoice": invoice, "amount": info.amount, "fee": info.fee, "paid_at": info.paid_at},
+        defaults={
+            "invoice": invoice, "amount": info.amount, "fee": info.fee, "paid_at": info.paid_at,
+            "surcharge": _surcharge_in(invoice, info.amount),
+        },
     )
     if not created:
         return txn
@@ -170,6 +181,12 @@ def record_payment(invoice: QPayInvoice, info: qpay.PaymentInfo) -> QPayTransact
         return txn
     allocate_transaction(txn, order)
     return txn
+
+
+def _surcharge_in(invoice: QPayInvoice, paid: Decimal) -> Decimal:
+    """Төлсөн дүнгийн нэмэгдэлд ногдох хэсэг. Дутуу төлсөн бол эхлээд захиалгын дүнг хаана."""
+    over_order_amount = paid - (invoice.amount - invoice.surcharge)
+    return min(invoice.surcharge, max(Decimal(0), over_order_amount))
 
 
 def _problem_with(order: TicketOrder, txn: QPayTransaction) -> str:
@@ -186,7 +203,7 @@ def _problem_with(order: TicketOrder, txn: QPayTransaction) -> str:
 def allocate_transaction(txn: QPayTransaction, order: TicketOrder, user=None) -> Payment:
     """Гүйлгээг захиалгын төлбөр болгож, дүн хүрвэл тасалбар үүсгэнэ."""
     payment = Payment.objects.create(
-        qpay_transaction=txn, kind=Payment.Kind.TICKET, ticket_order=order, amount=txn.amount,
+        qpay_transaction=txn, kind=Payment.Kind.TICKET, ticket_order=order, amount=txn.order_amount,
         method=Payment.Method.QPAY, created_by=user,
     )
     txn.needs_review, txn.review_note = False, settle_order(order)[:300]

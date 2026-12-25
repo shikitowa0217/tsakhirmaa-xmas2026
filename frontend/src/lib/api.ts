@@ -256,7 +256,9 @@ export type TicketOrder = {
 
 /** QPay нэхэмжлэх: QR зураг (base64 PNG), банкны аппуудын холбоос */
 export type QPayInvoice = {
+  /** Төлөх нийт дүн, surcharge орсон */
   amount: string;
+  surcharge: string;
   qr_image: string;
   short_url: string;
   bank_links: { name: string; description: string; logo: string; link: string }[];

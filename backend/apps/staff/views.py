@@ -563,9 +563,15 @@ def _net_income(kind: str) -> dict:
 
 
 def _qpay_fees() -> dict:
-    """QPay шимтгэлээ хасаад дансанд шилжүүлдэг тул хуулгад зарлага болж гардаггүй — тусад нь тооцно."""
-    fees = QPayTransaction.objects.filter(payment__isnull=False, fee__gt=0).aggregate(total=Sum("fee"), count=Count("id"))
-    return {"total": int(fees["total"] or 0), "count": fees["count"]}
+    """Манай талаас гарсан QPay шимтгэл: QPay-ийн суутгалаас хэрэглэгчийн төлсөн нэмэгдлийг хассан зөрүү.
+
+    QPay шимтгэлээ хасаад дансанд шилжүүлдэг тул хуулгад зарлага болж гардаггүй — тусад нь тооцно.
+    Нэмэгдэл нь суутгалаас их бол сөрөг гарна (тэр хэмжээгээр цэвэр дүн нэмэгдэнэ).
+    """
+    totals = QPayTransaction.objects.filter(payment__isnull=False).aggregate(
+        fee=Sum("fee"), surcharge=Sum("surcharge"), count=Count("id"),
+    )
+    return {"total": int((totals["fee"] or 0) - (totals["surcharge"] or 0)), "count": totals["count"]}
 
 
 class FinanceView(APIView):
@@ -601,7 +607,7 @@ class FinanceView(APIView):
         ]
         qpay_fees = _qpay_fees()
         if qpay_fees["count"]:
-            expense.append({"key": "qpay_fee", "label": "QPay шимтгэл", **qpay_fees})
+            expense.append({"key": "qpay_fee", "label": "QPay шимтгэл (хэрэглэгчийн төлснийг хассан)", **qpay_fees})
         income_total = sum(i["total"] for i in income)
         expense_total = sum(e["total"] for e in expense)
         return Response({

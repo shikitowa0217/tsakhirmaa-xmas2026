@@ -17,7 +17,7 @@ class QPayInvoiceThrottle(UserRateThrottle):
 class QPayInvoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = QPayInvoice
-        fields = ["amount", "qr_image", "short_url", "bank_links"]
+        fields = ["amount", "surcharge", "qr_image", "short_url", "bank_links"]
 
 
 class QPayInvoiceView(APIView):

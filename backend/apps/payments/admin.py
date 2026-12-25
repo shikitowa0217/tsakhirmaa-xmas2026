@@ -340,10 +340,10 @@ class _QPayAdmin(_ReadOnlyAdmin):
 
 @admin.register(QPayInvoice)
 class QPayInvoiceAdmin(_QPayAdmin):
-    list_display = ["number", "ticket_order", "amount", "status", "created_at", "check_due_at", "check_attempts"]
+    list_display = ["number", "ticket_order", "amount", "surcharge", "status", "created_at", "check_due_at", "check_attempts"]
     list_filter = ["status"]
     search_fields = ["number", "ticket_order__payment_code", "invoice_id"]
-    fields = readonly_fields = ["number", "ticket_order", "invoice_id", "amount", "status", "created_at",
+    fields = readonly_fields = ["number", "ticket_order", "invoice_id", "amount", "surcharge", "status", "created_at",
                                 "check_due_at", "check_attempts", "cancel_due_at", "cancel_attempts"]
     actions = ["check_payment"]
 
@@ -356,7 +356,7 @@ class QPayInvoiceAdmin(_QPayAdmin):
 
 @admin.register(QPayTransaction)
 class QPayTransactionAdmin(_QPayAdmin):
-    list_display = ["paid_at", "invoice", "amount", "fee", "needs_review", "review_note", "settlement"]
+    list_display = ["paid_at", "invoice", "amount", "surcharge", "fee", "needs_review", "review_note", "settlement"]
     list_filter = ["needs_review"]
     search_fields = ["payment_id", "invoice__number", "invoice__ticket_order__payment_code"]
     actions = ["attach_to_order", "mark_resolved"]

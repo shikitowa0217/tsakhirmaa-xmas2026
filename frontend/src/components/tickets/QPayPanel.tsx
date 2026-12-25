@@ -68,8 +68,13 @@ export default function QPayPanel({ order, onSettled }: { order: TicketOrder; on
     <div className={t.panel}>
       <div className={t.head}>
         <strong>{tr("QPay-ээр төлөх", "Pay with QPay")}</strong>
-        <span className={t.amount}>{money(order.amount_due)}</span>
+        {invoice && <span className={t.amount}>{money(invoice.amount)}</span>}
       </div>
+      {invoice && Number(invoice.surcharge) > 0 && (
+        <p className={t.hint}>
+          {tr("Тасалбар", "Ticket")} {money(order.amount_due)} + {tr("QPay шимтгэл", "QPay fee")} {money(invoice.surcharge)}
+        </p>
+      )}
 
       {error && (
         <>

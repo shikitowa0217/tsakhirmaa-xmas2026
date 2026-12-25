@@ -16,7 +16,9 @@ from apps.accounts.models import User
 from apps.events.models import Event
 from apps.payments import qpay
 from apps.payments.models import BankTransaction, Payment, QPayInvoice, QPayTransaction
-from apps.payments.qpay_services import MAX_ATTEMPTS, attach_reviewed, process_cancellations, process_checks
+from apps.payments.qpay_services import (
+    MAX_ATTEMPTS, attach_reviewed, process_cancellations, process_checks, surcharge_for,
+)
 from apps.payments.services import create_refund, import_statement
 from apps.payments.statement_parser import parse_statement
 from apps.tickets.models import Ticket, TicketType
@@ -57,7 +59,7 @@ class FakeQPay:
             return self.payments[path.rsplit("/", 1)[1]]
         return {}
 
-    def pay(self, invoice, payment_id="p1", amount="30000.00", fee="300.00", status="PAID", at=None):
+    def pay(self, invoice, payment_id="p1", amount="30300.00", fee="303.00", status="PAID", at=None):
         self.payments[payment_id] = {
             "payment_id": payment_id, "payment_status": status, "payment_amount": amount, "payment_fee": fee,
             "payment_currency": "MNT", "payment_date": (at or timezone.now()).isoformat(), "object_id": invoice.invoice_id,
@@ -119,7 +121,7 @@ class QPayFlowTests(TestCase):
     def test_invoice_request_matches_documented_fields(self):
         invoice = self.open_invoice()
         body = next(c[2] for c in self.qpay.calls if c[1] == "/v2/invoice")
-        self.assertEqual((body["invoice_code"], body["amount"]), ("TEST_INVOICE", 30000))
+        self.assertEqual((body["invoice_code"], body["amount"]), ("TEST_INVOICE", 30300))
         self.assertTrue(body["sender_invoice_no"].isalnum())
         self.assertTrue(body["callback_url"].endswith(f"/payments/qpay/callback/{invoice.callback_token}/"))
         self.assertLessEqual(len(body["callback_url"]), 255)
@@ -160,6 +162,20 @@ class QPayFlowTests(TestCase):
     def test_underpayment_does_not_issue_ticket(self):
         self.pay(self.open_invoice(), amount="100.00", fee="0")
         self.assertEqual(self.order.status, "pending")
+
+    def test_surcharge_is_shown_and_not_treated_as_overpayment(self):
+        invoice = self.open_invoice()
+        r = self.client.post(f"{API}/payments/qpay/orders/{self.order.payment_code}/").json()
+        self.assertEqual((r["amount"], r["surcharge"]), ("30300.00", "300.00"))
+        self.pay(invoice)
+        self.assertEqual((self.order.paid_amount, QPayTransaction.objects.get().review_note), (30000, ""))
+
+    def test_surcharge_rounds_up_to_whole_tugrik(self):
+        self.assertEqual([surcharge_for(a) for a in (10, 100, 25050)], [1, 1, 251])
+
+    @override_settings(QPAY_SURCHARGE_PERCENT=Decimal(0))
+    def test_surcharge_can_be_turned_off(self):
+        self.assertEqual(self.open_invoice().amount, 30000)
 
     def test_unknown_callback_token_is_404(self):
         self.assertEqual(APIClient().post(f"{API}/payments/qpay/callback/nope/").status_code, 404)
@@ -223,7 +239,7 @@ class QPayFlowTests(TestCase):
     # ---------- банкны хуулга, санхүү ----------
     def test_bank_settlement_is_not_counted_twice(self):
         self.pay(self.open_invoice())
-        txn = self.import_income(29700, f"QPAY {self.order.payment_code}")
+        txn = self.import_income(29997, f"QPAY {self.order.payment_code}")
         self.assertEqual((txn.status, txn.qpay_transaction.payment_id), ("ignored", "p1"))
         self.assertEqual(self.order.paid_amount, 30000)
 
@@ -236,9 +252,9 @@ class QPayFlowTests(TestCase):
         staff = APIClient()
         staff.force_authenticate(User.objects.create_user("s@gmail.com", "99110009", "Str0ng-pass!", is_staff=True))
         finance = staff.get(f"{API}/admin/finance/").json()
-        self.assertEqual((finance["income_total"], finance["expense_total"]), (30000, 300))
+        self.assertEqual((finance["income_total"], finance["expense_total"]), (30000, 3))
         dashboard = staff.get(f"{API}/admin/dashboard/").json()
-        self.assertEqual((dashboard["series"][-1]["ticket"], dashboard["expenses"]["total"]), (30000, 300))
+        self.assertEqual((dashboard["series"][-1]["ticket"], dashboard["expenses"]["total"]), (30000, 3))
         payment = staff.get(f"{API}/admin/orders/").json()["results"][0]["payments"][0]
         self.assertEqual((payment["method"], payment["amount"]), ("QPay", 30000))
 

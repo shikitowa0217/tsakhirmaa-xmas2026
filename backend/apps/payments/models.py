@@ -99,7 +99,8 @@ class QPayInvoice(models.Model):
     invoice_id = models.TextField("QPay invoice ID", unique=True)
     # Callback хаягийн таамаглах боломжгүй хэсэг.
     callback_token = models.CharField(max_length=64, unique=True, editable=False)
-    amount = models.DecimalField("Дүн", max_digits=16, decimal_places=2)
+    amount = models.DecimalField("Нийт дүн", max_digits=16, decimal_places=2)
+    surcharge = models.DecimalField("Үүнээс QPay нэмэгдэл", max_digits=16, decimal_places=2, default=0)
     qr_text = models.TextField(blank=True)
     qr_image = models.TextField("QR зураг (base64)")
     short_url = models.TextField(blank=True)
@@ -128,6 +129,7 @@ class QPayTransaction(models.Model):
     payment_id = models.TextField("QPay payment ID", unique=True)
     amount = models.DecimalField("Төлсөн дүн", max_digits=16, decimal_places=2)
     fee = models.DecimalField("Шимтгэл", max_digits=16, decimal_places=2, default=0)
+    surcharge = models.DecimalField("Үүнээс QPay нэмэгдэл", max_digits=16, decimal_places=2, default=0)
     paid_at = models.DateTimeField("Төлсөн огноо")
     needs_review = models.BooleanField("Шалгах шаардлагатай", default=False)
     review_note = models.CharField("Тэмдэглэл", max_length=300, blank=True)
@@ -144,7 +146,13 @@ class QPayTransaction(models.Model):
 
     @property
     def net_amount(self):
+        """Дансанд орж ирэх дүн."""
         return self.amount - self.fee
+
+    @property
+    def order_amount(self):
+        """Захиалгын төлбөрт тооцогдох дүн (нэмэгдлийг хассан)."""
+        return self.amount - self.surcharge
 
     def __str__(self):
         return f"{self.invoice.number} {self.amount:,.0f}₮"
