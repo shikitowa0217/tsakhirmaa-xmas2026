@@ -242,21 +242,6 @@ UptimeRobot, Better Stack (үнэгүй) зэрэгт энэ URL-ийг 1-5 ми
 `./deploy/scripts/deploy.sh`. 500 алдаа, worker-ийн алдаа, OTP/тасалбарын имэйл эцэслэн бүтэлгүйтсэн тохиолдол очно.
 Нууц үг, OTP код, хүсэлтийн бие, IP Sentry-д илгээгдэхгүй (`config/settings.py`).
 
-## 8в. Claude холбох (MCP)
-
-Супер админ өөрийн Claude-аас захиалга, бүртгэл, төлбөр, сайтын агуулгыг харж, өөрчилж болно.
-Хаяг: `https://tsahirmaa-haru.com/xmas2026/api/mcp`
-
-- **claude.ai / апп:** Settings → Connectors → Add custom connector → дээрх хаяг → Connect.
-- **Claude Code:** `claude mcp add --transport http tsakhirmaa https://tsahirmaa-haru.com/xmas2026/api/mcp`, дараа нь `/mcp` → Authenticate.
-
-Нээгдэх хуудсанд супер админы имэйл/утас, нууц үгээ оруулна. `behind-proxy` горимд эхлээд host nginx-ийн snippet-ийг
-шинэчилнэ (§6-ийн `sudo cp ...`).
-
-- **Салгах:** Django admin → «Claude холболтууд» → мөрийг устгана. Нууц үгээ солиход ч бүх холболт салдаг.
-- **Түүх:** Django admin → «Claude-ийн үйлдлүүд» — өөрчлөлт бүр (хэн, юуг, ямар утгаар, үр дүн). Уншсаныг тэмдэглэхгүй.
-- Банкны хуулга (.xlsx) импортлохыг админ хуудаснаас хийнэ, MCP-д байхгүй.
-
 ## 9. Асуудал гарвал
 
 | Шинж тэмдэг | Шалгах |

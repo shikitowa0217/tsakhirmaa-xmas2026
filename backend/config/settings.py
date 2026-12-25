@@ -44,7 +44,6 @@ INSTALLED_APPS = [
     "apps.tickets",
     "apps.payments",
     "apps.staff",
-    "apps.mcp",
 ]
 
 MIDDLEWARE = [

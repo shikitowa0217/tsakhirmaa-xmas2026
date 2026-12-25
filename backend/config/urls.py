@@ -16,7 +16,6 @@ urlpatterns = [
     path(f"{p}api/admin/", include("apps.staff.urls")),
     path(f"{p}api/event/", CurrentEventView.as_view()),
     path(f"{p}api/event/version/", ContentVersionView.as_view()),
-    path("", include("apps.mcp.urls")),
     path(f"{p}api/health/", HealthView.as_view()),
     path(f"{p}api/auth/", include("apps.accounts.urls")),
     path(f"{p}api/tickets/", include("apps.tickets.urls")),

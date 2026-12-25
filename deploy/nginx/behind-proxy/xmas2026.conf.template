@@ -56,11 +56,6 @@ server {
         proxy_send_timeout 300s;
     }
 
-    # Claude (MCP) холбогдохдоо OAuth тохиргоог домэйны үндсээс хайдаг (backend/apps/mcp).
-    location /.well-known/oauth- {
-        proxy_pass http://backend:8000;
-    }
-
     # Backend → frontend cache цэвэрлэх дохио (apps/events/live.py) зөвхөн Docker сүлжээгээр. Гаднаас хаана.
     location /xmas2026/internal/ {
         return 404;
