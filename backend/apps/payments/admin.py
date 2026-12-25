@@ -341,10 +341,10 @@ class _QPayAdmin(_ReadOnlyAdmin):
 
 @admin.register(QPayInvoice)
 class QPayInvoiceAdmin(_QPayAdmin):
-    list_display = ["number", "ticket_order", "amount", "surcharge", "status", "created_at", "check_due_at", "check_attempts"]
+    list_display = ["number", "ticket_order", "contest_registration", "amount", "surcharge", "status", "created_at", "check_due_at"]
     list_filter = ["status"]
-    search_fields = ["number", "ticket_order__payment_code", "invoice_id"]
-    fields = readonly_fields = ["number", "ticket_order", "invoice_id", "amount", "surcharge", "status", "created_at",
+    search_fields = ["number", "ticket_order__payment_code", "contest_registration__payment_code", "invoice_id"]
+    fields = readonly_fields = ["number", "ticket_order", "contest_registration", "invoice_id", "amount", "surcharge", "status", "created_at",
                                 "check_due_at", "check_attempts", "cancel_due_at", "cancel_attempts"]
     actions = ["check_payment"]
 
@@ -359,10 +359,11 @@ class QPayInvoiceAdmin(_QPayAdmin):
 class QPayTransactionAdmin(_QPayAdmin):
     list_display = ["paid_at", "invoice", "amount", "surcharge", "fee", "needs_review", "review_note", "settlement"]
     list_filter = ["needs_review"]
-    search_fields = ["payment_id", "invoice__number", "invoice__ticket_order__payment_code"]
+    search_fields = ["payment_id", "invoice__number", "invoice__ticket_order__payment_code",
+                     "invoice__contest_registration__payment_code"]
     actions = ["attach_to_order", "mark_resolved"]
 
-    @admin.action(description="Захиалгад нь тооцох (цуцлагдсан бол эхлээд сэргээнэ)", permissions=["manage"])
+    @admin.action(description="Захиалга, бүртгэлд нь тооцох (цуцлагдсан бол эхлээд сэргээнэ)", permissions=["manage"])
     def attach_to_order(self, request, queryset):
         for txn in queryset:
             try:

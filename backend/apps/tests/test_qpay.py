@@ -13,6 +13,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
+from apps.contest.models import Contest, ContestRegistration
 from apps.events.models import Event
 from apps.payments import qpay
 from apps.payments.models import BankTransaction, Payment, QPayInvoice, QPayTransaction
@@ -70,7 +71,9 @@ class FakeQPay:
 
 
 @override_settings(**QPAY)
-class QPayFlowTests(TestCase):
+class QPayTestCase(TestCase):
+    """Хуурамч QPay, хэрэглэгч, хуулга импортлох туслахууд."""
+
     def setUp(self):
         self.qpay = FakeQPay()
         patcher = patch.object(qpay, "_send", self.qpay)
@@ -78,30 +81,14 @@ class QPayFlowTests(TestCase):
         self.addCleanup(patcher.stop)
         qpay.forget_token()
         self.addCleanup(qpay.forget_token)
-        self.ticket_type = TicketType.objects.create(
-            event=Event.objects.get(slug="xmas2026"), name="Энгийн", price=30000, sales_limit=5,
-            sales_end=timezone.now() + timedelta(days=5),
-        )
         self.user = User.objects.create_user("buyer@gmail.com", "99110001", "Str0ng-pass!")
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.order = create_order(ticket_type_id=self.ticket_type.id, quantity=1, user=self.user)
 
     # ---------- туслах ----------
-    def open_invoice(self):
-        r = self.client.post(f"{API}/payments/qpay/orders/{self.order.payment_code}/")
-        self.assertEqual(r.status_code, 200, r.content)
-        return QPayInvoice.objects.latest("id")
-
     def callback(self, invoice):
         r = APIClient().post(f"{API}/payments/qpay/callback/{invoice.callback_token}/", {}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
-
-    def pay(self, invoice, **payment):
-        self.qpay.pay(invoice, **payment)
-        self.callback(invoice)
-        process_checks()
-        self.order.refresh_from_db()
 
     def import_income(self, amount, description):
         now = timezone.localtime()
@@ -116,6 +103,27 @@ class QPayFlowTests(TestCase):
         staff = APIClient()
         staff.force_authenticate(User.objects.create_user("s@gmail.com", "99110009", "Str0ng-pass!", is_staff=True))
         return staff
+
+
+class QPayFlowTests(QPayTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ticket_type = TicketType.objects.create(
+            event=Event.objects.get(slug="xmas2026"), name="Энгийн", price=30000, sales_limit=5,
+            sales_end=timezone.now() + timedelta(days=5),
+        )
+        self.order = create_order(ticket_type_id=self.ticket_type.id, quantity=1, user=self.user)
+
+    def open_invoice(self):
+        r = self.client.post(f"{API}/payments/qpay/orders/{self.order.payment_code}/")
+        self.assertEqual(r.status_code, 200, r.content)
+        return QPayInvoice.objects.latest("id")
+
+    def pay(self, invoice, **payment):
+        self.qpay.pay(invoice, **payment)
+        self.callback(invoice)
+        process_checks()
+        self.order.refresh_from_db()
 
     # ---------- нэхэмжлэх ----------
     def test_invoice_is_created_once_and_reused(self):
@@ -324,6 +332,83 @@ class QPayFlowTests(TestCase):
         ticket = Ticket.objects.get(order=self.order)
         self.assertEqual((self.order.status, ticket.status, ticket.email_sent_at), ("paid", Ticket.Status.ACTIVE, None))
         self.assertEqual(check_in(ticket.qr_token).status, Ticket.Status.USED)
+
+
+class OptcgQPayTests(QPayTestCase):
+    """OPTCG тэмцээний хураамжийг QPay-ээр төлөх."""
+
+    MINE = f"{API}/optcg/registration/"
+
+    def setUp(self):
+        super().setUp()
+        Contest.objects.filter(slug="optcg").update(registration_open=True, max_teams=5, fee=25000)
+        body = {"team_name": "Луффи", "contact_email": "p@gmail.com", "contact_phone": "99110001"}
+        self.assertTrue(self.client.post(self.MINE, body, format="json").json()["qpay"])
+        self.reg = ContestRegistration.objects.get(contest__slug="optcg")
+
+    def open_invoice(self):
+        r = self.client.post(f"{API}/payments/qpay/orders/{self.reg.payment_code}/")
+        self.assertEqual(r.status_code, 200, r.content)
+        return self.reg.qpay_invoices.latest("id")
+
+    def pay(self, invoice, amount="25250.00", fee="252.50", **payment):
+        self.qpay.pay(invoice, amount=amount, fee=fee, **payment)
+        self.callback(invoice)
+        process_checks()
+        self.reg = ContestRegistration.objects.get(pk=self.reg.pk)
+
+    def test_paid_fee_confirms_registration(self):
+        invoice = self.open_invoice()
+        self.assertEqual((invoice.amount, invoice.surcharge), (25250, 250))
+        self.pay(invoice)
+        self.assertEqual((self.reg.status, self.reg.paid_amount), ("paid", 25000))
+        self.assertEqual(Payment.objects.get().kind, Payment.Kind.CONTEST)
+        data = self.client.get(self.MINE).json()["registration"]
+        self.assertEqual((data["status"], data["qpay"]), ("paid", False))
+
+    def test_only_owner_can_open_invoice(self):
+        stranger = APIClient()
+        stranger.force_authenticate(User.objects.create_user("x@gmail.com", "99110002", "Str0ng-pass!"))
+        self.assertEqual(stranger.post(f"{API}/payments/qpay/orders/{self.reg.payment_code}/").status_code, 400)
+
+    def test_rest_of_partly_paid_fee_gets_new_invoice(self):
+        old = self.open_invoice()
+        self.import_income(10000, self.reg.payment_code)
+        new = self.open_invoice()
+        self.assertEqual((new.amount, new.surcharge), (15150, 150))
+        process_cancellations()
+        old.refresh_from_db()
+        self.assertEqual(old.status, QPayInvoice.Status.CANCELLED)
+        self.pay(new, amount="15150.00", fee="151.50")
+        self.assertEqual((self.reg.status, self.reg.paid_amount), ("paid", 25000))
+
+    def test_paying_old_invoice_after_partial_transfer_waits_for_admin(self):
+        old = self.open_invoice()
+        self.import_income(10000, self.reg.payment_code)
+        self.pay(old)
+        self.assertEqual((self.reg.status, QPayTransaction.objects.get().needs_review), ("pending", True))
+
+    def test_payment_for_cancelled_registration_waits_for_admin(self):
+        invoice = self.open_invoice()
+        ContestRegistration.objects.update(status="cancelled")
+        self.pay(invoice)
+        self.assertEqual((self.reg.status, QPayTransaction.objects.get().needs_review), ("cancelled", True))
+
+    def test_cancelled_registration_closes_only_its_invoice(self):
+        invoice = self.open_invoice()
+        process_cancellations()
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, QPayInvoice.Status.OPEN)
+        ContestRegistration.objects.update(status="cancelled")
+        process_cancellations()
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, QPayInvoice.Status.CANCELLED)
+
+    def test_statement_row_settles_fee_payment(self):
+        invoice = self.open_invoice()
+        self.pay(invoice)
+        txn = self.import_income(24997.5, f"qpay 689349324036269, {invoice.number}, CHARGE: 252.50 ₮")
+        self.assertEqual((txn.status, txn.withheld_fee, txn.qpay_transaction.invoice), ("qpay", Decimal("252.50"), invoice))
 
 
 @override_settings(**QPAY)

@@ -224,7 +224,7 @@ export default function FinancePage() {
                   onClick={() => pick("in", "qpay")}
                 >
                   <span>
-                    QPay тасалбар <span className={a.muted}>({f.qpay_deposits.count})</span>
+                    QPay төлбөр <span className={a.muted}>({f.qpay_deposits.count})</span>
                     <span className={a.muted} style={{ display: "block", fontSize: "0.8rem" }}>
                       Орсон дүн + шимтгэл. Дээрх орлогод аль хэдийн тооцсон.
                     </span>
@@ -325,7 +325,7 @@ export default function FinancePage() {
                 </option>
               ))}
               <option value="unclassified">Ангилаагүй</option>
-              <option value="qpay">QPay тасалбар</option>
+              <option value="qpay">QPay төлбөр</option>
               <option value="excluded">Хамааралгүй</option>
             </select>
           )}
@@ -756,7 +756,7 @@ function TxnRow({
                   {c.label}
                 </option>
               ))}
-              <option value="qpay">QPay тасалбар</option>
+              <option value="qpay">QPay төлбөр</option>
               <option value="excluded">Хамааралгүй</option>
             </select>
             {unclassified && (

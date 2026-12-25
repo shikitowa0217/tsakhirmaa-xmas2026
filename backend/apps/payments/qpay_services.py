@@ -1,10 +1,10 @@
-"""Тасалбарын захиалгыг QPay-ээр төлөх урсгал.
+"""Тасалбарын захиалга, тэмцээний бүртгэлийг (доор «зорилт», target) QPay-ээр төлөх урсгал.
 
 1. open_invoice — хэрэглэгч төлбөрийн хэсгийг нээхэд QPay нэхэмжлэх үүсгэнэ (байвал дахин ашиглана).
 2. request_check — QPay callback илгээмэгц нэхэмжлэхийг шалгах дараалалд оруулна. Callback гарын үсэггүй тул
    агуулгад нь итгэхгүй: зөвхөн «шалгах цаг боллоо» гэсэн дохио.
-3. process_checks (worker) — QPay-ээс гүйлгээг асууж, батлагдвал захиалгыг төлөгдсөн болгоно.
-4. process_cancellations (worker) — захиалга нь цуцлагдсан/өөр замаар төлөгдсөн нэхэмжлэхийг QPay дээр хаана.
+3. process_checks (worker) — QPay-ээс гүйлгээг асууж, батлагдвал зорилтыг төлөгдсөн болгоно.
+4. process_cancellations (worker) — зорилт нь цуцлагдсан/өөр замаар төлөгдсөн нэхэмжлэхийг QPay дээр хаана.
 """
 
 import logging
@@ -14,14 +14,20 @@ from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.codes import random_code
-from apps.tickets.models import OrderStatus, TicketOrder
+from apps.contest.models import ContestRegistration
+from apps.tickets.models import TicketOrder
 
 from . import qpay
 from .models import Payment, QPayInvoice, QPayTransaction
-from .services import restore_expired_order, settle_order
+from .services import find_target, locked_target, restore_expired_order, settle, target_fields
+
+Target = TicketOrder | ContestRegistration
+# Захиалга, бүртгэлийн төлөвийн утга ижил (OrderStatus, contest.PaymentStatus).
+PENDING, PAID, CANCELLED = "pending", "paid", "cancelled"
 
 log = logging.getLogger(__name__)
 
@@ -32,17 +38,20 @@ INVOICE_SUFFIX_LENGTH = 4
 
 
 class QPayUnavailable(Exception):
-    """Энэ захиалгыг QPay-ээр төлөх боломжгүй. Текст нь хэрэглэгчид харагдана."""
+    """Энэ төлбөрийг QPay-ээр төлөх боломжгүй. Текст нь хэрэглэгчид харагдана."""
 
 
-def is_payable(order: TicketOrder) -> bool:
-    return (
-        qpay.is_configured()
-        and order.status == OrderStatus.PENDING
-        and order.expires_at > timezone.now()
-        and order.amount_due >= qpay.MIN_AMOUNT
-        and order.paid_amount == 0
-    )
+def _remaining(target: Target) -> int:
+    return target.amount_due - target.paid_amount
+
+
+def is_payable(target: Target) -> bool:
+    if not qpay.is_configured() or target.status != PENDING or _remaining(target) < qpay.MIN_AMOUNT:
+        return False
+    if isinstance(target, TicketOrder):
+        # Тасалбарыг бүтэн дүнгээр нь төлнө. Тэмцээний хураамжийн үлдэгдлийг л төлж болно.
+        return target.expires_at > timezone.now() and target.paid_amount == 0
+    return True
 
 
 def _callback_url(token: str) -> str:
@@ -56,31 +65,40 @@ def surcharge_for(amount: int) -> int:
 
 @transaction.atomic
 def open_invoice(user, payment_code: str) -> QPayInvoice:
-    """Төлөгдөөгүй захиалгын нээлттэй нэхэмжлэх. Мөрийг түгжсэн тул давхар хүсэлт хоёр нэхэмжлэх үүсгэхгүй."""
-    order = TicketOrder.objects.select_for_update().filter(user=user, payment_code=payment_code.upper()).first()
-    if order is None:
+    """Төлөгдөөгүй зорилтын нээлттэй нэхэмжлэх. find_target мөрийг түгждэг тул давхар хүсэлт хоёрыг үүсгэхгүй."""
+    target = find_target(payment_code.upper())
+    if target is None or target.user_id != user.pk:
         raise QPayUnavailable("Захиалга олдсонгүй.")
-    if not is_payable(order):
-        raise QPayUnavailable("Энэ захиалгыг QPay-ээр төлөх боломжгүй.")
-    existing = order.qpay_invoices.filter(status=QPayInvoice.Status.OPEN).first()
+    if not is_payable(target):
+        raise QPayUnavailable("Энэ төлбөрийг QPay-ээр төлөх боломжгүй.")
+    due = _remaining(target)
+    surcharge = surcharge_for(due)
+    still_open = target.qpay_invoices.filter(status=QPayInvoice.Status.OPEN)
+    existing = still_open.filter(amount=due + surcharge).first()
     if existing is not None:
         return existing
+    # Үлдэгдэл өөрчлөгдсөн (хэсэгчлэн дансаар төлсөн г.м.) бол хуучин дүнтэй QR-ыг QPay дээр хаана.
+    still_open.filter(cancel_due_at__isnull=True).update(cancel_due_at=timezone.now())
+    return _create_invoice(target, due + surcharge, surcharge)
 
+
+def _create_invoice(target: Target, total: int, surcharge: int) -> QPayInvoice:
     # sender_invoice_no QPay дээр давтагдах ёсгүй — оролдлого бүрт шинэ дугаар.
-    number = order.payment_code + random_code(INVOICE_SUFFIX_LENGTH)
+    number = target.payment_code + random_code(INVOICE_SUFFIX_LENGTH)
     token = secrets.token_urlsafe(32)
-    surcharge = surcharge_for(order.amount_due)
-    total = order.amount_due + surcharge
+    fields = target_fields(target)
+    label = "Tasalbar" if fields["kind"] == Payment.Kind.TICKET else "Temtseen"
     try:
         created = qpay.create_invoice(
-            number=number, receiver_code=str(user.pk), description=f"Tasalbar {order.payment_code}",
+            number=number, receiver_code=str(target.user_id), description=f"{label} {target.payment_code}",
             amount=total, callback_url=_callback_url(token),
         )
     except qpay.QPayError as e:
-        log.error("QPay нэхэмжлэх үүсгэж чадсангүй: order=%s %s", order.payment_code, e)
+        log.error("QPay нэхэмжлэх үүсгэж чадсангүй: code=%s %s", target.payment_code, e)
         raise QPayUnavailable("QPay түр ажиллахгүй байна. Дансаар шилжүүлэх эсвэл дараа дахин оролдоно уу.") from e
     return QPayInvoice.objects.create(
-        ticket_order=order, number=number, callback_token=token, amount=total, surcharge=surcharge,
+        ticket_order=fields["ticket_order"], contest_registration=fields["contest_registration"],
+        number=number, callback_token=token, amount=total, surcharge=surcharge,
         invoice_id=created.invoice_id, qr_text=created.qr_text, qr_image=created.qr_image,
         short_url=created.short_url, bank_links=created.bank_links,
     )
@@ -104,12 +122,14 @@ def process_checks(limit: int = 5) -> int:
 
 
 def process_cancellations(limit: int = 5) -> int:
-    """Захиалга нь төлбөр хүлээхээ больсон нэхэмжлэхийг QPay дээр цуцална — хуучин QR-аар төлөхөөс сэргийлнэ."""
+    """Зорилт нь төлбөр хүлээхээ больсон нэхэмжлэхийг QPay дээр цуцална — хуучин QR-аар төлөхөөс сэргийлнэ."""
     if not qpay.is_configured():
         return 0
     QPayInvoice.objects.filter(
         status=QPayInvoice.Status.OPEN, cancel_due_at__isnull=True, cancel_attempts=0,
-    ).exclude(ticket_order__status=OrderStatus.PENDING).update(cancel_due_at=timezone.now())
+    ).exclude(
+        Q(ticket_order__status=PENDING) | Q(contest_registration__status=PENDING)
+    ).update(cancel_due_at=timezone.now())
     return sum(_process_next("cancel", _cancel) for _ in range(limit))
 
 
@@ -162,7 +182,7 @@ def _cancel(invoice: QPayInvoice) -> bool:
 @transaction.atomic
 def record_payment(invoice: QPayInvoice, info: qpay.PaymentInfo) -> QPayTransaction:
     """QPay-ээр батлагдсан гүйлгээг бүртгэнэ. Нэг payment_id хэдэн ч удаа ирсэн нэг л удаа тооцогдоно."""
-    order = TicketOrder.objects.select_for_update().get(pk=invoice.ticket_order_id)
+    target = locked_target(invoice.target)
     txn, created = QPayTransaction.objects.get_or_create(
         payment_id=info.payment_id,
         defaults={
@@ -173,51 +193,50 @@ def record_payment(invoice: QPayInvoice, info: qpay.PaymentInfo) -> QPayTransact
     if not created:
         return txn
     QPayInvoice.objects.filter(pk=invoice.pk).update(status=QPayInvoice.Status.PAID)
-    problem = _problem_with(order, txn)
+    problem = _problem_with(target, txn)
     if problem:
         txn.needs_review, txn.review_note = True, problem[:300]
         txn.save(update_fields=["needs_review", "review_note"])
-        log.error("QPay төлбөрийг админ шалгах шаардлагатай: order=%s payment=%s", order.payment_code, txn.payment_id)
+        log.error("QPay төлбөрийг админ шалгах шаардлагатай: code=%s payment=%s", target.payment_code, txn.payment_id)
         return txn
-    allocate_transaction(txn, order)
+    allocate_transaction(txn, target)
     return txn
 
 
 def _surcharge_in(invoice: QPayInvoice, paid: Decimal) -> Decimal:
-    """Төлсөн дүнгийн нэмэгдэлд ногдох хэсэг. Дутуу төлсөн бол эхлээд захиалгын дүнг хаана."""
+    """Төлсөн дүнгийн нэмэгдэлд ногдох хэсэг. Дутуу төлсөн бол эхлээд үндсэн дүнг хаана."""
     over_order_amount = paid - (invoice.amount - invoice.surcharge)
     return min(invoice.surcharge, max(Decimal(0), over_order_amount))
 
 
-def _problem_with(order: TicketOrder, txn: QPayTransaction) -> str:
+def _problem_with(target: Target, txn: QPayTransaction) -> str:
     """Төлбөрийг автоматаар тооцож болохгүй шалтгаан ("" — болно). Хугацаандаа төлсөн захиалгыг сэргээнэ."""
-    if order.status == OrderStatus.PAID:
-        return f"{order.payment_code} аль хэдийн төлөгдсөн — давхар төлбөр байж болзошгүй."
-    if order.status == OrderStatus.CANCELLED:
-        return restore_expired_order(order, txn.paid_at)
-    if order.paid_amount > 0:
-        return f"{order.payment_code}-д банкны хуулгаар төлбөр орсон байна — нэг мөнгө хоёр тооцогдохоос сэргийлж шалгана уу."
+    if target.status == PAID:
+        return f"{target.payment_code} аль хэдийн төлөгдсөн — давхар төлбөр байж болзошгүй."
+    if target.status == CANCELLED:
+        return restore_expired_order(target, txn.paid_at)
+    if target.paid_amount > 0 and txn.order_amount > _remaining(target):
+        return f"{target.payment_code}-д банкны хуулгаар төлбөр орсон байна — нэг мөнгө хоёр тооцогдохоос сэргийлж шалгана уу."
     return ""
 
 
-def allocate_transaction(txn: QPayTransaction, order: TicketOrder, user=None) -> Payment:
-    """Гүйлгээг захиалгын төлбөр болгож, дүн хүрвэл тасалбар үүсгэнэ."""
+def allocate_transaction(txn: QPayTransaction, target: Target, user=None) -> Payment:
+    """Гүйлгээг зорилтын төлбөр болгож, дүн хүрвэл баталгаажуулна (тасалбар үүсгэнэ)."""
     payment = Payment.objects.create(
-        qpay_transaction=txn, kind=Payment.Kind.TICKET, ticket_order=order, amount=txn.order_amount,
-        method=Payment.Method.QPAY, created_by=user,
+        qpay_transaction=txn, amount=txn.order_amount, method=Payment.Method.QPAY, created_by=user, **target_fields(target),
     )
-    txn.needs_review, txn.review_note = False, settle_order(order)[:300]
+    txn.needs_review, txn.review_note = False, settle(target)[:300]
     txn.save(update_fields=["needs_review", "review_note"])
     return payment
 
 
 @transaction.atomic
 def attach_reviewed(txn: QPayTransaction, user) -> Payment:
-    """Админ шалгаад гүйлгээг захиалгад нь тооцно. Цуцлагдсан захиалгыг эхлээд сэргээсэн байх ёстой."""
+    """Админ шалгаад гүйлгээг зорилтод нь тооцно. Цуцлагдсан бол эхлээд сэргээсэн байх ёстой."""
     txn = QPayTransaction.objects.select_for_update().get(pk=txn.pk)
-    order = TicketOrder.objects.select_for_update().get(pk=txn.invoice.ticket_order_id)
+    target = locked_target(txn.invoice.target)
     if hasattr(txn, "payment"):
         raise ValueError(f"{txn.payment_id} аль хэдийн тооцогдсон.")
-    if order.status != OrderStatus.PENDING:
-        raise ValueError(f"{order.payment_code} «{order.get_status_display()}» төлөвтэй. Эхлээд захиалгыг сэргээнэ үү.")
-    return allocate_transaction(txn, order, user)
+    if target.status != PENDING:
+        raise ValueError(f"{target.payment_code} «{target.get_status_display()}» төлөвтэй. Эхлээд сэргээнэ үү.")
+    return allocate_transaction(txn, target, user)

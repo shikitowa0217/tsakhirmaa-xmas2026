@@ -36,8 +36,8 @@ class TxnStatus(models.TextChoices):
     MATCHED = "matched", "Төлбөрт холбогдсон"
     REVIEW = "review", "Шалгах шаардлагатай"
     IGNORED = "ignored", "Хамааралгүй орлого"
-    # QPay-ээс дансанд шилжүүлсэн тасалбарын мөнгө. Орлогод Payment-ээр аль хэдийн тооцсон тул дахин нэмэхгүй.
-    QPAY = "qpay", "QPay тасалбар"
+    # QPay-ээс дансанд шилжүүлсэн мөнгө (тасалбар, тэмцээн). Орлогод Payment-ээр аль хэдийн тооцсон тул дахин нэмэхгүй.
+    QPAY = "qpay", "QPay төлбөр"
     # Тасалбар/тэмцээний бус орлого — админ income_category-оор ангилсан.
     OTHER_INCOME = "income", "Бусад орлого"
     EXPENSE = "expense", "Зарлага"
@@ -89,15 +89,24 @@ class BankTransaction(models.Model):
 
 
 class QPayInvoice(models.Model):
-    """Тасалбарын захиалгад QPay дээр үүсгэсэн нэхэмжлэх (QR). QPay-ийн мөрийн урт тогтмол биш тул TextField."""
+    """Тасалбарын захиалга эсвэл тэмцээний бүртгэлд QPay дээр үүсгэсэн нэхэмжлэх (QR).
+
+    QPay-ийн мөрийн урт тогтмол биш тул TextField.
+    """
 
     class Status(models.TextChoices):
         OPEN = "open", "Төлбөр хүлээгдэж буй"
         PAID = "paid", "Төлөгдсөн"
         CANCELLED = "cancelled", "Цуцлагдсан"
 
+    # Яг нэг нь л утгатай (qpay_invoice_exactly_one_target).
     ticket_order = models.ForeignKey(
-        "tickets.TicketOrder", on_delete=models.PROTECT, related_name="qpay_invoices", verbose_name="Захиалга"
+        "tickets.TicketOrder", on_delete=models.PROTECT, null=True, blank=True, related_name="qpay_invoices",
+        verbose_name="Захиалга",
+    )
+    contest_registration = models.ForeignKey(
+        "contest.ContestRegistration", on_delete=models.PROTECT, null=True, blank=True, related_name="qpay_invoices",
+        verbose_name="Тэмцээний бүртгэл",
     )
     number = models.CharField("Нэхэмжлэхийн дугаар", max_length=20, unique=True)
     invoice_id = models.TextField("QPay invoice ID", unique=True)
@@ -121,6 +130,19 @@ class QPayInvoice(models.Model):
         ordering = ["-created_at"]
         verbose_name = "QPay нэхэмжлэх"
         verbose_name_plural = "QPay нэхэмжлэхүүд"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(ticket_order__isnull=False, contest_registration__isnull=True)
+                    | Q(ticket_order__isnull=True, contest_registration__isnull=False)
+                ),
+                name="qpay_invoice_exactly_one_target",
+            )
+        ]
+
+    @property
+    def target(self):
+        return self.ticket_order or self.contest_registration
 
     def __str__(self):
         return f"{self.number} {self.amount:,.0f}₮"
