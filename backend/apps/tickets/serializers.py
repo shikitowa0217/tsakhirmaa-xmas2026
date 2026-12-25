@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.events.services import bank_info
+from apps.payments.qpay_services import is_payable
 
 from .models import Ticket, TicketOrder, TicketType
 
@@ -53,7 +54,7 @@ class TicketOrderSerializer(serializers.ModelSerializer):
         return obj.status == "pending" and not obj.payments.exists()
 
     def get_payment(self, obj):
-        return {**bank_info(), "description": obj.payment_code, "amount": obj.amount_due}
+        return {**bank_info(), "description": obj.payment_code, "amount": obj.amount_due, "qpay": is_payable(obj)}
 
     def get_ticket(self, obj):
         # Тасалбар зөвхөн төлбөр баталгаажсаны дараа үүснэ.

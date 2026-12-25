@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -14,7 +14,8 @@ from apps.tickets.models import OrderStatus, Ticket, TicketOrder, TicketType
 from apps.tickets.services import cancel_order, mark_order_paid
 
 from .models import (
-    BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment, PaymentLog, Refund, TxnStatus,
+    BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment, PaymentLog, QPayTransaction,
+    Refund, TxnStatus,
 )
 from .statement_parser import ParsedStatement, StatementError
 
@@ -92,7 +93,7 @@ def _settle_registration(reg: ContestRegistration) -> str:
     )
 
 
-def _settle_order(order: TicketOrder) -> str:
+def settle_order(order: TicketOrder) -> str:
     """Захиалгад орсон цэвэр дүн хүрвэл төлөгдсөн болгоно. Илүү/дутуу төлөлтийн тэмдэглэлийг буцаана."""
     paid_total = Decimal(order.paid_amount)
     if order.status == "pending" and paid_total >= order.amount_due:
@@ -105,10 +106,10 @@ def _settle_order(order: TicketOrder) -> str:
 
 
 def _settle(target) -> str:
-    return _settle_order(target) if isinstance(target, TicketOrder) else _settle_registration(target)
+    return settle_order(target) if isinstance(target, TicketOrder) else _settle_registration(target)
 
 
-def _restore_expired_order(order, txn: BankTransaction) -> str:
+def restore_expired_order(order, posted_at: datetime, txn: BankTransaction | None = None) -> str:
     """Хугацаа дуусч цуцлагдсан захиалгад хугацаандаа орсон төлбөр ирвэл захиалгыг дахин pending болгоно.
 
     Хуулгыг оройтож (UNPAID_ORDER_TTL_HOURS-аас хойш) импортлоход хэрэглэгч хохирохгүйн тулд.
@@ -118,7 +119,7 @@ def _restore_expired_order(order, txn: BankTransaction) -> str:
     if not isinstance(order, TicketOrder) or not order.expired:
         return f"{code} цуцлагдсан захиалгад төлбөр орсон. Холбоод буцаалт хийх эсвэл захиалгыг сэргээнэ үү."
     deadline = timezone.localtime(order.expires_at).strftime("%m-%d %H:%M")
-    if txn.posted_at > order.expires_at + EXPIRY_GRACE:
+    if posted_at > order.expires_at + EXPIRY_GRACE:
         return (
             f"{code}: төлөх хугацаа ({deadline}) дууссаны дараа төлсөн. Үлдэгдэл байвал захиалгыг сэргээгээд холбох, "
             "эсвэл холбоод буцаалт хийнэ үү."
@@ -144,6 +145,8 @@ def allocate(txn: BankTransaction, target, *, method: str, user=None) -> Payment
         raise ValueError("Зөвхөн орлогын гүйлгээг төлбөрт холбоно.")
     if hasattr(txn, "payment"):
         raise ValueError("Энэ гүйлгээ аль хэдийн төлбөрт холбогдсон.")
+    if hasattr(txn, "qpay_transaction"):
+        raise ValueError("Энэ бол QPay-ээр аль хэдийн тооцсон төлбөрийн дансны орлого.")
     # Багийн нэг кодоор гишүүд тус тусдаа ч, нийлж ч төлж болно — бүгд нэмэгдэнэ.
     payment = Payment.objects.create(transaction=txn, amount=txn.amount, method=method, created_by=user, **_target_fields(target))
     note = _settle(target)
@@ -153,6 +156,27 @@ def allocate(txn: BankTransaction, target, *, method: str, user=None) -> Payment
     txn.income_category = ""
     txn.save(update_fields=["status", "review_note", "suggested_code", "income_category"])
     return payment
+
+
+def _link_qpay_settlement(txn: BankTransaction, order) -> bool:
+    """QPay-ээр тооцсон төлбөрийн мөнгө дансанд орж ирсэн мөр бол холбож, орлогод давхар тооцохгүй.
+
+    Шимтгэл хассан цэвэр дүн яг таарсан үед л автоматаар холбоно. Шимтгэлгүй бол хэрэглэгч дансаар давхар
+    төлсөнтэй ялгагдахгүй тул админд үлдээнэ.
+    """
+    if hasattr(txn, "qpay_transaction"):
+        return True
+    if not isinstance(order, TicketOrder):
+        return False
+    candidates = QPayTransaction.objects.select_for_update().filter(
+        invoice__ticket_order=order, settlement__isnull=True, fee__gt=0,
+    )
+    settled = next((q for q in candidates if q.net_amount == txn.amount), None)
+    if settled is None:
+        return False
+    settled.settlement = txn
+    settled.save(update_fields=["settlement"])
+    return True
 
 
 @transaction.atomic
@@ -185,7 +209,9 @@ def auto_match(txn: BankTransaction) -> str:
         target = find_target(codes[0])
         if target is None:
             txn.status, txn.review_note = TxnStatus.REVIEW, f"{codes[0]} код бүхий захиалга олдсонгүй."
-        elif _is_cancelled(target) and (reason := _restore_expired_order(target, txn)):
+        elif _link_qpay_settlement(txn, target):
+            txn.status, txn.review_note = TxnStatus.IGNORED, f"{codes[0]}: QPay төлбөрийн дансны орлого (давхар тооцохгүй)."
+        elif _is_cancelled(target) and (reason := restore_expired_order(target, txn.posted_at, txn)):
             txn.status, txn.review_note = TxnStatus.REVIEW, reason
         elif _is_paid(target):
             txn.status, txn.review_note = TxnStatus.REVIEW, f"{codes[0]} аль хэдийн бүрэн төлөгдсөн — илүү/давхар төлбөр байж болзошгүй."
@@ -508,7 +534,9 @@ def reassign_payment(payment: Payment, code: str, *, user=None, note: str = "") 
     тоо нь чөлөөлөгдөнө; төлөгдсөн бүртгэл «Төлбөр хүлээгдэж байна» болно. Шинэ зорилт дахин тооцоологдоно
     (хүрвэл баталгаажна). Илүү гарсан дүнг гүйлгээний тэмдэглэлд бичнэ — түүнийг буцаалтаар бүртгэж болно.
     """
-    payment = Payment.objects.select_for_update().select_related("transaction").get(pk=payment.pk)
+    payment = Payment.objects.select_for_update(of=("self",)).select_related("transaction").get(pk=payment.pk)
+    if payment.transaction is None:
+        raise ValueError("QPay-ээр орсон төлбөрийг шилжүүлэх боломжгүй.")
     old = _locked(payment.target)
     new = _target_by_code(code)
     if type(new) is type(old) and new.pk == old.pk:

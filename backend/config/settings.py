@@ -2,6 +2,7 @@
 
 import os
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import environ
@@ -195,6 +196,17 @@ PAYMENT_ACCOUNT_NUMBER = env("PAYMENT_ACCOUNT_NUMBER", default="")
 PAYMENT_ACCOUNT_HOLDER = env("PAYMENT_ACCOUNT_HOLDER", default="")
 # Бусад банкнаас шилжүүлэхэд хэрэгтэй IBAN (сайт дээр харуулна).
 PAYMENT_IBAN = env("PAYMENT_IBAN", default="")
+
+# QPay Merchant V2 (apps/payments/qpay.py). Аль нэг нь хоосон бол QPay сайтад харагдахгүй, зөвхөн дансаар төлнө.
+# Sandbox: https://merchant-sandbox.qpay.mn, production: https://merchant.qpay.mn
+QPAY_BASE_URL = env("QPAY_BASE_URL", default="")
+QPAY_USERNAME = env("QPAY_USERNAME", default="")
+QPAY_PASSWORD = env("QPAY_PASSWORD", default="")
+QPAY_INVOICE_CODE = env("QPAY_INVOICE_CODE", default="")
+# QPay-ээр төлөхөд захиалгын дүн дээр нэмэх хувь (хэрэглэгч төлнө). 0 бол нэмэхгүй.
+QPAY_SURCHARGE_PERCENT = Decimal(env("QPAY_SURCHARGE_PERCENT", default="1"))
+QPAY_TIMEOUT = env.int("QPAY_TIMEOUT", default=10)
+
 # Тасалбарын QR имэйл. EMAIL_HOST тохируулаагүй бол имэйлийг консол руу хэвлэнэ (local).
 EMAIL_HOST = env("EMAIL_HOST", default="")
 EMAIL_PORT = env.int("EMAIL_PORT", default=587)

@@ -173,7 +173,16 @@ def mark_order_paid(order: TicketOrder) -> Ticket:
             "email": order.email,
         },
     )
+    if ticket.status == Ticket.Status.CANCELLED:
+        _reissue_ticket(ticket)
     return ticket
+
+
+def _reissue_ticket(ticket: Ticket) -> None:
+    """Буцаалтаар цуцлагдсан захиалга сэргэж дахин төлөгдвөл тасалбар хүчинтэй болж, QR имэйл дахин явна."""
+    ticket.status = Ticket.Status.ACTIVE
+    ticket.email_sent_at, ticket.email_attempts, ticket.email_next_try_at = None, 0, None
+    ticket.save(update_fields=["status", "email_sent_at", "email_attempts", "email_next_try_at"])
 
 
 @transaction.atomic

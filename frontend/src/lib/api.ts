@@ -250,5 +250,16 @@ export type TicketOrder = {
   /** Хэрэглэгч өөрөө цуцалж болох эсэх (төлбөр хүлээгдэж буй, төлбөр ороогүй) */
   can_cancel: boolean;
   created_at: string;
-  payment: BankInfo & { description: string; amount: number };
+  /** qpay: энэ захиалгыг QPay-ээр төлөх боломжтой эсэх */
+  payment: BankInfo & { description: string; amount: number; qpay: boolean };
+};
+
+/** QPay нэхэмжлэх: QR зураг (base64 PNG), банкны аппуудын холбоос */
+export type QPayInvoice = {
+  /** Төлөх нийт дүн, surcharge орсон */
+  amount: string;
+  surcharge: string;
+  qr_image: string;
+  short_url: string;
+  bank_links: { name: string; description: string; logo: string; link: string }[];
 };

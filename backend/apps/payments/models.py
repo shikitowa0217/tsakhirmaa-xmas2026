@@ -84,8 +84,82 @@ class BankTransaction(models.Model):
         return f"{self.posted_at:%Y-%m-%d %H:%M} {sign}{self.amount:,.2f} {self.description[:40]}"
 
 
+class QPayInvoice(models.Model):
+    """Тасалбарын захиалгад QPay дээр үүсгэсэн нэхэмжлэх (QR). QPay-ийн мөрийн урт тогтмол биш тул TextField."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Төлбөр хүлээгдэж буй"
+        PAID = "paid", "Төлөгдсөн"
+        CANCELLED = "cancelled", "Цуцлагдсан"
+
+    ticket_order = models.ForeignKey(
+        "tickets.TicketOrder", on_delete=models.PROTECT, related_name="qpay_invoices", verbose_name="Захиалга"
+    )
+    number = models.CharField("Нэхэмжлэхийн дугаар", max_length=20, unique=True)
+    invoice_id = models.TextField("QPay invoice ID", unique=True)
+    # Callback хаягийн таамаглах боломжгүй хэсэг.
+    callback_token = models.CharField(max_length=64, unique=True, editable=False)
+    amount = models.DecimalField("Нийт дүн", max_digits=16, decimal_places=2)
+    surcharge = models.DecimalField("Үүнээс QPay нэмэгдэл", max_digits=16, decimal_places=2, default=0)
+    qr_text = models.TextField(blank=True)
+    qr_image = models.TextField("QR зураг (base64)")
+    short_url = models.TextField(blank=True)
+    bank_links = models.JSONField("Банкны аппын холбоосууд", default=list)
+    status = models.CharField("Төлөв", max_length=10, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField("Үүсгэсэн", auto_now_add=True)
+    # Worker-ийн ажлууд: *_due_at хоосон бол хийх зүйлгүй.
+    check_due_at = models.DateTimeField("Төлбөр шалгах цаг", null=True, blank=True, db_index=True)
+    check_attempts = models.PositiveSmallIntegerField("Шалгасан оролдлого", default=0)
+    cancel_due_at = models.DateTimeField("QPay дээр цуцлах цаг", null=True, blank=True, db_index=True)
+    cancel_attempts = models.PositiveSmallIntegerField("Цуцлах оролдлого", default=0)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "QPay нэхэмжлэх"
+        verbose_name_plural = "QPay нэхэмжлэхүүд"
+
+    def __str__(self):
+        return f"{self.number} {self.amount:,.0f}₮"
+
+
+class QPayTransaction(models.Model):
+    """QPay-ээр батлагдсан нэг гүйлгээ. Банкны хуулгад хожим орж ирэх цэвэр дүн нь `settlement`-д холбогдоно."""
+
+    invoice = models.ForeignKey(QPayInvoice, on_delete=models.PROTECT, related_name="transactions")
+    payment_id = models.TextField("QPay payment ID", unique=True)
+    amount = models.DecimalField("Төлсөн дүн", max_digits=16, decimal_places=2)
+    fee = models.DecimalField("Шимтгэл", max_digits=16, decimal_places=2, default=0)
+    surcharge = models.DecimalField("Үүнээс QPay нэмэгдэл", max_digits=16, decimal_places=2, default=0)
+    paid_at = models.DateTimeField("Төлсөн огноо")
+    needs_review = models.BooleanField("Шалгах шаардлагатай", default=False)
+    review_note = models.CharField("Тэмдэглэл", max_length=300, blank=True)
+    settlement = models.OneToOneField(
+        BankTransaction, on_delete=models.PROTECT, null=True, blank=True, related_name="qpay_transaction",
+        verbose_name="Дансанд орсон гүйлгээ",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-paid_at"]
+        verbose_name = "QPay гүйлгээ"
+        verbose_name_plural = "QPay гүйлгээнүүд"
+
+    @property
+    def net_amount(self):
+        """Дансанд орж ирэх дүн."""
+        return self.amount - self.fee
+
+    @property
+    def order_amount(self):
+        """Захиалгын төлбөрт тооцогдох дүн (нэмэгдлийг хассан)."""
+        return self.amount - self.surcharge
+
+    def __str__(self):
+        return f"{self.invoice.number} {self.amount:,.0f}₮"
+
+
 class Payment(models.Model):
-    """Орлогын гүйлгээг тасалбарын захиалга эсвэл тэмцээний бүртгэлд холбосон бичлэг."""
+    """Орлогын гүйлгээг (банкны хуулга эсвэл QPay) тасалбарын захиалга, тэмцээний бүртгэлд холбосон бичлэг."""
 
     class Kind(models.TextChoices):
         TICKET = "ticket", "Тасалбарын төлбөр"
@@ -94,8 +168,15 @@ class Payment(models.Model):
     class Method(models.TextChoices):
         AUTO = "auto", "Автомат (кодоор)"
         MANUAL = "manual", "Гараар"
+        QPAY = "qpay", "QPay"
 
-    transaction = models.OneToOneField(BankTransaction, on_delete=models.PROTECT, related_name="payment")
+    # Мөнгөний эх сурвалж: яг нэг нь л утгатай (payment_exactly_one_source).
+    transaction = models.OneToOneField(
+        BankTransaction, on_delete=models.PROTECT, null=True, blank=True, related_name="payment"
+    )
+    qpay_transaction = models.OneToOneField(
+        QPayTransaction, on_delete=models.PROTECT, null=True, blank=True, related_name="payment"
+    )
     kind = models.CharField("Төрөл", max_length=10, choices=Kind.choices)
     ticket_order = models.ForeignKey(
         "tickets.TicketOrder", on_delete=models.PROTECT, null=True, blank=True, related_name="payments"
@@ -120,12 +201,27 @@ class Payment(models.Model):
                     | Q(kind="contest", ticket_order__isnull=True, contest_registration__isnull=False)
                 ),
                 name="payment_exactly_one_target",
-            )
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(transaction__isnull=False, qpay_transaction__isnull=True)
+                    | Q(transaction__isnull=True, qpay_transaction__isnull=False)
+                ),
+                name="payment_exactly_one_source",
+            ),
         ]
 
     @property
     def target(self):
         return self.ticket_order or self.contest_registration
+
+    @property
+    def posted_at(self):
+        return self.transaction.posted_at if self.transaction else self.qpay_transaction.paid_at
+
+    @property
+    def description(self) -> str:
+        return self.transaction.description if self.transaction else self.qpay_transaction.invoice.number
 
     @property
     def target_code(self) -> str:

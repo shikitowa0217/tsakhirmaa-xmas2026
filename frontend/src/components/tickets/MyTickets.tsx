@@ -103,6 +103,11 @@ export default function MyTickets() {
 
               {o.status === "pending" && (
                 <div className={t.pay}>
+                  {o.payment.qpay && (
+                    <Link href="/tickets" className="btn btn-primary">
+                      {tr("QPay-ээр төлөх", "Pay with QPay")}
+                    </Link>
+                  )}
                   {lang === "en" ? (
                     <p>
                       Transfer <strong>{money(o.amount_due)}</strong> to{" "}

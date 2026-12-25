@@ -48,10 +48,10 @@ server {
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
-    # Content-Security-Policy: зөвхөн өөрийн домэйноос script/style/зураг/fetch; Google Maps embed-ийг iframe-д зөвшөөрнө.
+    # Content-Security-Policy: зөвхөн өөрийн домэйноос script/style/зураг/fetch; Google Maps embed-ийг iframe-д, QPay-ийн банкны логог (qpay.mn) зөвшөөрнө.
     # Next.js inline <script> ашигладаг тул script-src-д 'unsafe-inline' шаардлагатай (nonce-гүй үед).
     # Гэсэн ч гадны script ачаалах, token-ийг өөр домэйн руу fetch/зургаар илгээхийг хаана.
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; frame-src https://www.google.com https://maps.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://qpay.mn; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; frame-src https://www.google.com https://maps.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
     # Тэмцээний материалын файл (нэг хүсэлтэд нэг файл, тэмцээн тус бүр 195MB хүртэл тохируулна).
     client_max_body_size 200m;
