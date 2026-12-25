@@ -101,8 +101,7 @@ export default function QPayPanel({ order, onSettled }: { order: TicketOrder; on
                 {invoice.bank_links.map((bank) => (
                   <li key={bank.link}>
                     <a href={bank.link}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={bank.logo} alt="" width={36} height={36} loading="lazy" />
+                      <BankLogo src={bank.logo} name={bank.name} />
                       <span>{tr(bank.description || bank.name, bank.name)}</span>
                     </a>
                   </li>
@@ -120,4 +119,18 @@ export default function QPayPanel({ order, onSettled }: { order: TicketOrder; on
       )}
     </div>
   );
+}
+
+/** Банкны лого. Ачаалагдахгүй бол эвдэрсэн зургийн оронд нэрийн эхний үсгийг харуулна. */
+function BankLogo({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <span className={t.logoFallback} aria-hidden="true">
+        {name.charAt(0).toUpperCase()}
+      </span>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" width={36} height={36} loading="lazy" onError={() => setFailed(true)} />;
 }
