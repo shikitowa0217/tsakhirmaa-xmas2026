@@ -134,9 +134,9 @@ def _payments(obj):
     return [
         {
             "amount": int(p.amount),
-            "posted_at": p.transaction.posted_at,
+            "posted_at": p.posted_at,
             "method": p.get_method_display(),
-            "description": p.transaction.description,
+            "description": p.description,
         }
         for p in obj.payments.all()
     ]

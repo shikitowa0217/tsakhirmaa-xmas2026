@@ -11,6 +11,7 @@ import { useEvent } from "@/lib/useEvent";
 import s from "../landing/Section.module.css";
 import CopyCode from "../ui/CopyCode";
 import { FormError, fieldStyles } from "../ui/Field";
+import QPayPanel from "./QPayPanel";
 import t from "./TicketOrder.module.css";
 import { useConfirm } from "@/components/ui/useConfirm";
 
@@ -59,7 +60,7 @@ export default function TicketOrderPage() {
       {loading && types.length > 0 && <div className={`${s.card} ${s.soon}`}>{tr("Ачаалж байна...", "Loading...")}</div>}
 
       {!loading && pending ? (
-        <OrderResult order={pending} onCancelled={() => setPending(null)} />
+        <OrderResult order={pending} onCancelled={() => setPending(null)} onSettled={loadPending} />
       ) : (
         !loading &&
         types.length > 0 && (
@@ -307,7 +308,15 @@ function OrderForm({
   );
 }
 
-function OrderResult({ order, onCancelled }: { order: TicketOrder; onCancelled: () => void }) {
+function OrderResult({
+  order,
+  onCancelled,
+  onSettled,
+}: {
+  order: TicketOrder;
+  onCancelled: () => void;
+  onSettled: () => void;
+}) {
   const { authApi } = useAuth();
   const { lang, t: tr } = useLang();
   const [ask, confirmDialog] = useConfirm();
@@ -344,7 +353,10 @@ function OrderResult({ order, onCancelled }: { order: TicketOrder; onCancelled: 
         </h3>
       </div>
 
+      {p.qpay && <QPayPanel order={order} onSettled={onSettled} />}
+
       <div className={t.payBox}>
+        {p.qpay && <strong>{tr("Эсвэл дансаар шилжүүлэх", "Or pay by bank transfer")}</strong>}
         <dl className={t.payGrid}>
           <div>
             <dt>{tr("Шилжүүлэх данс", "Bank account")}</dt>
@@ -386,8 +398,8 @@ function OrderResult({ order, onCancelled }: { order: TicketOrder; onCancelled: 
         </strong>
         <span>
           {tr(
-            "Энэ хугацаанд төлбөр орохгүй бол захиалга автоматаар цуцлагдана. Төлбөр 2–3 цагийн дотор баталгаажмагц тасалбарын QR",
-            "If we don't receive the payment by then, the order is cancelled automatically. Once your payment is confirmed (within 2–3 hours), the ticket QR code is sent to",
+            `Энэ хугацаанд төлбөр орохгүй бол захиалга автоматаар цуцлагдана. ${p.qpay ? "Дансаар шилжүүлсэн төлбөр" : "Төлбөр"} 2–3 цагийн дотор баталгаажмагц тасалбарын QR`,
+            `If we don't receive the payment by then, the order is cancelled automatically. Once your ${p.qpay ? "bank transfer" : "payment"} is confirmed (within 2–3 hours), the ticket QR code is sent to`,
           )}{" "}
           <b>{order.email}</b>{" "}
           {tr(

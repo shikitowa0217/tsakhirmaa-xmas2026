@@ -88,6 +88,7 @@ nano deploy/.env
 | `LETSENCRYPT_EMAIL` | Сертификатын мэдэгдэл очих имэйл |
 | `PAYMENT_ACCOUNT_HOLDER` | Дансны эзэмшигчийн нэр (сайтад харагдана) |
 | `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | Gmail хаяг / Google **App password** |
+| `QPAY_USERNAME` / `QPAY_PASSWORD` / `QPAY_INVOICE_CODE` | (Сонголттой) QPay-ээс авсан эрх. Бүгд бөглөгдсөн үед л сайтад QPay гарна |
 | `SENTRY_DSN` | (Сонголттой) Алдааны мониторинг — §8б-г харна уу |
 
 > ⚠️ `TICKET_QR_KEY`-ийг тасалбар зарж эхэлсний дараа **бүү солиорой** — солибол өмнө илгээсэн бүх QR хүчингүй болно.

@@ -15,7 +15,7 @@ type Dashboard = {
   contests: { id: number; name: string; fee: number; has_registration: boolean; open: boolean; registered: number; paid: number; pending: number }[];
   revenue: { ticket: number; contest: number; total: number };
   expenses: { total: number; uncategorized: number };
-  bank: { unmatched: number; review: number; last_import: string | null };
+  bank: { unmatched: number; review: number; qpay_review: number; last_import: string | null };
   series: DayPoint[];
 };
 
@@ -73,6 +73,11 @@ export default function DashboardPage() {
                 sub={`Тохироогүй ${d.bank.unmatched} · Шалгах ${d.bank.review} → Санхүү хэсэгт ангилна уу`}
               />
             </Link>
+          )}
+          {d.bank.qpay_review > 0 && (
+            <a href="/xmas2026/django-admin/payments/qpaytransaction/?needs_review__exact=1">
+              <Stat alert label="Шалгах QPay төлбөр" value={d.bank.qpay_review} sub="Django admin → QPay гүйлгээ хэсэгт шийдвэрлэнэ үү →" />
+            </a>
           )}
           {d.expenses.uncategorized > 0 && (
             <Link href="/admin/finance">

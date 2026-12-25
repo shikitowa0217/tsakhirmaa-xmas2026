@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db import connection
 
 from apps.accounts import outbox
+from apps.payments import qpay_services
 from apps.tickets.emails import send_pending_ticket_emails
 from apps.tickets.services import cancel_expired_orders
 from config import health
@@ -21,7 +22,7 @@ HEARTBEAT_EVERY = 30
 class Command(BaseCommand):
     help = (
         "Арын ажлууд: OTP/мэдэгдлийн дараалал, тасалбарын имэйл (email_sent_at хоосон), "
-        "төлөх хугацаа дууссан захиалгыг цуцлах. Docker-ийн scheduler контейнерт байнга ажиллана."
+        "QPay төлбөр шалгах, төлөх хугацаа дууссан захиалгыг цуцлах. Docker-ийн scheduler контейнерт байнга ажиллана."
     )
 
     def add_arguments(self, parser):
@@ -45,6 +46,8 @@ class Command(BaseCommand):
             try:
                 busy |= outbox.process() > 0
                 busy |= send_pending_ticket_emails() > 0
+                busy |= qpay_services.process_checks() > 0
+                busy |= qpay_services.process_cancellations() > 0
                 now = time.monotonic()
                 if now - last_expire >= EXPIRE_EVERY:
                     cancelled = cancel_expired_orders()

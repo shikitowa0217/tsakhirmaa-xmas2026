@@ -18,6 +18,9 @@ const EXACT: Record<string, string> = {
   "Баталгаажсан": "Approved",
   "Засах шаардлагатай": "Changes needed",
   "Худалдаа хөгжлийн банк": "Trade and Development Bank (TDB)",
+  // QPay
+  "Энэ захиалгыг QPay-ээр төлөх боломжгүй.": "This order can't be paid with QPay.",
+  "QPay түр ажиллахгүй байна. Дансаар шилжүүлэх эсвэл дараа дахин оролдоно уу.": "QPay is temporarily unavailable. Please pay by bank transfer or try again later.",
   // Ерөнхий
   "Алдаа гарлаа.": "Something went wrong.",
   "Алдаа гарлаа. Дахин оролдоно уу.": "Something went wrong. Please try again.",

@@ -21,6 +21,7 @@ from apps.events.services import current_event
 from apps.events.venue import VENUE
 from apps.payments.models import (
     NON_EXPENSE_CATEGORIES, BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment,
+    QPayTransaction,
     Refund, TxnStatus,
 )
 from apps.payments.services import (
@@ -119,13 +120,13 @@ class DashboardView(APIView):
         # Буцаасан мөнгийг орлогоос хасна (буцаалтын зарлага зардалд тооцогдохгүй).
         revenue = {k: _net_income(k)["total"] for k in Payment.Kind.values}
         expenses_qs = Expense.objects.exclude(category__in=NON_EXPENSE_CATEGORIES)
-        expense_total = int(expenses_qs.aggregate(s=Sum("transaction__amount"))["s"] or 0)
+        expense_total = int(expenses_qs.aggregate(s=Sum("transaction__amount"))["s"] or 0) + _qpay_fees()["total"]
 
         # Сүүлийн 30 хоногийн баталгаажсан орлого (гүйлгээний огноогоор).
         since = (now - timedelta(days=29)).date()
         rows = (
-            Payment.objects.filter(transaction__posted_at__date__gte=since)
-            .annotate(day=TruncDate("transaction__posted_at"))
+            Payment.objects.annotate(paid_on=TruncDate(Coalesce("transaction__posted_at", "qpay_transaction__paid_at")))
+            .filter(paid_on__gte=since).annotate(day=F("paid_on"))
             .values("day", "kind")
             .annotate(total=Sum("amount"))
         )
@@ -160,6 +161,7 @@ class DashboardView(APIView):
             "bank": {
                 "unmatched": BankTransaction.objects.filter(status=TxnStatus.UNMATCHED).count(),
                 "review": BankTransaction.objects.filter(status=TxnStatus.REVIEW).count(),
+                "qpay_review": QPayTransaction.objects.filter(needs_review=True).count(),
                 "last_import": BankStatement.objects.values_list("imported_at", flat=True).first(),
             },
             "series": series,
@@ -232,7 +234,7 @@ class RegistrationViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         # OPTCG-ийн бүртгэл ч энд харагдана (/desk-д харагдахгүй).
         qs = ContestRegistration.objects.select_related("contest", "user").prefetch_related(
-            "members", "payments__transaction", "refunds", "files"
+            "members", "payments__transaction", "payments__qpay_transaction__invoice", "refunds", "files"
         ).annotate(
             cancelled_last=Case(When(status="cancelled", then=Value(1)), default=Value(0)),
         ).order_by("cancelled_last", "-created_at", "-id")  # цуцлагдсан нь хамгийн доор, бусад нь шинээс хуучин руу
@@ -316,7 +318,7 @@ class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         # Хугацаа дууссан захиалгыг worker (run_worker, 15 минут тутам) цуцална — уншихад өгөгдөл өөрчлөхгүй.
-        qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket", "promo_code").prefetch_related("payments__transaction", "refunds")
+        qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket", "promo_code").prefetch_related("payments__transaction", "payments__qpay_transaction__invoice", "refunds")
         qs = _filter(qs, self.request, "status", "ticket_type", "promo_code")
         # Цуцлагдсан захиалгыг жагсаалтад харуулахгүй (үйлдлүүд get_object-оор хандсаар байна).
         if self.action == "list":
@@ -560,6 +562,12 @@ def _net_income(kind: str) -> dict:
     return {"total": gross - refunded, "gross": gross, "refunded": refunded, "count": paid["count"]}
 
 
+def _qpay_fees() -> dict:
+    """QPay шимтгэлээ хасаад дансанд шилжүүлдэг тул хуулгад зарлага болж гардаггүй — тусад нь тооцно."""
+    fees = QPayTransaction.objects.filter(payment__isnull=False, fee__gt=0).aggregate(total=Sum("fee"), count=Count("id"))
+    return {"total": int(fees["total"] or 0), "count": fees["count"]}
+
+
 class FinanceView(APIView):
     """Орлого (тасалбар, тэмцээн, бусад ангилал), зарлага (ангиллаар), ангилаагүй гүйлгээний тоо."""
 
@@ -591,6 +599,9 @@ class FinanceView(APIView):
             for r in Expense.objects.exclude(category__in=NON_EXPENSE_CATEGORIES).values("category")
             .annotate(total=Sum("transaction__amount"), count=Count("id")).order_by("-total")
         ]
+        qpay_fees = _qpay_fees()
+        if qpay_fees["count"]:
+            expense.append({"key": "qpay_fee", "label": "QPay шимтгэл", **qpay_fees})
         income_total = sum(i["total"] for i in income)
         expense_total = sum(e["total"] for e in expense)
         return Response({

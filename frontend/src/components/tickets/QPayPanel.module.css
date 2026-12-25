@@ -1,0 +1,79 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(244, 197, 66, 0.45);
+  background: rgba(244, 197, 66, 0.06);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.amount {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--btn);
+}
+
+.hint {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.qr img {
+  padding: 10px;
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+/* Банкны аппын холбоос зөвхөн утас, таблетад ажиллана. */
+.banks {
+  display: none;
+}
+
+.banks ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+  list-style: none;
+}
+
+.banks a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(244, 197, 66, 0.3);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.banks img {
+  flex: none;
+  border-radius: 8px;
+}
+
+@media (pointer: coarse) {
+  .banks {
+    display: block;
+  }
+}

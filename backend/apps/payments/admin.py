@@ -7,9 +7,10 @@ from django.db.models import Sum
 from django.http import HttpResponse
 
 from .models import (
-    NON_EXPENSE_CATEGORIES, BankStatement, BankTransaction, Expense, ExpenseCategory, Payment, PaymentLog, Refund,
-    TxnStatus,
+    NON_EXPENSE_CATEGORIES, BankStatement, BankTransaction, Expense, ExpenseCategory, Payment, PaymentLog,
+    QPayInvoice, QPayTransaction, Refund, TxnStatus,
 )
+from .qpay_services import attach_reviewed, request_check
 from .services import auto_match, import_statement, manual_match
 from .statement_parser import StatementError, parse_statement
 
@@ -201,7 +202,7 @@ class PaymentAdmin(admin.ModelAdmin):
     list_display = ["created_at", "kind", "target_code", "amount", "method", "posted_at", "created_by"]
     list_filter = ["kind", "method"]
     search_fields = ["ticket_order__payment_code", "contest_registration__payment_code", "transaction__description"]
-    readonly_fields = ["transaction", "kind", "ticket_order", "contest_registration", "amount", "method", "created_by", "created_at"]
+    readonly_fields = ["transaction", "qpay_transaction", "kind", "ticket_order", "contest_registration", "amount", "method", "created_by", "created_at"]
 
     @admin.display(description="Код")
     def target_code(self, obj):
@@ -209,7 +210,7 @@ class PaymentAdmin(admin.ModelAdmin):
 
     @admin.display(description="Гүйлгээний огноо")
     def posted_at(self, obj):
-        return obj.transaction.posted_at
+        return obj.posted_at
 
     def changelist_view(self, request, extra_context=None):
         response = super().changelist_view(request, extra_context)
@@ -329,3 +330,47 @@ class PaymentLogAdmin(_ReadOnlyAdmin):
     list_display = ["created_at", "action", "from_code", "to_code", "amount", "note", "user"]
     list_filter = ["action"]
     search_fields = ["from_code", "to_code", "note"]
+
+
+class _QPayAdmin(_ReadOnlyAdmin):
+    def has_manage_permission(self, request):
+        """Үйлдлүүд төлбөрт нөлөөлдөг тул зөвхөн харах эрхтэй ажилтанд нээхгүй."""
+        return request.user.has_perm("payments.change_payment")
+
+
+@admin.register(QPayInvoice)
+class QPayInvoiceAdmin(_QPayAdmin):
+    list_display = ["number", "ticket_order", "amount", "status", "created_at", "check_due_at", "check_attempts"]
+    list_filter = ["status"]
+    search_fields = ["number", "ticket_order__payment_code", "invoice_id"]
+    fields = readonly_fields = ["number", "ticket_order", "invoice_id", "amount", "status", "created_at",
+                                "check_due_at", "check_attempts", "cancel_due_at", "cancel_attempts"]
+    actions = ["check_payment"]
+
+    @admin.action(description="QPay-ээс төлбөрийг шалгах (callback ирээгүй үед)", permissions=["manage"])
+    def check_payment(self, request, queryset):
+        for invoice in queryset:
+            request_check(invoice.callback_token)
+        self.message_user(request, "Шалгах дараалалд орлоо. Хэдэн секундын дараа хуудсаа шинэчилнэ үү.", messages.SUCCESS)
+
+
+@admin.register(QPayTransaction)
+class QPayTransactionAdmin(_QPayAdmin):
+    list_display = ["paid_at", "invoice", "amount", "fee", "needs_review", "review_note", "settlement"]
+    list_filter = ["needs_review"]
+    search_fields = ["payment_id", "invoice__number", "invoice__ticket_order__payment_code"]
+    actions = ["attach_to_order", "mark_resolved"]
+
+    @admin.action(description="Захиалгад нь тооцох (цуцлагдсан бол эхлээд сэргээнэ)", permissions=["manage"])
+    def attach_to_order(self, request, queryset):
+        for txn in queryset:
+            try:
+                attach_reviewed(txn, request.user)
+                self.message_user(request, f"{txn} тооцогдлоо.", messages.SUCCESS)
+            except ValueError as e:
+                self.message_user(request, str(e), messages.ERROR)
+
+    @admin.action(description="Шийдвэрлэсэн (мөнгийг QPay/банкаар буцаасан)", permissions=["manage"])
+    def mark_resolved(self, request, queryset):
+        count = queryset.filter(needs_review=True).update(needs_review=False)
+        self.message_user(request, f"{count} гүйлгээг шийдвэрлэсэн гэж тэмдэглэлээ.", messages.SUCCESS)
