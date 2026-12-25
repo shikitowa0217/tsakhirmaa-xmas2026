@@ -25,7 +25,7 @@ from apps.payments.models import (
     Refund, TxnStatus,
 )
 from apps.payments.services import (
-    EXCLUDED_INCOME, auto_match, categorize_income, create_refund, find_target, import_statement, manual_match,
+    EXCLUDED_INCOME, QPAY_INCOME, auto_match, categorize_income, create_refund, find_target, import_statement, manual_match,
     pending_refund_for, preview_refund, preview_unpay, reassign_payment, restore_registration,
 )
 from apps.payments.statement_parser import StatementError, parse_statement
@@ -119,8 +119,9 @@ class DashboardView(APIView):
 
         # Буцаасан мөнгийг орлогоос хасна (буцаалтын зарлага зардалд тооцогдохгүй).
         revenue = {k: _net_income(k)["total"] for k in Payment.Kind.values}
+        revenue["qpay_surcharge"] = _qpay_surcharge()["total"]
         expenses_qs = Expense.objects.exclude(category__in=NON_EXPENSE_CATEGORIES)
-        expense_total = int(expenses_qs.aggregate(s=Sum("transaction__amount"))["s"] or 0) + _qpay_fees()["total"]
+        expense_total = int(expenses_qs.aggregate(s=Sum("transaction__amount"))["s"] or 0) + _withheld_fees()["total"]
 
         # Сүүлийн 30 хоногийн баталгаажсан орлого (гүйлгээний огноогоор).
         since = (now - timedelta(days=29)).date()
@@ -406,6 +407,11 @@ class StatementViewSet(StaffMixin, mixins.ListModelMixin, viewsets.GenericViewSe
         )
 
 
+# Админы оролцоогүйгээр ангилагдсан мөрүүд.
+AUTO_STATUSES = [TxnStatus.MATCHED, TxnStatus.QPAY]
+QPAY_SURCHARGE = "qpay_surcharge"
+
+
 class TransactionViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = s.TransactionSerializer
 
@@ -414,15 +420,23 @@ class TransactionViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
             "payment__ticket_order__ticket_type", "payment__contest_registration", "expense",
             "refund__ticket_order__ticket_type", "refund__contest_registration",
         )
-        qs = _filter(qs, self.request, "direction", "status")
+        qs = _filter(qs, self.request, "status")
         params = self.request.query_params
-        # auto: кодоор тасалбар/тэмцээнд бүртгэгдсэн, rest: үлдсэн бүх гүйлгээ
+        # Зарлагын ангилал. Банкны шимтгэлд QPay-ийн суутгалтай орлогын мөрүүд ч багтана.
+        category = params.get("category")
+        if category == ExpenseCategory.BANK_FEE:
+            qs = qs.filter(Q(expense__category=category) | Q(status=TxnStatus.QPAY, withheld_fee__gt=0))
+        elif category:
+            qs = qs.filter(direction="out", expense__category=category)
+        else:
+            qs = _filter(qs, self.request, "direction")
+        # auto: кодоор тасалбар/тэмцээнд бүртгэгдсэн болон QPay-ийн мөр, rest: үлдсэн бүх гүйлгээ
         group = params.get("group")
         if group == "auto":
-            qs = qs.filter(status=TxnStatus.MATCHED)
+            qs = qs.filter(status__in=AUTO_STATUSES)
         elif group == "rest":
-            qs = qs.exclude(status=TxnStatus.MATCHED)
-        # Орлогын төрөл: ticket / contest / бусад орлогын ангилал / unclassified / excluded
+            qs = qs.exclude(status__in=AUTO_STATUSES)
+        # Орлогын төрөл: ticket / contest / бусад орлогын ангилал / unclassified / excluded / qpay
         kind = params.get("kind")
         if kind in Payment.Kind.values:
             qs = qs.filter(payment__kind=kind)
@@ -432,9 +446,8 @@ class TransactionViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(direction="in", status__in=[TxnStatus.UNMATCHED, TxnStatus.REVIEW])
         elif kind == EXCLUDED_INCOME:
             qs = qs.filter(status=TxnStatus.IGNORED)
-        # Зарлагын ангилал
-        if params.get("category"):
-            qs = qs.filter(direction="out", expense__category=params["category"])
+        elif kind in (QPAY_INCOME, QPAY_SURCHARGE):
+            qs = qs.filter(status=TxnStatus.QPAY)
         return _search(qs, self.request, "description", "counterparty")
 
     def _income(self):
@@ -562,16 +575,22 @@ def _net_income(kind: str) -> dict:
     return {"total": gross - refunded, "gross": gross, "refunded": refunded, "count": paid["count"]}
 
 
-def _qpay_fees() -> dict:
-    """Манай талаас гарсан QPay шимтгэл: QPay-ийн суутгалаас хэрэглэгчийн төлсөн нэмэгдлийг хассан зөрүү.
-
-    QPay шимтгэлээ хасаад дансанд шилжүүлдэг тул хуулгад зарлага болж гардаггүй — тусад нь тооцно.
-    Нэмэгдэл нь суутгалаас их бол сөрөг гарна (тэр хэмжээгээр цэвэр дүн нэмэгдэнэ).
-    """
-    totals = QPayTransaction.objects.filter(payment__isnull=False).aggregate(
-        fee=Sum("fee"), surcharge=Sum("surcharge"), count=Count("id"),
+def _qpay_surcharge() -> dict:
+    """Хэрэглэгчийн QPay-ээр төлөхдөө тасалбарын үнэ дээр нэмж төлсөн дүн — тасалбарын орлогоос тусдаа."""
+    totals = QPayTransaction.objects.filter(payment__isnull=False, surcharge__gt=0).aggregate(
+        total=Sum("surcharge"), count=Count("id"),
     )
-    return {"total": int((totals["fee"] or 0) - (totals["surcharge"] or 0)), "count": totals["count"]}
+    return {"total": int(totals["total"] or 0), "count": totals["count"]}
+
+
+def _qpay_deposits():
+    return BankTransaction.objects.filter(status=TxnStatus.QPAY)
+
+
+def _withheld_fees() -> dict:
+    """QPay-ийн суутгал: дансанд ороогүй тул хуулгад зарлагын мөр болж гардаггүй ч зардал мөн."""
+    totals = _qpay_deposits().filter(withheld_fee__gt=0).aggregate(total=Sum("withheld_fee"), count=Count("id"))
+    return {"total": int(totals["total"] or 0), "count": totals["count"]}
 
 
 class FinanceView(APIView):
@@ -589,6 +608,9 @@ class FinanceView(APIView):
             {"key": k, "label": label, **_net_income(k)}
             for k, label in (("ticket", "Тасалбар"), ("contest", "Тэмцээний бүртгэл"))
         ]
+        surcharge = _qpay_surcharge()
+        if surcharge["count"]:
+            income.append({"key": QPAY_SURCHARGE, "label": "QPay нэмэгдэл (хэрэглэгч төлсөн)", **surcharge})
         other = {
             r["income_category"]: r
             for r in txns.filter(status=TxnStatus.OTHER_INCOME)
@@ -605,9 +627,14 @@ class FinanceView(APIView):
             for r in Expense.objects.exclude(category__in=NON_EXPENSE_CATEGORIES).values("category")
             .annotate(total=Sum("transaction__amount"), count=Count("id")).order_by("-total")
         ]
-        qpay_fees = _qpay_fees()
-        if qpay_fees["count"]:
-            expense.append({"key": "qpay_fee", "label": "QPay шимтгэл (хэрэглэгчийн төлснийг хассан)", **qpay_fees})
+        withheld = _withheld_fees()
+        if withheld["count"]:
+            bank_fee = next((e for e in expense if e["key"] == ExpenseCategory.BANK_FEE), None)
+            if bank_fee is None:
+                bank_fee = {"key": ExpenseCategory.BANK_FEE, "label": exp_labels[ExpenseCategory.BANK_FEE], "total": 0, "count": 0}
+                expense.append(bank_fee)
+            bank_fee["total"] += withheld["total"]
+            bank_fee["count"] += withheld["count"]
         income_total = sum(i["total"] for i in income)
         expense_total = sum(e["total"] for e in expense)
         return Response({
@@ -615,6 +642,8 @@ class FinanceView(APIView):
             "income_total": income_total,
             "unclassified": agg(txns.filter(direction="in", status__in=[TxnStatus.UNMATCHED, TxnStatus.REVIEW])),
             "excluded": agg(txns.filter(status=TxnStatus.IGNORED)),
+            # Нийт дүн = дансанд орсон + суутгасан шимтгэл.
+            "qpay_deposits": agg(_qpay_deposits(), F("amount") + F("withheld_fee")),
             "expense": expense,
             "expense_total": expense_total,
             "expense_uncategorized": Expense.objects.filter(category=ExpenseCategory.UNCATEGORIZED).count(),
@@ -624,8 +653,8 @@ class FinanceView(APIView):
             },
             "net": income_total - expense_total,
             "groups": {
-                "auto": txns.filter(status=TxnStatus.MATCHED).count(),
-                "rest": txns.exclude(status=TxnStatus.MATCHED).count(),
+                "auto": txns.filter(status__in=AUTO_STATUSES).count(),
+                "rest": txns.exclude(status__in=AUTO_STATUSES).count(),
             },
         })
 
@@ -672,4 +701,8 @@ class ExpenseViewSet(StaffMixin, mixins.ListModelMixin, mixins.UpdateModelMixin,
             t = e.transaction
             w.writerow([f"{timezone.localtime(t.posted_at):%Y-%m-%d %H:%M}", t.amount, e.get_category_display(),
                         e.purpose, t.counterparty, t.description, e.note])
+        if request.query_params.get("category") in (None, "", ExpenseCategory.BANK_FEE):
+            for t in _qpay_deposits().filter(withheld_fee__gt=0):
+                w.writerow([f"{timezone.localtime(t.posted_at):%Y-%m-%d %H:%M}", t.withheld_fee,
+                            ExpenseCategory.BANK_FEE.label, "QPay суутгал", t.counterparty, t.description, ""])
         return response

@@ -19,7 +19,7 @@ from apps.payments.models import BankTransaction, Payment, QPayInvoice, QPayTran
 from apps.payments.qpay_services import (
     MAX_ATTEMPTS, attach_reviewed, process_cancellations, process_checks, surcharge_for,
 )
-from apps.payments.services import create_refund, import_statement
+from apps.payments.services import categorize_income, create_refund, import_statement
 from apps.payments.statement_parser import parse_statement
 from apps.tickets.models import Ticket, TicketType
 from apps.tickets.services import cancel_order, check_in, create_order, mark_order_paid, reactivate_order
@@ -111,6 +111,11 @@ class QPayFlowTests(TestCase):
         )
         import_statement(parse_statement(data, ACCOUNT), file_name="s.xlsx")
         return BankTransaction.objects.get(description=description)
+
+    def staff_client(self):
+        staff = APIClient()
+        staff.force_authenticate(User.objects.create_user("s@gmail.com", "99110009", "Str0ng-pass!", is_staff=True))
+        return staff
 
     # ---------- нэхэмжлэх ----------
     def test_invoice_is_created_once_and_reused(self):
@@ -240,21 +245,72 @@ class QPayFlowTests(TestCase):
     def test_bank_settlement_is_not_counted_twice(self):
         self.pay(self.open_invoice())
         txn = self.import_income(29997, f"QPAY {self.order.payment_code}")
-        self.assertEqual((txn.status, txn.qpay_transaction.payment_id), ("ignored", "p1"))
+        self.assertEqual((txn.status, txn.qpay_transaction.payment_id), ("qpay", "p1"))
         self.assertEqual(self.order.paid_amount, 30000)
+
+    def deposit(self, invoice, amount=29997, charge="303.00"):
+        """Хуулгад бодитоор орж ирдэг хэлбэр."""
+        return self.import_income(amount, f"qpay 689349324036269, {invoice.number}, CHARGE: {charge} ₮")
+
+    def test_qpay_statement_row_records_charge_as_bank_fee(self):
+        invoice = self.open_invoice()
+        self.pay(invoice)
+        txn = self.deposit(invoice)
+        self.assertEqual((txn.status, txn.withheld_fee, txn.review_note), ("qpay", 303, ""))
+        self.assertEqual(txn.qpay_transaction.payment_id, "p1")
+        staff = self.staff_client()
+        finance = staff.get(f"{API}/admin/finance/").json()
+        self.assertEqual(finance["qpay_deposits"], {"total": 30300, "count": 1})
+        self.assertEqual([(e["key"], e["total"]) for e in finance["expense"]], [("bank_fee", 303)])
+        # Цэвэр дүн = дансанд бодитоор орсон мөнгө.
+        self.assertEqual((finance["income_total"], finance["net"]), (30300, 29997))
+        dashboard = staff.get(f"{API}/admin/dashboard/").json()
+        self.assertEqual((dashboard["revenue"]["total"], dashboard["expenses"]["total"]), (30300, 303))
+        for query in ("kind=qpay", "direction=out&category=bank_fee"):
+            self.assertEqual(staff.get(f"{API}/admin/transactions/?{query}").json()["count"], 1, query)
+        self.assertIn("303.00,Банкны шимтгэл", staff.get(f"{API}/admin/expenses/export/").content.decode())
+
+    def test_charge_with_thousand_separator(self):
+        invoice = self.open_invoice()
+        self.pay(invoice)
+        self.assertEqual(self.deposit(invoice, charge="1,303.50").withheld_fee, Decimal("1303.50"))
+
+    def test_qpay_row_without_known_invoice_is_noted(self):
+        txn = self.import_income(5000, "QPay 123456789012345, ZZZZ2ZZZZZ, CHARGE: 50.00 ₮")
+        self.assertEqual((txn.status, txn.withheld_fee), ("qpay", 50))
+        self.assertIn("олдсонгүй", txn.review_note)
+
+    def test_second_deposit_for_same_payment_is_reviewed(self):
+        invoice = self.open_invoice()
+        self.pay(invoice)
+        self.deposit(invoice)
+        self.assertEqual(self.import_income(29997, f"qpay 1, {invoice.number}, CHARGE: 303.00 ₮").status, "review")
+
+    def test_qpay_only_counts_at_the_start_of_description(self):
+        self.assertEqual(self.import_income(5000, "зээл qpay").status, "unmatched")
+
+    def test_qpay_row_of_invoice_without_recorded_payment_is_reviewed(self):
+        txn = self.deposit(self.open_invoice())
+        self.order.refresh_from_db()
+        self.assertEqual((txn.status, self.order.status), ("review", "pending"))
+        self.assertIn(self.order.payment_code, txn.review_note)
+
+    def test_admin_can_move_row_to_and_from_qpay_category(self):
+        txn = self.import_income(5000, "QP settlement")
+        self.assertEqual(categorize_income(txn, "qpay"), "qpay")
+        self.assertEqual(categorize_income(txn, ""), "unmatched")
 
     def test_full_amount_transfer_after_qpay_is_reviewed_as_double_payment(self):
         self.pay(self.open_invoice())
         self.assertEqual(self.import_income(30000, self.order.payment_code).status, "review")
 
-    def test_admin_reports_include_qpay_income_and_fee(self):
+    def test_admin_reports_include_qpay_income_before_statement(self):
         self.pay(self.open_invoice())
-        staff = APIClient()
-        staff.force_authenticate(User.objects.create_user("s@gmail.com", "99110009", "Str0ng-pass!", is_staff=True))
+        staff = self.staff_client()
         finance = staff.get(f"{API}/admin/finance/").json()
-        self.assertEqual((finance["income_total"], finance["expense_total"]), (30000, 3))
+        self.assertEqual((finance["income_total"], finance["expense_total"]), (30300, 0))
         dashboard = staff.get(f"{API}/admin/dashboard/").json()
-        self.assertEqual((dashboard["series"][-1]["ticket"], dashboard["expenses"]["total"]), (30000, 3))
+        self.assertEqual((dashboard["series"][-1]["ticket"], dashboard["expenses"]["total"]), (30000, 0))
         payment = staff.get(f"{API}/admin/orders/").json()["results"][0]["payments"][0]
         self.assertEqual((payment["method"], payment["amount"]), ("QPay", 30000))
 

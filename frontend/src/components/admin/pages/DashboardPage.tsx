@@ -13,7 +13,7 @@ type Dashboard = {
   tickets_total: { limit: number; reserved: number; paid: number; used: number; paid_people: number; used_people: number };
   orders_pending: number;
   contests: { id: number; name: string; fee: number; has_registration: boolean; open: boolean; registered: number; paid: number; pending: number }[];
-  revenue: { ticket: number; contest: number; total: number };
+  revenue: { ticket: number; contest: number; qpay_surcharge: number; total: number };
   expenses: { total: number; uncategorized: number };
   bank: { unmatched: number; review: number; qpay_review: number; last_import: string | null };
   series: DayPoint[];
@@ -43,7 +43,7 @@ export default function DashboardPage() {
         <Stat
           label="Нийт орлого"
           value={money(d.revenue.total)}
-          sub={`Тасалбар ${money(d.revenue.ticket)} · Тэмцээн ${money(d.revenue.contest)}`}
+          sub={`Тасалбар ${money(d.revenue.ticket)} · Тэмцээн ${money(d.revenue.contest)}${d.revenue.qpay_surcharge ? ` · QPay нэмэгдэл ${money(d.revenue.qpay_surcharge)}` : ""}`}
         />
         <Stat
           label="Зарлага"

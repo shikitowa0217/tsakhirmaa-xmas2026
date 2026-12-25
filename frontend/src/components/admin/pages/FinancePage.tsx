@@ -37,6 +37,8 @@ type Txn = {
   posted_at: string;
   direction: "in" | "out";
   amount: string;
+  /** Дансанд орохоос өмнө суутгасан QPay шимтгэл */
+  withheld_fee: string;
   counterparty: string;
   description: string;
   status: string;
@@ -90,6 +92,8 @@ type Finance = {
   income_total: number;
   unclassified: { total: number; count: number };
   excluded: { total: number; count: number };
+  /** Хуулгын QPay мөрүүд — орлогод аль хэдийн тооцсон тул нийт орлогод ордоггүй */
+  qpay_deposits: { total: number; count: number };
   expense: Line[];
   expense_total: number;
   expense_uncategorized: number;
@@ -215,6 +219,20 @@ export default function FinancePage() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={filters.direction === "in" && filters.kind === "qpay"}
+                  disabled={f.qpay_deposits.count === 0}
+                  onClick={() => pick("in", "qpay")}
+                >
+                  <span>
+                    QPay тасалбар <span className={a.muted}>({f.qpay_deposits.count})</span>
+                    <span className={a.muted} style={{ display: "block", fontSize: "0.8rem" }}>
+                      Орсон дүн + шимтгэл. Дээрх орлогод аль хэдийн тооцсон.
+                    </span>
+                  </span>
+                  <strong className={a.muted}>{money(f.qpay_deposits.total)}</strong>
+                </button>
+                <button
+                  type="button"
                   aria-pressed={filters.direction === "in" && filters.kind === "excluded"}
                   disabled={f.excluded.count === 0}
                   onClick={() => pick("in", "excluded")}
@@ -307,6 +325,7 @@ export default function FinancePage() {
                 </option>
               ))}
               <option value="unclassified">Ангилаагүй</option>
+              <option value="qpay">QPay тасалбар</option>
               <option value="excluded">Хамааралгүй</option>
             </select>
           )}
@@ -326,7 +345,7 @@ export default function FinancePage() {
           {filters.group === "rest"
             ? "Кодоор автоматаар таараагүй бүх гүйлгээ. Орлогыг ангилах эсвэл кодоор нь тасалбар/тэмцээнд холбох, зарлагын ангиллыг сонгоно."
             : filters.group === "auto"
-              ? "Гүйлгээний утган дахь кодоор тасалбарын захиалга, тэмцээний бүртгэлд автоматаар холбогдсон гүйлгээ."
+              ? "Кодоор тасалбар, тэмцээний бүртгэлд автоматаар холбогдсон болон «qpay»-аар эхэлсэн гүйлгээ."
               : "Шүүлтүүрээр сонгосон гүйлгээ."}
         </p>
         <div className={a.tableWrap}>
@@ -602,7 +621,7 @@ function TxnRow({
   const [error, setError] = useState("");
   const unlinkedIncome = txn.direction === "in" && !txn.payment;
   const unclassified = unlinkedIncome && (txn.status === "unmatched" || txn.status === "review");
-  const incomeValue = txn.status === "ignored" ? "excluded" : txn.income_category;
+  const incomeValue = txn.status === "ignored" ? "excluded" : txn.status === "qpay" ? "qpay" : txn.income_category;
 
   const run = async (path: string, init: RequestInit) => {
     setError("");
@@ -688,6 +707,11 @@ function TxnRow({
           {txn.direction === "in" ? "+" : "−"}
           {money(txn.amount)}
         </strong>
+        {Number(txn.withheld_fee) > 0 && (
+          <div className={a.muted} style={{ fontSize: "0.8rem" }}>
+            + шимтгэл {money(txn.withheld_fee)} = {money(Number(txn.amount) + Number(txn.withheld_fee))}
+          </div>
+        )}
       </td>
       <td>
         {txn.description || "—"}
@@ -732,6 +756,7 @@ function TxnRow({
                   {c.label}
                 </option>
               ))}
+              <option value="qpay">QPay тасалбар</option>
               <option value="excluded">Хамааралгүй</option>
             </select>
             {unclassified && (

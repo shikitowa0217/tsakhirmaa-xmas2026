@@ -14,10 +14,14 @@ from apps.tickets.models import OrderStatus, Ticket, TicketOrder, TicketType
 from apps.tickets.services import cancel_order, mark_order_paid
 
 from .models import (
-    BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment, PaymentLog, QPayTransaction,
-    Refund, TxnStatus,
+    BankStatement, BankTransaction, Expense, ExpenseCategory, IncomeCategory, Payment, PaymentLog, QPayInvoice,
+    QPayTransaction, Refund, TxnStatus,
 )
 from .statement_parser import ParsedStatement, StatementError
+
+# QPay-ийн дансанд шилжүүлсэн мөрийн гүйлгээний утга ингэж эхэлнэ (том, жижиг үсэг хамаагүй).
+QPAY_DESCRIPTION_PREFIX = "qpay"
+_QPAY_CHARGE_RE = re.compile(r"\bcharge\s*:?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)", re.IGNORECASE)
 
 BANK_FEE_MARKERS = ("шимтгэл", "fees", "fee")
 # Банк хоорондын шилжүүлэг хуулгад хэдэн минут хоцорч бичигдэж болох тул төлөх хугацаанаас хойш үүнийг зөвшөөрнө.
@@ -179,6 +183,42 @@ def _link_qpay_settlement(txn: BankTransaction, order) -> bool:
     return True
 
 
+def _is_qpay_deposit(txn: BankTransaction) -> bool:
+    return txn.description.strip().lower().startswith(QPAY_DESCRIPTION_PREFIX)
+
+
+def _charge_in(description: str) -> Decimal | None:
+    """Гүйлгээний утган дахь QPay-ийн суутгал: «..., CHARGE: 303.00 ₮»."""
+    found = _QPAY_CHARGE_RE.search(description)
+    return Decimal(found.group(1).replace(",", "")) if found else None
+
+
+def _mark_qpay_deposit(txn: BankTransaction) -> None:
+    """QPay-ээс дансанд шилжүүлсэн мөрийг ангилж, суутгасан шимтгэлийг уншаад QPay төлбөртэй нь холбоно.
+
+    Утга: «qpay <QPay-ийн дугаар>, <нэхэмжлэхийн дугаар>, CHARGE: <шимтгэл> ₮».
+    """
+    invoice = QPayInvoice.objects.filter(number__in=re.findall(r"[A-Z0-9]+", txn.description.upper())).first()
+    payment = getattr(txn, "qpay_transaction", None)
+    if invoice is not None and payment is None:
+        payment = invoice.transactions.select_for_update().filter(settlement__isnull=True).first()
+        if payment is not None:
+            payment.settlement = txn
+            payment.save(update_fields=["settlement"])
+    charge = _charge_in(txn.description)
+    txn.withheld_fee = charge if charge is not None else (payment.fee if payment else 0)
+    txn.status, txn.review_note, txn.suggested_code = TxnStatus.QPAY, "", ""
+    if payment is None and invoice is not None:
+        txn.status = TxnStatus.REVIEW
+        txn.review_note = (
+            f"{invoice.number}: QPay-ээс мөнгө орсон ч төлбөр нь бүртгэгдээгүй, эсвэл энэ нэхэмжлэхийн орлого давхардсан. "
+            "Django admin → QPay нэхэмжлэхүүд хэсгээс шалгана уу."
+        )
+    elif payment is None:
+        txn.review_note = "Манай QPay нэхэмжлэх олдсонгүй — тасалбарын орлогод тооцогдоогүй."
+    txn.save(update_fields=["status", "review_note", "suggested_code", "withheld_fee"])
+
+
 @transaction.atomic
 def auto_match(txn: BankTransaction) -> str:
     """Гүйлгээний утгаас төлбөрийн кодыг олж автоматаар холбоно.
@@ -191,6 +231,10 @@ def auto_match(txn: BankTransaction) -> str:
     """
     # Гүйлгээний утган дахь санамсаргүй 6 тэмдэгт кодтой андуурагдахгүйн тулд бодитоор байгаа кодыг л тооцно.
     codes = [c for c in find_payment_codes(txn.description) if is_contest_payment_code(c) or find_target(c)]
+    # Захиалгын код бичсэн бол хэрэглэгч өөрөө дансаар шилжүүлсэн байж болох тул доорх энгийн журмаар тулгана.
+    if _is_qpay_deposit(txn) and not codes:
+        _mark_qpay_deposit(txn)
+        return txn.status
     txn.suggested_code = ""
     if not codes:
         candidates = phone_candidates(txn.description)
@@ -210,7 +254,8 @@ def auto_match(txn: BankTransaction) -> str:
         if target is None:
             txn.status, txn.review_note = TxnStatus.REVIEW, f"{codes[0]} код бүхий захиалга олдсонгүй."
         elif _link_qpay_settlement(txn, target):
-            txn.status, txn.review_note = TxnStatus.IGNORED, f"{codes[0]}: QPay төлбөрийн дансны орлого (давхар тооцохгүй)."
+            _mark_qpay_deposit(txn)
+            return txn.status
         elif _is_cancelled(target) and (reason := restore_expired_order(target, txn.posted_at, txn)):
             txn.status, txn.review_note = TxnStatus.REVIEW, reason
         elif _is_paid(target):
@@ -320,13 +365,15 @@ def manual_match(txn: BankTransaction, code: str, user) -> Payment:
 
 
 EXCLUDED_INCOME = "excluded"
+QPAY_INCOME = "qpay"
 
 
 @transaction.atomic
 def categorize_income(txn: BankTransaction, category: str) -> str:
     """Төлбөрт холбогдоогүй орлогыг ангилна.
 
-    IncomeCategory → «Бусад орлого», "excluded" → «Хамааралгүй», "" → ангиллыг арилгаж кодоор дахин тааруулна.
+    IncomeCategory → «Бусад орлого», "excluded" → «Хамааралгүй», "qpay" → «QPay тасалбар»,
+    "" → ангиллыг арилгаж кодоор дахин тааруулна.
     """
     if txn.direction != BankTransaction.Direction.IN or hasattr(txn, "payment"):
         raise ValueError("Зөвхөн төлбөрт холбогдоогүй орлогын гүйлгээг ангилна.")
@@ -336,6 +383,10 @@ def categorize_income(txn: BankTransaction, category: str) -> str:
         return auto_match(txn)
     if category == EXCLUDED_INCOME:
         txn.status, txn.income_category = TxnStatus.IGNORED, ""
+    elif category == QPAY_INCOME:
+        # Админ өөрөө шийдсэн тул шалгах шаардлагатай байсан ч энэ ангилалд үлдээнэ.
+        _mark_qpay_deposit(txn)
+        txn.status, txn.income_category = TxnStatus.QPAY, ""
     elif category in IncomeCategory.values:
         txn.status, txn.income_category = TxnStatus.OTHER_INCOME, category
     else:

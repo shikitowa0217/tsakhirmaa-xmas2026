@@ -97,6 +97,7 @@ class TransactionMatchForm(forms.ModelForm):
             (TxnStatus.UNMATCHED, TxnStatus.UNMATCHED.label),
             (TxnStatus.REVIEW, TxnStatus.REVIEW.label),
             (TxnStatus.IGNORED, TxnStatus.IGNORED.label),
+            (TxnStatus.QPAY, TxnStatus.QPAY.label),
         ]
 
 
