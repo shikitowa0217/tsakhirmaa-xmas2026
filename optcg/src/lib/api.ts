@@ -74,6 +74,16 @@ export type Registration = {
   status_label: string;
   bank: { bank: string; account_number: string; account_holder: string; iban: string };
   can_edit: boolean;
+  /** Үлдэгдлийг QPay-ээр төлөх боломжтой эсэх */
+  qpay: boolean;
+};
+
+/** QPay нэхэмжлэх. amount нь surcharge орсон нийт дүн */
+export type QPayInvoice = {
+  amount: string;
+  surcharge: string;
+  qr_image: string;
+  bank_links: { name: string; description: string; logo: string; link: string }[];
 };
 
 export type Settings = {

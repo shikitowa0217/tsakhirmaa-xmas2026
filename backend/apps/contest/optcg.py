@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.events.services import current_event
+from apps.payments.qpay_services import is_payable
 
 from .desk import IsContestManager
 from .models import OPTCG_SLUG, Contest, ContestRegistration
@@ -72,7 +73,7 @@ class MyRegistrationView(APIView):
         for key in ("members", "member_count", "covered_members", "performance_seconds", "performance_label",
                     "materials", "share_token", "fee_per_member", "form_type"):
             data.pop(key, None)
-        return data
+        return {**data, "qpay": is_payable(reg)}
 
     def get(self, request):
         reg = self._active()

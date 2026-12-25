@@ -576,7 +576,7 @@ def _net_income(kind: str) -> dict:
 
 
 def _qpay_surcharge() -> dict:
-    """Хэрэглэгчийн QPay-ээр төлөхдөө тасалбарын үнэ дээр нэмж төлсөн дүн — тасалбарын орлогоос тусдаа."""
+    """Хэрэглэгчийн QPay-ээр төлөхдөө үнэ, хураамж дээр нэмж төлсөн дүн — тасалбар, тэмцээний орлогоос тусдаа."""
     totals = QPayTransaction.objects.filter(payment__isnull=False, surcharge__gt=0).aggregate(
         total=Sum("surcharge"), count=Count("id"),
     )

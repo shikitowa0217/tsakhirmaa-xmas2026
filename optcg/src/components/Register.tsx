@@ -8,6 +8,8 @@ import { useLang } from "@/lib/lang";
 import { trMsg } from "@/lib/messages";
 import CopyCode from "./CopyCode";
 import Field, { FormError } from "./Field";
+import PaymentMethodPicker, { type PaymentMethod } from "./PaymentMethodPicker";
+import QPayPanel from "./QPayPanel";
 import s from "./Register.module.css";
 
 type Mine = { registration: Registration | null; cancelled: boolean };
@@ -48,7 +50,7 @@ export default function Register({ info, left, onChanged }: { info: Info; left: 
     body = <p>{t("Бүртгэлийг тань ачаалж чадсангүй. Хуудсаа дахин ачаална уу.", "Could not load your registration. Please reload the page.")}</p>;
   } else if (reg && !editing) {
     title = reg.status === "paid" ? t("Суудал тань баталгаажсан", "Your seat is confirmed") : t("Хураамжаа төлөөрэй", "Pay your entry fee");
-    body = <Registered reg={reg} onEdit={() => setEditing(true)} />;
+    body = <Registered reg={reg} onEdit={() => setEditing(true)} onPaymentChanged={saved} />;
   } else if (!reg && !info.is_accepting) {
     title = info.is_full ? t("Бүртгэл дүүрсэн", "Registration is full") : t("Бүртгэл хаалттай байна", "Registration is closed");
     body = (
@@ -165,7 +167,11 @@ function PlayerForm({ reg, fee, onSaved, onCancel }: {
 }
 
 /** Бүртгэсний дараах хэсэг — xmas2026-ийн бүртгэл, төлбөрийн хуудастай ижил агуулга. */
-function Registered({ reg, onEdit }: { reg: Registration; onEdit: () => void }) {
+function Registered({ reg, onEdit, onPaymentChanged }: {
+  reg: Registration;
+  onEdit: () => void;
+  onPaymentChanged: (r: Registration) => void;
+}) {
   const { lang, t } = useLang();
   const paid = reg.status === "paid";
   const percent = reg.amount_due ? Math.min(100, Math.round((reg.paid_amount / reg.amount_due) * 100)) : 100;
@@ -246,8 +252,24 @@ function Registered({ reg, onEdit }: { reg: Registration; onEdit: () => void }) 
         </section>
       )}
 
-      {!paid && reg.amount_due > 0 && <HowToPay reg={reg} />}
+      {!paid && reg.amount_due > 0 && <Payment reg={reg} onPaymentChanged={onPaymentChanged} />}
     </div>
+  );
+}
+
+/** QPay боломжтой бол төлөх аргаа сонгоно, үгүй бол зөвхөн дансны заавар. */
+function Payment({ reg, onPaymentChanged }: { reg: Registration; onPaymentChanged: (r: Registration) => void }) {
+  const [method, setMethod] = useState<PaymentMethod>("qpay");
+  if (!reg.qpay) return <HowToPay reg={reg} />;
+  return (
+    <>
+      <PaymentMethodPicker value={method} onChange={setMethod} />
+      {/* Арга солиход ч төлөв шалгалт үргэлжлэхийн тулд устгахгүй, зөвхөн нууна. */}
+      <div hidden={method === "bank"}>
+        <QPayPanel key={reg.remaining_amount} reg={reg} onPaymentChanged={onPaymentChanged} />
+      </div>
+      {method === "bank" && <HowToPay reg={reg} />}
+    </>
   );
 }
 

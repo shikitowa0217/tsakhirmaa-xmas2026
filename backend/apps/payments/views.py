@@ -21,7 +21,7 @@ class QPayInvoiceSerializer(serializers.ModelSerializer):
 
 
 class QPayInvoiceView(APIView):
-    """Өөрийн төлөгдөөгүй захиалгыг QPay-ээр төлөх QR, банкны аппын холбоос."""
+    """Өөрийн төлөгдөөгүй захиалга, тэмцээний бүртгэлийг QPay-ээр төлөх QR, банкны аппын холбоос."""
 
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [QPayInvoiceThrottle]

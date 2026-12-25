@@ -109,7 +109,7 @@ def settle_order(order: TicketOrder) -> str:
     return ""
 
 
-def _settle(target) -> str:
+def settle(target) -> str:
     return settle_order(target) if isinstance(target, TicketOrder) else _settle_registration(target)
 
 
@@ -152,8 +152,8 @@ def allocate(txn: BankTransaction, target, *, method: str, user=None) -> Payment
     if hasattr(txn, "qpay_transaction"):
         raise ValueError("Энэ бол QPay-ээр аль хэдийн тооцсон төлбөрийн дансны орлого.")
     # Багийн нэг кодоор гишүүд тус тусдаа ч, нийлж ч төлж болно — бүгд нэмэгдэнэ.
-    payment = Payment.objects.create(transaction=txn, amount=txn.amount, method=method, created_by=user, **_target_fields(target))
-    note = _settle(target)
+    payment = Payment.objects.create(transaction=txn, amount=txn.amount, method=method, created_by=user, **target_fields(target))
+    note = settle(target)
     txn.status = TxnStatus.MATCHED
     txn.review_note = note
     txn.suggested_code = ""
@@ -162,7 +162,7 @@ def allocate(txn: BankTransaction, target, *, method: str, user=None) -> Payment
     return payment
 
 
-def _link_qpay_settlement(txn: BankTransaction, order) -> bool:
+def _link_qpay_settlement(txn: BankTransaction, target) -> bool:
     """QPay-ээр тооцсон төлбөрийн мөнгө дансанд орж ирсэн мөр бол холбож, орлогод давхар тооцохгүй.
 
     Шимтгэл хассан цэвэр дүн яг таарсан үед л автоматаар холбоно. Шимтгэлгүй бол хэрэглэгч дансаар давхар
@@ -170,10 +170,8 @@ def _link_qpay_settlement(txn: BankTransaction, order) -> bool:
     """
     if hasattr(txn, "qpay_transaction"):
         return True
-    if not isinstance(order, TicketOrder):
-        return False
     candidates = QPayTransaction.objects.select_for_update().filter(
-        invoice__ticket_order=order, settlement__isnull=True, fee__gt=0,
+        invoice__in=target.qpay_invoices.all(), settlement__isnull=True, fee__gt=0,
     )
     settled = next((q for q in candidates if q.net_amount == txn.amount), None)
     if settled is None:
@@ -215,7 +213,7 @@ def _mark_qpay_deposit(txn: BankTransaction) -> None:
             "Django admin → QPay нэхэмжлэхүүд хэсгээс шалгана уу."
         )
     elif payment is None:
-        txn.review_note = "Манай QPay нэхэмжлэх олдсонгүй — тасалбарын орлогод тооцогдоогүй."
+        txn.review_note = "Манай QPay нэхэмжлэх олдсонгүй — тасалбар, тэмцээний орлогод тооцогдоогүй."
     txn.save(update_fields=["status", "review_note", "suggested_code", "withheld_fee"])
 
 
@@ -372,7 +370,7 @@ QPAY_INCOME = "qpay"
 def categorize_income(txn: BankTransaction, category: str) -> str:
     """Төлбөрт холбогдоогүй орлогыг ангилна.
 
-    IncomeCategory → «Бусад орлого», "excluded" → «Хамааралгүй», "qpay" → «QPay тасалбар»,
+    IncomeCategory → «Бусад орлого», "excluded" → «Хамааралгүй», "qpay" → «QPay төлбөр»,
     "" → ангиллыг арилгаж кодоор дахин тааруулна.
     """
     if txn.direction != BankTransaction.Direction.IN or hasattr(txn, "payment"):
@@ -399,7 +397,7 @@ def categorize_income(txn: BankTransaction, category: str) -> str:
 # ---------- Төлбөр шилжүүлэх, буцаалт ----------
 
 
-def _target_fields(target) -> dict:
+def target_fields(target) -> dict:
     if isinstance(target, TicketOrder):
         return {"kind": Payment.Kind.TICKET, "ticket_order": target, "contest_registration": None}
     return {"kind": Payment.Kind.CONTEST, "ticket_order": None, "contest_registration": target}
@@ -415,7 +413,7 @@ def _target_by_code(code: str):
     return target
 
 
-def _locked(target):
+def locked_target(target):
     """Дуудагчийн объект хуучирсан байж болох тул мөрийг түгжээд дахин уншина."""
     return type(target).objects.select_for_update().get(pk=target.pk)
 
@@ -525,7 +523,7 @@ def create_refund(code: str, *, reason: str, user=None, amount=None, txn: BankTr
         raise ValueError("Буцаах дүнг зөв оруулна уу.")
     if amount <= 0:
         raise ValueError("Буцаах дүн 0-ээс их байна.")
-    target = _locked(_target_by_code(code))
+    target = locked_target(_target_by_code(code))
     if txn is not None:
         _check_refund_txn(txn, amount)
         pending = pending_refund_for(target, amount)
@@ -544,7 +542,7 @@ def create_refund(code: str, *, reason: str, user=None, amount=None, txn: BankTr
     unpays = preview_unpay(target, amount)
     if cancels and _has_used_ticket(target):
         raise ValueError("Үүдэнд ашигласан тасалбарын мөнгийг бүтэн буцаах боломжгүй (зөвхөн илүү төлөлтийг буцаана).")
-    fields = _target_fields(target)
+    fields = target_fields(target)
     refund = Refund.objects.create(amount=amount, reason=reason[:300], transaction=txn, created_by=user, **fields)
     _log(PaymentLog.Action.REFUND, user=user, refund=refund, transaction=txn, from_code=target.payment_code,
          amount=amount, note=reason[:500])
@@ -588,7 +586,7 @@ def reassign_payment(payment: Payment, code: str, *, user=None, note: str = "") 
     payment = Payment.objects.select_for_update(of=("self",)).select_related("transaction").get(pk=payment.pk)
     if payment.transaction is None:
         raise ValueError("QPay-ээр орсон төлбөрийг шилжүүлэх боломжгүй.")
-    old = _locked(payment.target)
+    old = locked_target(payment.target)
     new = _target_by_code(code)
     if type(new) is type(old) and new.pk == old.pk:
         raise ValueError("Төлбөр аль хэдийн энэ кодод холбогдсон байна.")
@@ -597,7 +595,7 @@ def reassign_payment(payment: Payment, code: str, *, user=None, note: str = "") 
     if _has_used_ticket(old):
         raise ValueError(f"{old.payment_code} захиалгын тасалбар үүдэнд ашиглагдсан тул төлбөрийг шилжүүлэх боломжгүй.")
 
-    for k, v in _target_fields(new).items():
+    for k, v in target_fields(new).items():
         setattr(payment, k, v)
     payment.save(update_fields=["kind", "ticket_order", "contest_registration"])
 
@@ -611,7 +609,7 @@ def reassign_payment(payment: Payment, code: str, *, user=None, note: str = "") 
             _log(PaymentLog.Action.STATUS, user=user, from_code=old.payment_code,
                  note=f"Төлбөр хүлээгдэж байна болгосон: төлбөрийг {new.payment_code} руу шилжүүлсэн")
 
-    settle_note = _settle(_locked(new))
+    settle_note = settle(locked_target(new))
     txn = payment.transaction
     txn.review_note = f"{old.payment_code} → {new.payment_code} шилжүүлсэн. {settle_note}".strip()[:300]
     txn.save(update_fields=["review_note"])
