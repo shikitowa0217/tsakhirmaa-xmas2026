@@ -361,7 +361,7 @@ class TransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = BankTransaction
         fields = [
-            "id", "posted_at", "direction", "amount", "balance", "counterparty", "description",
+            "id", "posted_at", "direction", "amount", "withheld_fee", "balance", "counterparty", "description",
             "status", "status_label", "review_note", "suggested_code", "income_category",
             "income_category_label", "payment", "expense", "refund",
         ]

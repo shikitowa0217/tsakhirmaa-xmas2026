@@ -36,6 +36,8 @@ class TxnStatus(models.TextChoices):
     MATCHED = "matched", "Төлбөрт холбогдсон"
     REVIEW = "review", "Шалгах шаардлагатай"
     IGNORED = "ignored", "Хамааралгүй орлого"
+    # QPay-ээс дансанд шилжүүлсэн тасалбарын мөнгө. Орлогод Payment-ээр аль хэдийн тооцсон тул дахин нэмэхгүй.
+    QPAY = "qpay", "QPay тасалбар"
     # Тасалбар/тэмцээний бус орлого — админ income_category-оор ангилсан.
     OTHER_INCOME = "income", "Бусад орлого"
     EXPENSE = "expense", "Зарлага"
@@ -72,6 +74,8 @@ class BankTransaction(models.Model):
     # Утасны дугаараар таарсан захиалга/бүртгэлийн код — админ холбогдож тодруулаад баталгаажуулна.
     suggested_code = models.CharField("Санал болгосон код", max_length=10, blank=True)
     income_category = models.CharField("Орлогын ангилал", max_length=20, choices=IncomeCategory.choices, blank=True)
+    # Дансанд орохоос өмнө суутгасан шимтгэл (QPay-ийн CHARGE). amount-д ороогүй; «Банкны шимтгэл» зардалд тооцно.
+    withheld_fee = models.DecimalField("Суутгасан шимтгэл", max_digits=16, decimal_places=2, default=0)
 
     class Meta:
         ordering = ["-posted_at", "-row_number"]
