@@ -11,6 +11,7 @@ import { useEvent } from "@/lib/useEvent";
 import s from "../landing/Section.module.css";
 import CopyCode from "../ui/CopyCode";
 import { FormError, fieldStyles } from "../ui/Field";
+import PaymentMethodPicker, { type PaymentMethod } from "./PaymentMethodPicker";
 import QPayPanel from "./QPayPanel";
 import t from "./TicketOrder.module.css";
 import { useConfirm } from "@/components/ui/useConfirm";
@@ -323,6 +324,8 @@ function OrderResult({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const p = order.payment;
+  const [method, setMethod] = useState<PaymentMethod>("qpay");
+  const byBank = !p.qpay || method === "bank";
 
   const cancel = async () => {
     if (!(await ask({
@@ -353,53 +356,62 @@ function OrderResult({
         </h3>
       </div>
 
-      {p.qpay && <QPayPanel order={order} onSettled={onSettled} />}
+      {p.qpay && (
+        <>
+          <PaymentMethodPicker value={method} onChange={setMethod} />
+          {/* Арга солиход ч төлөв шалгалт үргэлжлэхийн тулд устгахгүй, зөвхөн нууна. */}
+          <div hidden={byBank}>
+            <QPayPanel order={order} onSettled={onSettled} />
+          </div>
+        </>
+      )}
 
-      <div className={t.payBox}>
-        {p.qpay && <strong>{tr("Эсвэл дансаар шилжүүлэх", "Or pay by bank transfer")}</strong>}
-        <dl className={t.payGrid}>
-          <div>
-            <dt>{tr("Шилжүүлэх данс", "Bank account")}</dt>
-            <dd>
-              {p.account_number ? <CopyCode code={p.account_number} large /> : tr("Тун удахгүй", "Coming soon")}
-              <small>{trMsg(lang, p.bank)}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>{tr("Дансны нэр", "Account holder")}</dt>
-            <dd>{p.account_holder || "—"}</dd>
-          </div>
-          <div>
-            <dt>{tr("Нийт дүн", "Total amount")}</dt>
-            <dd className={t.amount}>{money(order.amount_due)}</dd>
-            {order.discount_amount > 0 && (
-              <small>
-                {tr(
-                  `${order.promo_code} кодоор ${money(order.discount_amount)} хөнгөлсөн`,
-                  `${money(order.discount_amount)} off with ${order.promo_code}`,
-                )}
-              </small>
-            )}
-          </div>
-          <div>
-            <dt>{tr("Гүйлгээний утга", "Transfer description")}</dt>
-            <dd>
-              <CopyCode code={order.payment_code} large />
-              <small>{tr("Зөвхөн энэ 6 оронтой кодыг бичнэ үү", "Write only this 6-character code")}</small>
-            </dd>
-          </div>
-        </dl>
-        {p.iban && <p className={t.iban}>{tr("Бусад банкнаас", "From other banks")}: IBAN <CopyCode code={p.iban} small /></p>}
-      </div>
+      {byBank && (
+        <div className={t.payBox}>
+          <dl className={t.payGrid}>
+            <div>
+              <dt>{tr("Шилжүүлэх данс", "Bank account")}</dt>
+              <dd>
+                {p.account_number ? <CopyCode code={p.account_number} large /> : tr("Тун удахгүй", "Coming soon")}
+                <small>{trMsg(lang, p.bank)}</small>
+              </dd>
+            </div>
+            <div>
+              <dt>{tr("Дансны нэр", "Account holder")}</dt>
+              <dd>{p.account_holder || "—"}</dd>
+            </div>
+            <div>
+              <dt>{tr("Нийт дүн", "Total amount")}</dt>
+              <dd className={t.amount}>{money(order.amount_due)}</dd>
+              {order.discount_amount > 0 && (
+                <small>
+                  {tr(
+                    `${order.promo_code} кодоор ${money(order.discount_amount)} хөнгөлсөн`,
+                    `${money(order.discount_amount)} off with ${order.promo_code}`,
+                  )}
+                </small>
+              )}
+            </div>
+            <div>
+              <dt>{tr("Гүйлгээний утга", "Transfer description")}</dt>
+              <dd>
+                <CopyCode code={order.payment_code} large />
+                <small>{tr("Зөвхөн энэ 6 оронтой кодыг бичнэ үү", "Write only this 6-character code")}</small>
+              </dd>
+            </div>
+          </dl>
+          {p.iban && <p className={t.iban}>{tr("Бусад банкнаас", "From other banks")}: IBAN <CopyCode code={p.iban} small /></p>}
+        </div>
+      )}
 
       <div className={t.notice} role="status">
         <strong>
-          {tr(`${dateTime(order.expires_at)}-с өмнө шилжүүлнэ үү.`, `Please transfer before ${dateTime(order.expires_at)}.`)}
+          {tr(`${dateTime(order.expires_at)}-с өмнө төлнө үү.`, `Please pay before ${dateTime(order.expires_at)}.`)}
         </strong>
         <span>
           {tr(
-            `Энэ хугацаанд төлбөр орохгүй бол захиалга автоматаар цуцлагдана. ${p.qpay ? "Дансаар шилжүүлсэн төлбөр" : "Төлбөр"} 2–3 цагийн дотор баталгаажмагц тасалбарын QR`,
-            `If we don't receive the payment by then, the order is cancelled automatically. Once your ${p.qpay ? "bank transfer" : "payment"} is confirmed (within 2–3 hours), the ticket QR code is sent to`,
+            `Энэ хугацаанд төлбөр орохгүй бол захиалга автоматаар цуцлагдана. Төлбөр ${byBank ? "2–3 цагийн дотор " : ""}баталгаажмагц тасалбарын QR`,
+            `If we don't receive the payment by then, the order is cancelled automatically. Once your payment is confirmed${byBank ? " (within 2–3 hours)" : ""}, the ticket QR code is sent to`,
           )}{" "}
           <b>{order.email}</b>{" "}
           {tr(
