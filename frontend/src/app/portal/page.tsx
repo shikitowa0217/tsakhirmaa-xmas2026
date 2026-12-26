@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import T from "@/components/T";
 import { BASE_PATH, EVENT_NAME, SITE_URL, img } from "@/lib/event";
+import { OPEN_GRAPH } from "@/lib/openGraph";
 import styles from "./page.module.css";
 
 /*
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
   description: "Cosplay X-Mas with Tsakhirmaa болон Tsakhirmaa Cup: One Piece Card Game.",
   // metadataBase нь /xmas2026/ тул үндсийг бүтэн URL-аар.
   alternates: { canonical: `${SITE_URL}/` },
+  openGraph: { ...OPEN_GRAPH, siteName: "Tsakhirmaa", url: `${SITE_URL}/` },
 };
 
 export default function Portal() {

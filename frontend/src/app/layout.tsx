@@ -3,8 +3,10 @@ import { Montserrat } from "next/font/google";
 import AuthModal from "@/components/auth/AuthModal";
 import LangSync from "@/components/LangSync";
 import { AuthProvider } from "@/lib/auth";
-import { BASE_PATH, SITE_URL } from "@/lib/event";
+import { BASE_PATH, EVENT_NAME, SITE_URL, type EventInfo } from "@/lib/event";
+import { getEvent } from "@/lib/eventServer";
 import { LANG_SCRIPT } from "@/lib/langScript";
+import { OPEN_GRAPH } from "@/lib/openGraph";
 import "./globals.css";
 
 // Сайт даяар нэг л фонт.
@@ -13,11 +15,20 @@ const font = Montserrat({
   variable: "--font-body",
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(`${SITE_URL}${BASE_PATH}/`),
-  title: "Cosplay X-Mas with Tsakhirmaa",
-  description: "Cosplay X-Mas with Tsakhirmaa — анимэ, поп соёл, косплейн зул сарын өдөрлөг. 2027 оны 1 сарын 17, МҮЭ-ийн соёлын төв ордон.",
-};
+/** Огноо нь админаас, газар нь VENUE-ээс — текстэд давхар бичвэл хуучирдаг. */
+const describeEvent = ({ dateTBA, dateLong, venue }: EventInfo) =>
+  `${EVENT_NAME} — анимэ, поп соёл, косплейн зул сарын өдөрлөг. ${dateTBA ? venue : `${dateLong}, ${venue}`}.`;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const description = describeEvent(await getEvent());
+  return {
+    metadataBase: new URL(`${SITE_URL}${BASE_PATH}/`),
+    title: EVENT_NAME,
+    description,
+    // "./" — тухайн хуудасны өөрийнх нь хаяг.
+    openGraph: { ...OPEN_GRAPH, url: "./" },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#021d45",
