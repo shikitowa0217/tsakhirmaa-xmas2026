@@ -22,6 +22,14 @@ import QPayPanel from "./QPayPanel";
 import t from "./TicketOrder.module.css";
 import { useCancelOrder } from "./useCancelOrder";
 
+const canBuy = (type: TicketType) => type.is_on_sale && !type.sold_out;
+
+/** Худалдаанд ганцхан тасалбар байвал түүнийг, үгүй бол null. */
+function onlyBuyable(types: TicketType[]): TicketType | null {
+  const buyable = types.filter(canBuy);
+  return buyable.length === 1 ? buyable[0] : null;
+}
+
 /**
  * Тасалбар захиалах хуудас (/tickets).
  * Нэвтэрсэн бол: QPay эсвэл дансаар төлнө, нэг хүнд нэг төлөгдөөгүй захиалга, тасалбар «Миний тасалбар»-т.
@@ -33,6 +41,9 @@ export default function TicketOrderPage() {
   const { user, ready, authApi } = useAuth();
   const types = data?.ticket_types ?? [];
   const [selected, setSelected] = useState<TicketType | null>(null);
+  // Сонголт хийх зүйлгүй бол шууд сонгоно. State-д хадгалснаар LiveUpdates өгөгдөл шинэчлэхэд бөглөж буй форм алга болохгүй.
+  const defaultType = selected ? null : onlyBuyable(types);
+  if (defaultType) setSelected(defaultType);
   // undefined — ачаалж байна, null — төлөгдөөгүй захиалга алга.
   const [pending, setPending] = useState<TicketOrder | null | undefined>(undefined);
   const guest = useGuestOrder();
@@ -94,7 +105,7 @@ export default function TicketOrderPage() {
         <>
           <div className={t.grid} role="radiogroup" aria-label={tr("Тасалбарын төрөл", "Ticket type")}>
             {types.map((tt) => {
-              const soldOut = tt.sold_out || !tt.is_on_sale;
+              const soldOut = !canBuy(tt);
               return (
                 <button
                   key={tt.id}
