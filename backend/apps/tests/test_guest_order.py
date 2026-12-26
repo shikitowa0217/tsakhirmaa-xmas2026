@@ -83,6 +83,10 @@ class GuestCheckoutTests(GuestOrderCase):
             (None, "Бат", "99112233", "bat@gmail.com", "pending"),
         )
 
+    def test_payment_answers_with_qr(self):
+        invoice = self.start_payment(self.place_order()).json()["qpay_invoice"]
+        self.assertEqual(invoice["qr_image"], "aW1n")
+
     def test_paid_ticket_is_shown_on_screen(self):
         token = self.checkout()
         self.assertIsNone(self.order_on_screen(token)["ticket"])
@@ -215,9 +219,9 @@ class GuestOrderLifecycleTests(GuestOrderCase):
         self.assertEqual(self.cancel(paid).status_code, 400)
 
     def test_qpay_outage_does_not_suggest_bank_transfer(self):
-        token = self.checkout()
+        token = self.place_order()
         self.qpay.failure = qpay.QPayError("down", 500)
-        r = self.open_invoice(token)
+        r = self.start_payment(token)
         self.assertEqual(r.status_code, 400)
         self.assertNotIn("Дансаар", str(r.json()["detail"]))
 

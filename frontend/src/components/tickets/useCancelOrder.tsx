@@ -6,7 +6,7 @@ import { ApiError, errorText } from "@/lib/api";
 import { useLang } from "@/lib/lang";
 
 /**
- * Төлөгдөөгүй захиалгыг цуцлах: `cancel` — баталгаажуулалт асууна, `release` — шууд (төлж эхлээгүй захиалгад).
+ * Төлөгдөөгүй захиалгыг баталгаажуулалт асуугаад цуцлах. Төлбөр нь орсон бол backend цуцлахгүй тул хариуг нь хүлээнэ.
  * `dialog`-ийг хуудсандаа заавал зурна.
  */
 export function useCancelOrder({
@@ -23,7 +23,7 @@ export function useCancelOrder({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const release = async () => {
+  const submit = async () => {
     setBusy(true);
     setError("");
     try {
@@ -46,8 +46,8 @@ export function useCancelOrder({
       confirmLabel: tr("Цуцлах", "Cancel order"),
       cancelLabel: tr("Болих", "Keep it"),
     });
-    if (confirmed) await release();
+    if (confirmed) await submit();
   };
 
-  return { cancel, release, busy, error, dialog };
+  return { cancel, busy, error, dialog };
 }

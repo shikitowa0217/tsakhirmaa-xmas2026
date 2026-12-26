@@ -1,34 +1,39 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ApiError, errorText, type QPayInvoice, type TicketOrder } from "@/lib/api";
 import { money } from "@/lib/format";
 import { useLang } from "@/lib/lang";
-import type { OpenOrder, OrderActions } from "@/lib/ticketOrders";
+import type { Order, OrderActions } from "@/lib/ticketOrders";
 import s from "../landing/Section.module.css";
 import { FormError } from "../ui/Field";
 import Countdown from "./Countdown";
 import t from "./QPayDialog.module.css";
 
+/** Дэлгэцэнд багтах хэмжээний. QPay-ийн жагсаалт үүнээс урт. */
+const PLACEHOLDER_BANKS = 10;
+
 const messageOf = (e: unknown) => (e instanceof ApiError && errorText(e.errors.detail)) || "Алдаа гарлаа.";
 
-/** QPay-ээр төлөх цонх: QR, утсанд банкны аппын товчнууд, үлдсэн хугацаа, «Гүйлгээг шалгах». */
+/** QPay-ээр төлөх цонх: QR, утсанд банкны аппын товчнууд, үлдсэн хугацаа, «Гүйлгээг шалгах». `invoice` иртэл QR-ын байр харагдана. */
 export default function QPayDialog({
   order,
-  actions,
+  invoice,
+  checkPayment,
   onPaid,
   onClose,
 }: {
-  order: OpenOrder;
-  actions: OrderActions;
+  order: Order;
+  invoice: QPayInvoice | null;
+  checkPayment: OrderActions["checkPayment"];
   onPaid: (order: TicketOrder) => void;
   onClose: () => void;
 }) {
   const { t: tr } = useLang();
   const ref = useRef<HTMLDialogElement>(null);
-  const [invoice, setInvoice] = useState<QPayInvoice | null>(null);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const total = order.amount_due + order.payment.qpay_surcharge;
+  // Промо код өөрчлөгдсөн бол өмнөх дүнтэй QR-ыг харуулахгүй, шинийг нь хүлээнэ.
+  const current = invoice && Number(invoice.amount) === total ? invoice : null;
 
   // Хуудас солигдоход Next.js энэ component-ыг устгалгүй нуудаг (Activity) — цонхыг хаахгүй бол дараагийн хуудас дарагдахгүй.
   useLayoutEffect(() => {
@@ -36,24 +41,6 @@ export default function QPayDialog({
     if (dialog && !dialog.open) dialog.showModal();
     return () => dialog?.close();
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    actions
-      .openInvoice()
-      .then((created) => active && setInvoice(created))
-      .catch((e) => active && setError(messageOf(e)));
-    return () => {
-      active = false;
-    };
-    // actions нэвтрэлтийн token шинэчлэгдэхэд солигддог — нэхэмжлэхийг дахин үүсгэхгүй.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
-
-  const retry = () => {
-    setError("");
-    setAttempt((n) => n + 1);
-  };
 
   return (
     <dialog
@@ -79,25 +66,17 @@ export default function QPayDialog({
             </p>
           </header>
 
-          {error && (
-            <>
-              <FormError>{error}</FormError>
-              <button type="button" className="btn btn-ghost" onClick={retry}>
-                {tr("Дахин оролдох", "Try again")}
-              </button>
-            </>
+          {current ? (
+            // base64 зураг тул next/image-ийн optimization хэрэггүй.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className={t.qr} src={`data:image/png;base64,${current.qr_image}`} alt={tr("QPay QR код", "QPay QR code")} width={240} height={240} />
+          ) : (
+            <div className={`${t.qr} ${t.qrLoading}`} role="status">
+              {tr("QR үүсгэж байна...", "Creating the QR code...")}
+            </div>
           )}
-          {!error && !invoice && <p className={t.loading}>{tr("QR үүсгэж байна...", "Creating the QR code...")}</p>}
-
-          {invoice && (
-            <>
-              {/* base64 зураг тул next/image-ийн optimization хэрэггүй. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className={t.qr} src={`data:image/png;base64,${invoice.qr_image}`} alt={tr("QPay QR код", "QPay QR code")} width={240} height={240} />
-              <strong className={t.amount}>{money(invoice.amount)}</strong>
-              <BankLinks links={invoice.bank_links} />
-            </>
-          )}
+          <strong className={t.amount}>{money(total)}</strong>
+          {current ? <BankLinks links={current.bank_links} /> : <BankLinksLoading />}
         </div>
 
         <footer className={t.foot}>
@@ -105,14 +84,22 @@ export default function QPayDialog({
             <span>{tr("Захиалга цуцлагдахад:", "Order expires in:")}</span>
             <Countdown deadline={order.deadline} />
           </p>
-          {invoice && <CheckPayment check={actions.checkPayment} onPaid={onPaid} />}
+          <CheckPayment check={checkPayment} disabled={!current} onPaid={onPaid} />
         </footer>
       </div>
     </dialog>
   );
 }
 
-function CheckPayment({ check, onPaid }: { check: OrderActions["checkPayment"]; onPaid: (order: TicketOrder) => void }) {
+function CheckPayment({
+  check,
+  disabled,
+  onPaid,
+}: {
+  check: OrderActions["checkPayment"];
+  disabled: boolean;
+  onPaid: (order: TicketOrder) => void;
+}) {
   const { t: tr } = useLang();
   const [busy, setBusy] = useState(false);
   const [unpaid, setUnpaid] = useState(false);
@@ -135,7 +122,7 @@ function CheckPayment({ check, onPaid }: { check: OrderActions["checkPayment"]; 
 
   return (
     <>
-      <button type="button" className="btn btn-primary" onClick={submit} disabled={busy}>
+      <button type="button" className="btn btn-primary" onClick={submit} disabled={disabled || busy}>
         {busy ? tr("Шалгаж байна...", "Checking...") : tr("Гүйлгээг шалгах", "Check payment")}
       </button>
       <FormError>{error}</FormError>
@@ -166,6 +153,19 @@ function BankLinks({ links }: { links: QPayInvoice["bank_links"] }) {
               <span>{tr(bank.description || bank.name, bank.name)}</span>
             </a>
           </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Банкны жагсаалт ирэхэд утсан дээрх цонхны хэмжээ үсрэхгүйн тулд байрыг нь эзэлнэ. */
+function BankLinksLoading() {
+  return (
+    <div className={`${t.banks} ${t.banksLoading}`} aria-hidden="true">
+      <ul>
+        {Array.from({ length: PLACEHOLDER_BANKS }, (_, i) => (
+          <li key={i} />
         ))}
       </ul>
     </div>

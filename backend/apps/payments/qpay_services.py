@@ -85,6 +85,12 @@ def open_guest_invoice(guest_token: str) -> QPayInvoice:
     return _open_invoice_for(order)
 
 
+@transaction.atomic
+def open_order_invoice(order: TicketOrder) -> QPayInvoice:
+    """Эзэмшигчийг нь аль хэдийн шалгасан захиалгын нээлттэй нэхэмжлэх."""
+    return _open_invoice_for(TicketOrder.objects.select_for_update().get(pk=order.pk))
+
+
 def _open_invoice_for(target: Target) -> QPayInvoice:
     if not is_payable(target):
         raise QPayUnavailable("Энэ төлбөрийг QPay-ээр төлөх боломжгүй.")

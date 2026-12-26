@@ -1,29 +1,13 @@
 from django.http import Http404
-from rest_framework import permissions, serializers
+from rest_framework import permissions
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
-from apps.tickets.throttles import ByGuestTokenMixin
+from apps.tickets.throttles import GuestInvoiceThrottle, QPayInvoiceThrottle
 
-from .models import QPayInvoice
 from .qpay_services import QPayUnavailable, open_guest_invoice, open_invoice, request_check
-
-
-class QPayInvoiceThrottle(UserRateThrottle):
-    scope = "qpay_invoice"
-    rate = "60/hour"
-
-
-class GuestInvoiceThrottle(ByGuestTokenMixin, QPayInvoiceThrottle):
-    scope = "qpay_guest_invoice"
-
-
-class QPayInvoiceSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = QPayInvoice
-        fields = ["amount", "surcharge", "qr_image", "short_url", "bank_links"]
+from .serializers import QPayInvoiceSerializer
 
 
 class QPayInvoiceView(APIView):

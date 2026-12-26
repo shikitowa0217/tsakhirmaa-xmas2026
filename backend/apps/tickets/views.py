@@ -10,28 +10,30 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
-from apps.payments.qpay_services import QPayUnavailable, check_open_invoice
+from apps.payments.qpay_services import QPayUnavailable, check_open_invoice, open_order_invoice
+from apps.payments.serializers import QPayInvoiceSerializer
 
 from .checkout import set_promo, start_payment
 from .emails import qr_png
 from .guest import claim_guest_order, create_guest_order, guest_order, guest_order_for_update, start_guest_payment
-from .models import Ticket, TicketOrder
+from .models import OrderStatus, PaymentMethod, Ticket, TicketOrder
 from .qr import read_qr_token
 from .serializers import (
     CreateOrderSerializer, OrderPromoSerializer, PayGuestOrderSerializer, PayOrderSerializer, TicketOrderSerializer,
 )
 from .services import CheckInError, cancel_unpaid_order, check_in, create_order, own_order_for_update
 from .throttles import (
-    GuestOrderThrottle, GuestPaymentCheckThrottle, LookupThrottle, PaymentCheckThrottle, PromoThrottle,
+    GuestInvoiceThrottle, GuestOrderThrottle, GuestPaymentCheckThrottle, LookupThrottle, PaymentCheckThrottle, PromoThrottle,
+    QPayInvoiceThrottle,
 )
 
 
 QR_CACHE_SECONDS = 30 * 24 * 3600
 
 
-def order_response(order: TicketOrder) -> Response:
+def order_response(order: TicketOrder, **extra) -> Response:
     # Зочны захиалга QR тасалбартай тул хаана ч cache-лэгдэх ёсгүй.
-    return Response(TicketOrderSerializer(order).data, headers={"Cache-Control": "no-store"})
+    return Response({**TicketOrderSerializer(order).data, **extra}, headers={"Cache-Control": "no-store"})
 
 
 class OrderCreateView(APIView):
@@ -143,28 +145,44 @@ class GuestOrderPromoView(GuestOrderMixin, OrderPromoView):
     pass
 
 
-class MyOrderPayView(OwnOrderMixin, APIView):
-    """«Төлбөр төлөх»: төлбөрийн арга тогтооно. QPay-ийн QR-ыг `/payments/qpay/orders/<код>/`-оор авна."""
+def qpay_response(order: TicketOrder) -> Response:
+    """QPay төлбөр эхэлсэн захиалга, QR-тайгаа (`qpay_invoice`) хамт: хэрэглэгч QR-ыг дахин хүсэлтээр хүлээхгүй."""
+    if order.status == OrderStatus.PAID:  # 0₮ захиалгад тасалбарыг шууд олгосон
+        return order_response(order, qpay_invoice=None)
+    try:
+        invoice = open_order_invoice(order)
+    except QPayUnavailable as e:
+        raise ValidationError({"detail": str(e)}) from e
+    return order_response(order, qpay_invoice=QPayInvoiceSerializer(invoice).data)
 
-    @transaction.atomic
+
+class MyOrderPayView(OwnOrderMixin, APIView):
+    """«Төлбөр төлөх»: төлбөрийн арга тогтооно. QPay бол QR-ыг мөн буцаана."""
+
+    throttle_classes = [QPayInvoiceThrottle]
+
     def post(self, request, payment_code):
         serializer = PayOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        order = self.order_for_update()
-        start_payment(order, serializer.validated_data["method"])
-        return order_response(order)
+        method = serializer.validated_data["method"]
+        with transaction.atomic():
+            order = self.order_for_update()
+            start_payment(order, method)
+        return qpay_response(order) if method == PaymentMethod.QPAY else order_response(order, qpay_invoice=None)
 
 
 class GuestOrderPayView(GuestOrderMixin, APIView):
-    """Зочны «Төлбөр төлөх»: нэр, утас, имэйл шаардана, зөвхөн QPay. QR нь `/payments/qpay/guest/<токен>/`."""
+    """Зочны «Төлбөр төлөх»: нэр, утас, имэйл шаардана, зөвхөн QPay. QR-ыг мөн буцаана."""
 
-    @transaction.atomic
+    throttle_classes = [GuestInvoiceThrottle]
+
     def post(self, request, token):
         serializer = PayGuestOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        order = self.order_for_update()
-        start_guest_payment(order, **serializer.validated_data)
-        return order_response(order)
+        with transaction.atomic():
+            order = self.order_for_update()
+            start_guest_payment(order, **serializer.validated_data)
+        return qpay_response(order)
 
 
 class CheckPaymentView(APIView):

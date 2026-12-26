@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { ApiError, errorText, type EventData } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { useLang } from "@/lib/lang";
-import { useCreateOrder, useOrderActions } from "@/lib/ticketOrders";
+import { useOrders } from "@/lib/orders";
+import { useOrderActions } from "@/lib/ticketOrders";
 import { useEvent } from "@/lib/useEvent";
 import s from "../landing/Section.module.css";
 import { FormError } from "../ui/Field";
@@ -52,11 +53,13 @@ function TicketChoice({ data, failed }: { data: EventData | null; failed: boolea
   const { user } = useAuth();
   const { t: tr } = useLang();
   const router = useRouter();
-  const createOrder = useCreateOrder();
+  const { create, save, reload } = useOrders();
   // Нэг захиалга нэг төрлийн тасалбартай тул өөр төрөл дээр тоо сонгоход өмнөх нь арилна.
   const [choice, setChoice] = useState<Choice | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isLeaving, startLeaving] = useTransition();
+  const busy = isCreating || isLeaving;
 
   if (failed) return <div className={`${s.card} ${s.soon}`}>{tr("Мэдээлэл ачаалж чадсангүй.", "Could not load the information.")}</div>;
   if (!data) return <div className={`${s.card} ${s.soon}`}>{tr("Ачаалж байна...", "Loading...")}</div>;
@@ -70,17 +73,20 @@ function TicketChoice({ data, failed }: { data: EventData | null; failed: boolea
 
   const buy = async () => {
     if (!chosen) return;
-    setBusy(true);
+    setIsCreating(true);
     setError("");
     try {
-      await createOrder(chosen.id, quantity);
-      router.push(CHECKOUT);
+      const order = await create(chosen.id, quantity);
+      startLeaving(() => {
+        save(order);
+        router.push(CHECKOUT);
+      });
     } catch (e) {
-      // Өөр таб/төхөөрөмжөөс захиалсан бол тэр захиалгыг нь харуулна.
-      if (e instanceof ApiError && e.errors.pending_code) router.push(CHECKOUT);
+      // Өөр таб/төхөөрөмжөөс захиалсан бол тэр захиалга нь энэ хуудсанд гарч ирнэ.
+      if (e instanceof ApiError && e.errors.pending_code) await reload();
       else setError(orderError(e));
     } finally {
-      setBusy(false);
+      setIsCreating(false);
     }
   };
 
@@ -153,7 +159,7 @@ function UnpaidOrder({ order, onLeave }: AwaitingProps) {
         </Link>
         {order.can_cancel && (
           <button type="button" className="btn btn-ghost" onClick={cancel} disabled={busy}>
-            {tr("Захиалга цуцлах", "Cancel order")}
+            {busy ? tr("Цуцалж байна...", "Cancelling...") : tr("Захиалга цуцлах", "Cancel order")}
           </button>
         )}
       </div>

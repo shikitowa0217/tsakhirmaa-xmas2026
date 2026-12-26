@@ -44,6 +44,11 @@
   padding: 0 24px 24px;
 }
 
+.foot :global(.btn):disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .close {
   position: absolute;
   top: 16px;
@@ -91,16 +96,51 @@
   color: var(--text);
 }
 
-.loading {
-  padding: 60px 0;
-  color: var(--text-dim);
-}
-
 .qr {
   align-self: center;
   padding: 14px;
   border-radius: var(--radius-lg);
   background: #fff;
+}
+
+img.qr {
+  animation: appear 0.25s ease-out;
+}
+
+.qrLoading {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 240px;
+  height: 240px;
+  background: rgba(244, 247, 251, 0.1);
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+
+.qrLoading,
+.banksLoading li {
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  img.qr,
+  .qrLoading,
+  .banksLoading li {
+    animation: none;
+  }
 }
 
 .amount {
@@ -133,6 +173,12 @@
   gap: 8px;
   margin-top: 8px;
   list-style: none;
+}
+
+.banksLoading li {
+  height: 52px;
+  border-radius: var(--radius);
+  background: rgba(244, 247, 251, 0.08);
 }
 
 .banks a {

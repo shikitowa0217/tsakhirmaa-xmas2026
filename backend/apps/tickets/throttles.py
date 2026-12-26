@@ -25,6 +25,17 @@ class GuestOrderThrottle(AnonRateThrottle):
     scope = "guest_order"
 
 
+class QPayInvoiceThrottle(UserRateThrottle):
+    """QPay-ээс QR авах хүсэлт."""
+
+    scope = "qpay_invoice"
+    rate = "60/hour"
+
+
+class GuestInvoiceThrottle(ByGuestTokenMixin, QPayInvoiceThrottle):
+    scope = "qpay_guest_invoice"
+
+
 class PaymentCheckThrottle(UserRateThrottle):
     """«Гүйлгээг шалгах» товч QPay руу шууд хүсэлт явуулдаг. QPay хэт ойр давтамжаар асуухыг хориглодог."""
 

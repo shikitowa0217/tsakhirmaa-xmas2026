@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { ApiError, errorText, type TicketOrder } from "@/lib/api";
 import { useLang } from "@/lib/lang";
 import { trMsg } from "@/lib/messages";
-import type { OpenOrder, OrderActions } from "@/lib/ticketOrders";
+import type { Order, OrderActions } from "@/lib/ticketOrders";
 import { fieldStyles } from "../ui/Field";
 import t from "./PromoCodeField.module.css";
 
@@ -17,7 +17,7 @@ export default function PromoCodeField({
   applyPromo,
   onChange,
 }: {
-  order: OpenOrder;
+  order: Order;
   applyPromo: OrderActions["applyPromo"];
   onChange: (order: TicketOrder) => void;
 }) {

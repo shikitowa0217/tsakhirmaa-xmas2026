@@ -132,14 +132,14 @@ location /xmas2026         { proxy_pass http://127.0.0.1:3000; proxy_set_header 
 | POST | `/xmas2026/api/tickets/guest/orders/` | Нэвтрэхгүйгээр: `ticket_type, quantity` → захиалга, `guest_token` |
 | GET | `/xmas2026/api/tickets/guest/orders/<guest_token>/` | Зочны захиалгын төлөв; төлөгдсөн бол QR тасалбартай |
 | POST | `/xmas2026/api/tickets/guest/orders/<guest_token>/promo/` | `promo_code` хэрэглэх; хоосон бол хасах |
-| POST | `/xmas2026/api/tickets/guest/orders/<guest_token>/pay/` | `full_name, phone, email` → QPay-ээр төлж эхлэх (0₮ бол шууд тасалбар) |
+| POST | `/xmas2026/api/tickets/guest/orders/<guest_token>/pay/` | `full_name, phone, email` → QPay-ээр төлж эхлэх, QR нь `qpay_invoice`-д (0₮ бол шууд тасалбар) |
 | POST | `/xmas2026/api/tickets/guest/orders/<guest_token>/check-payment/` | «Гүйлгээг шалгах»: төлбөрийг QPay-ээс асууна (минутад 6 хүртэл) |
 | POST | `/xmas2026/api/tickets/guest/orders/<guest_token>/claim/` | Нэвтэрсэн хэрэглэгч зочны захиалгаа бүртгэлдээ шилжүүлэх |
 | POST | `/xmas2026/api/tickets/guest/orders/<guest_token>/cancel/` | Зочин төлөгдөөгүй захиалгаа цуцлах |
 | POST | `/xmas2026/api/payments/qpay/guest/<guest_token>/` | Зочны захиалгын QPay нэхэмжлэх (QR, банкны холбоос) |
 | GET | `/xmas2026/api/tickets/my/` | Миний захиалгууд (төлбөр хүлээгдэж буй, баталгаажсан, цуцлагдсан) |
 | POST | `/xmas2026/api/tickets/my/<код>/promo/` | `promo_code` хэрэглэх; хоосон бол хасах. Дансаар төлж эхэлсэн бол өөрчлөгдөхгүй |
-| POST | `/xmas2026/api/tickets/my/<код>/pay/` | `method`: `qpay` / `bank` (12 цаг болгоно); 0₮ бол шууд тасалбар |
+| POST | `/xmas2026/api/tickets/my/<код>/pay/` | `method`: `qpay` (QR нь `qpay_invoice`-д) / `bank` (12 цаг болгоно); 0₮ бол шууд тасалбар |
 | POST | `/xmas2026/api/tickets/my/<код>/check-payment/` | «Гүйлгээг шалгах»: төлбөрийг QPay-ээс асууна (минутад 6 хүртэл) |
 | POST | `/xmas2026/api/tickets/my/<код>/cancel/` | Өөрийн төлөгдөөгүй захиалгыг цуцлах |
 | POST | `/xmas2026/api/tickets/check-in/`, `/scan/` | Үүдэнд тасалбар ашиглах (админ эсвэл `is_gate_staff` — QR уншигч апп) |
@@ -152,7 +152,7 @@ location /xmas2026         { proxy_pass http://127.0.0.1:3000; proxy_set_header 
 
 `QPAY_*` тохируулсан үед төлөгдөөгүй захиалга, OPTCG-ийн бүртгэл дээр QPay QR болон банкны аппын товчнууд гарна. Дансаар шилжүүлэх арга хэвээр.
 
-1. `POST /xmas2026/api/payments/qpay/orders/<код>/` (зочин: `/qpay/guest/<guest_token>/`) → QPay нэхэмжлэх үүсгэнэ (нээлттэй нь байвал дахин ашиглана).
+1. Тасалбарын `.../pay/`, эсвэл `POST /xmas2026/api/payments/qpay/orders/<код>/` (зочин: `/qpay/guest/<guest_token>/`) → QPay нэхэмжлэх үүсгэнэ (нээлттэй нь байвал дахин ашиглана).
    Дүн дээр `QPAY_SURCHARGE_PERCENT` (1%) нэмэгдэнэ. Нэмэгдэл захиалгын төлсөн дүнд орохгүй, тайланд «QPay нэмэгдэл» гэсэн тусдаа орлого болно.
 2. Төлөгдмөгц QPay `/xmas2026/api/payments/qpay/callback/<токен>/` руу мэдэгдэнэ. Callback гарын үсэггүй тул итгэхгүй —
    `run_worker` QPay-ээс гүйлгээг асууж, төлөв, дүн таарвал тасалбар үүсгэнэ / бүртгэлийг баталгаажуулна. QPay байнга шалгахыг хориглодог тул callback ирэх, эсвэл хэрэглэгч «Гүйлгээг шалгах» дарахад л асууна.

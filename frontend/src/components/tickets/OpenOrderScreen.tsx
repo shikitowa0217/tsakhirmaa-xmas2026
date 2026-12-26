@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, type ReactNode } from "react";
+import { startTransition, useCallback, useEffect, type ReactNode } from "react";
 import type { TicketOrder } from "@/lib/api";
 import { useLang } from "@/lib/lang";
-import { useOpenOrder, useOrderActions, type OpenOrder } from "@/lib/ticketOrders";
+import { useFreshOrders } from "@/lib/orders";
+import { currentOrder, toOrder, useOrderActions, type Order } from "@/lib/ticketOrders";
 import s from "../landing/Section.module.css";
 import { FormError } from "../ui/Field";
 import { useHasPassed } from "./Countdown";
@@ -12,10 +13,13 @@ import { ClosedOrder, IssuedTicket } from "./SettledOrder";
 import t from "./TicketOrder.module.css";
 
 /** Манай серверээс захиалгын төлөвийг асуух давтамж (QPay руу хүсэлт явахгүй). */
-const STATUS_POLL_MS = 5_000;
+const STATUS_POLL_MS = 3_000;
+
+/** Захиалгын алхмууд. Товчоор шилждэг тул Link шиг өөрөө prefetch хийгдэхгүй. */
+const STEPS = ["/tickets", "/tickets/checkout", "/tickets/my"];
 
 export type AwaitingProps = {
-  order: OpenOrder;
+  order: Order;
   onChange: (order: TicketOrder) => void;
   onLeave: () => void;
 };
@@ -30,41 +34,52 @@ export default function OpenOrderScreen({
 }) {
   const { t: tr } = useLang();
   const router = useRouter();
-  const { state, update, reload, leave } = useOpenOrder();
+  const { state, reload, save, forget } = useFreshOrders();
 
-  const startOver = useCallback(() => {
-    leave();
-    router.push("/tickets");
-  }, [leave, router]);
+  useEffect(() => STEPS.forEach((step) => router.prefetch(step)), [router]);
 
-  const isGuest = state.status === "found" && state.order.guestToken !== null;
+  const guestToken = (state.status === "loaded" && currentOrder(state.orders)?.guestToken) || null;
   const change = useCallback(
-    (order: TicketOrder) => {
-      if (order.status === "paid" && !isGuest) router.push("/tickets/my");
-      else update(order);
+    (response: TicketOrder) => {
+      const order = toOrder(response, guestToken);
+      if (order.status !== "paid" || guestToken) return save(order);
+      // Төлөгдсөн захиалга энэ хуудаснаас алга болохтой зэрэг «Миний тасалбар» нээгдэнэ — хооронд нь өөр дэлгэц анивчихгүй.
+      startTransition(() => {
+        save(order);
+        router.push("/tickets/my");
+      });
     },
-    [isGuest, router, update],
+    [guestToken, router, save],
   );
 
   if (state.status === "loading") return <div className={`${s.card} ${s.soon}`}>{tr("Ачаалж байна...", "Loading...")}</div>;
-  if (state.status === "none") return empty;
-  if (state.status === "failed") {
-    return (
-      <div className={`${s.card} ${t.result}`}>
-        <FormError>{tr("Таны захиалгын мэдээллийг ачаалж чадсангүй.", "Could not load your order.")}</FormError>
-        <div className={t.resultActions}>
-          <button type="button" className="btn btn-primary" onClick={reload}>
-            {tr("Дахин оролдох", "Try again")}
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (state.status === "failed") return <OrdersFailed onRetry={reload} />;
+  const order = currentOrder(state.orders);
+  if (!order) return empty;
 
-  const { order } = state;
+  const startOver = () =>
+    startTransition(() => {
+      forget(order);
+      router.push("/tickets");
+    });
+
   if (order.ticket) return <IssuedTicket order={order} ticket={order.ticket} onLeave={startOver} />;
   if (order.status !== "pending") return <ClosedOrder order={order} onLeave={startOver} />;
   return <PendingOrder key={order.payment_code} order={order} onChange={change} onLeave={startOver} awaiting={Awaiting} />;
+}
+
+export function OrdersFailed({ onRetry }: { onRetry: () => void }) {
+  const { t: tr } = useLang();
+  return (
+    <div className={`${s.card} ${t.result}`}>
+      <FormError>{tr("Таны захиалгын мэдээллийг ачаалж чадсангүй.", "Could not load your order.")}</FormError>
+      <div className={t.resultActions}>
+        <button type="button" className="btn btn-primary" onClick={onRetry}>
+          {tr("Дахин оролдох", "Try again")}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function PendingOrder({
