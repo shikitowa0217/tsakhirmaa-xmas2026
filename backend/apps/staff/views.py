@@ -94,7 +94,6 @@ class DashboardView(APIView):
 
     def get(self, request):
         event = current_event()
-        now = timezone.now()
 
         ticket_types = TicketType.objects.filter(event=event).annotate(
             **ticket_type_counts(),
@@ -124,7 +123,8 @@ class DashboardView(APIView):
         expense_total = int(expenses_qs.aggregate(s=Sum("transaction__amount"))["s"] or 0) + _withheld_fees()["total"]
 
         # Сүүлийн 30 хоногийн баталгаажсан орлого (гүйлгээний огноогоор).
-        since = (now - timedelta(days=29)).date()
+        # TruncDate TIME_ZONE-оор өдөрлөдөг тул эхлэх өдрийг ч UTC биш, орон нутгийн огнооноос тооцно.
+        since = timezone.localdate() - timedelta(days=29)
         rows = (
             Payment.objects.annotate(paid_on=TruncDate(Coalesce("transaction__posted_at", "qpay_transaction__paid_at")))
             .filter(paid_on__gte=since).annotate(day=F("paid_on"))

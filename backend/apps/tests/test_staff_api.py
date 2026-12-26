@@ -1,4 +1,5 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -29,6 +30,24 @@ class StaffApiTests(TestCase):
         user = User.objects.create_user("u@gmail.com", "99990002", "Str0ng-pass!")
         self.client.force_authenticate(user)
         self.assertEqual(self.client.get(f"{API}/dashboard/").status_code, 403)
+
+    def test_dashboard_series_ends_on_local_date(self):
+        """Улаанбаатарт 00:00–08:00 хооронд UTC-ийн огноо өчигдөр хэвээр байдаг ч цуваа өнөөдрөөр дуусна."""
+        night = datetime(2026, 12, 26, 18, tzinfo=UTC)  # Улаанбаатарт 12-27 02:00
+        self.client.force_authenticate(self.staff)
+        ticket_type = TicketType.objects.create(
+            event=self.event, name="Энгийн", price=30000, sales_limit=5, sales_end=night + timedelta(days=5),
+        )
+        with patch("django.utils.timezone.now", return_value=night):
+            order = create_order(ticket_type_id=ticket_type.id, quantity=1, user=self.staff)
+            data = make_statement(
+                [("2026-12-27 01:30:00", 30000, 0, "", order.payment_code)], period="2026.12.27-2026.12.26",
+            )
+            r = self.client.post(f"{API}/statements/", {"file": SimpleUploadedFile("s.xlsx", data)}, format="multipart")
+            self.assertEqual((r.status_code, r.json()["matched"]), (201, 1), r.content)
+            series = self.client.get(f"{API}/dashboard/").json()["series"]
+        self.assertEqual(len(series), 30)
+        self.assertEqual(series[-1], {"date": "2026-12-27", "ticket": 30000, "contest": 0})
 
     def test_full_admin_flow(self):
         self.client.force_authenticate(self.staff)
