@@ -9,7 +9,7 @@ Docker дээр бүх зүйл ажиллана:
 | `frontend` | Next.js (standalone) |
 | `optcg` | One Piece TCG тэмцээний тусдаа сайт (`/optcg`, Next.js standalone) |
 | `backend` | Django + gunicorn (асахдаа migration, collectstatic автоматаар) |
-| `scheduler` | Арын worker (`run_worker`): OTP имэйл/SMS-ийн дараалал, тасалбарын QR имэйл, төлөх хугацаа дууссан захиалгыг 15 минут тутам цуцлах |
+| `scheduler` | Арын worker (`run_worker`): OTP имэйл/SMS-ийн дараалал, тасалбарын QR имэйл, төлөх хугацаа дууссан захиалгыг минут тутам цуцлах |
 
 **PostgreSQL нь Docker-т биш, серверийн өөр дээр суусан** (2б алхам). Контейнер дотроос `localhost` нь
 контейнер өөрөө тул backend серверийн PostgreSQL руу `host.docker.internal`-аар холбогдоно.

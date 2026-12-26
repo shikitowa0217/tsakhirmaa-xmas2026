@@ -1,91 +1,18 @@
 "use client";
 
-import { useCallback } from "react";
 import { useConfirm } from "@/components/ui/useConfirm";
-import { api, type QPayInvoice, type TicketOrder } from "@/lib/api";
+import type { TicketOrder } from "@/lib/api";
 import { API_URL } from "@/lib/event";
 import { dateTime } from "@/lib/format";
-import { fetchGuestOrder } from "@/lib/guestOrder";
 import { useLang } from "@/lib/lang";
 import { trMsg } from "@/lib/messages";
 import s from "../landing/Section.module.css";
-import { FormError } from "../ui/Field";
-import g from "./GuestOrder.module.css";
-import QPayPanel from "./QPayPanel";
+import g from "./SettledOrder.module.css";
 import t from "./TicketOrder.module.css";
 import TicketQr from "./TicketQr";
-import { useCancelOrder } from "./useCancelOrder";
 
-type GuestOrderProps = {
-  order: TicketOrder;
-  token: string;
-  /** Төлбөр хүлээхээ больсон (төлөгдсөн, цуцлагдсан) захиалга. */
-  onChanged: (order: TicketOrder) => void;
-  /** Энэ захиалгыг орхиж, шинээр захиална. */
-  onLeave: () => void;
-};
-
-/** Нэвтрэхгүйгээр хийсэн захиалга: QPay төлбөр → төлөгдмөгц энэ дэлгэц дээр QR тасалбар. */
-export default function GuestOrder(props: GuestOrderProps) {
-  const { order, onLeave } = props;
-  if (order.ticket) return <IssuedTicket order={order} ticket={order.ticket} onLeave={onLeave} />;
-  if (order.status === "pending") return <GuestPayment {...props} />;
-  return <ClosedOrder order={order} onLeave={onLeave} />;
-}
-
-function GuestPayment({ order, token, onChanged, onLeave }: GuestOrderProps) {
-  const { t: tr } = useLang();
-  const { cancel, busy, error, dialog } = useCancelOrder({
-    code: order.payment_code,
-    request: () => api(`/tickets/guest/orders/${token}/cancel/`, { method: "POST" }),
-    onCancelled: onLeave,
-  });
-  const openInvoice = useCallback(() => api<QPayInvoice>(`/payments/qpay/guest/${token}/`, { method: "POST" }), [token]);
-  const loadOrder = useCallback(() => fetchGuestOrder(token), [token]);
-  const showSettled = useCallback((settled?: TicketOrder) => settled && onChanged(settled), [onChanged]);
-
-  return (
-    <div className={`${s.card} ${t.result}`}>
-      {dialog}
-      <div>
-        <span className={s.eyebrow}>{tr("Төлбөр хүлээгдэж байна", "Awaiting payment")}</span>
-        <h2 className={t.formTitle}>
-          {tr(order.ticket_type_name, order.ticket_type_name_en)} × {order.quantity}
-        </h2>
-      </div>
-
-      <QPayPanel order={order} openInvoice={openInvoice} loadOrder={loadOrder} onSettled={showSettled} />
-
-      <div className={t.notice} role="status">
-        <strong>
-          {tr(`${dateTime(order.expires_at)}-с өмнө төлнө үү.`, `Please pay before ${dateTime(order.expires_at)}.`)}
-        </strong>
-        <span>
-          {tr(
-            "Төлмөгц QR тасалбар тань энэ хуудсанд шууд гарч, мөн",
-            "As soon as you pay, your QR ticket appears on this page and is also sent to",
-          )}{" "}
-          <b>{order.email}</b>
-          {tr(
-            " хаяг руу илгээгдэнэ. Имэйл буруу бол захиалгаа цуцлаад дахин захиална уу.",
-            ". If the email is wrong, please cancel the order and place it again.",
-          )}
-        </span>
-      </div>
-
-      <FormError>{error}</FormError>
-      {order.can_cancel && (
-        <div className={t.resultActions}>
-          <button type="button" className="btn btn-ghost" onClick={cancel} disabled={busy}>
-            {tr("Захиалга цуцлах", "Cancel order")}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function IssuedTicket({
+/** Зочны төлөгдсөн захиалга: QR тасалбар. `onLeave` — энэ захиалгыг орхиж, шинээр захиална. */
+export function IssuedTicket({
   order,
   ticket,
   onLeave,
@@ -162,12 +89,18 @@ function IssuedTicket({
   );
 }
 
-function ClosedOrder({ order, onLeave }: { order: TicketOrder; onLeave: () => void }) {
+/** Цуцлагдсан, эсвэл төлөх хугацаа нь дууссан захиалга. */
+export function ClosedOrder({ order, onLeave }: { order: TicketOrder; onLeave: () => void }) {
   const { t: tr } = useLang();
+  const timeIsUp = order.expired || order.status === "pending";
+  // «Төлбөр төлөх» дараагүй бол төлсөн байх боломжгүй.
+  const mayHavePaid = timeIsUp && order.payment_method !== "";
   return (
     <div className={`${s.card} ${t.result}`}>
-      <h2 className={t.formTitle}>{tr("Захиалга цуцлагдсан", "Order cancelled")}</h2>
-      {order.expired && (
+      <h2 className={t.formTitle}>
+        {timeIsUp ? tr("Төлөх хугацаа дууслаа", "The payment time has run out") : tr("Захиалга цуцлагдсан", "Order cancelled")}
+      </h2>
+      {mayHavePaid && (
         <p className={t.who}>
           {tr(
             `Төлөх хугацаа (${dateTime(order.expires_at)}) дууссан. Хэрэв та төлсөн бол дахин бүү төлөөрэй — төлбөр баталгаажмагц QR тасалбар `,

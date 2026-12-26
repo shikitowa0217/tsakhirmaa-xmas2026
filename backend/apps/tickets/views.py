@@ -1,75 +1,63 @@
 import hashlib
 
 from django.core.cache import cache
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from apps.payments.qpay_services import QPayUnavailable, check_open_invoice
+
+from .checkout import set_promo, start_payment
 from .emails import qr_png
-from .guest import cancel_guest_order, create_guest_order, guest_order
+from .guest import claim_guest_order, create_guest_order, guest_order, guest_order_for_update, start_guest_payment
 from .models import Ticket, TicketOrder
 from .qr import read_qr_token
 from .serializers import (
-    CreateGuestOrderSerializer, CreateOrderSerializer, PromoCheckSerializer, TicketOrderSerializer,
+    CreateOrderSerializer, OrderPromoSerializer, PayGuestOrderSerializer, PayOrderSerializer, TicketOrderSerializer,
 )
-from .services import CheckInError, cancel_own_order, check_in, create_order, find_promo, ticket_type_on_sale
+from .services import CheckInError, cancel_unpaid_order, check_in, create_order, own_order_for_update
+from .throttles import (
+    GuestOrderThrottle, GuestPaymentCheckThrottle, LookupThrottle, PaymentCheckThrottle, PromoThrottle,
+)
 
 
 QR_CACHE_SECONDS = 30 * 24 * 3600
 
 
-class PromoThrottle(UserRateThrottle):
-    """Промо код таах (brute force) оролдлогыг хязгаарлана — зөвхөн код илгээсэн хүсэлтийг тоолно.
-
-    Шалгах болон захиалах endpoint нэг тоолуур (scope) хуваалцана.
-    """
-
-    scope = "promo"
-    rate = "30/hour"
-
-    def allow_request(self, request, view):
-        if not (request.data.get("promo_code") or request.data.get("code")):
-            return True
-        return super().allow_request(request, view)
+def order_response(order: TicketOrder) -> Response:
+    # Зочны захиалга QR тасалбартай тул хаана ч cache-лэгдэх ёсгүй.
+    return Response(TicketOrderSerializer(order).data, headers={"Cache-Control": "no-store"})
 
 
 class OrderCreateView(APIView):
     """Тасалбар захиалах — зөвхөн нэвтэрсэн хэрэглэгч, нэг хүнд нэг төлөгдөөгүй захиалга."""
 
     permission_classes = [permissions.IsAuthenticated]
-    throttle_classes = [AnonRateThrottle, PromoThrottle]
 
     def post(self, request):
-        serializer = CreateOrderSerializer(data=request.data, context={"request": request})
+        serializer = CreateOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
-        order = create_order(
-            ticket_type_id=d["ticket_type"], quantity=d["quantity"], user=request.user, promo_code=d["promo_code"],
-        )
+        order = create_order(ticket_type_id=d["ticket_type"], quantity=d["quantity"], user=request.user)
         return Response(TicketOrderSerializer(order).data, status=status.HTTP_201_CREATED)
-
-
-class GuestOrderThrottle(AnonRateThrottle):
-    scope = "guest_order"
 
 
 class GuestOrderCreateView(APIView):
     """Нэвтрэхгүйгээр захиалах. `guest_token`-ыг зөвхөн энэ хариунд өгнө — захиалга, тасалбараа түүгээр харна."""
 
     authentication_classes = []
-    throttle_classes = [GuestOrderThrottle, PromoThrottle]
+    throttle_classes = [GuestOrderThrottle]
 
     def post(self, request):
-        serializer = CreateGuestOrderSerializer(data=request.data)
+        serializer = CreateOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
-        order = create_guest_order(
-            ticket_type_id=d["ticket_type"], quantity=d["quantity"], promo_code=d["promo_code"],
-            full_name=d["full_name"], phone=d["phone"], email=d["email"],
-        )
+        order = create_guest_order(ticket_type_id=d["ticket_type"], quantity=d["quantity"])
         return Response(
             {**TicketOrderSerializer(order).data, "guest_token": order.guest_token}, status=status.HTTP_201_CREATED,
         )
@@ -85,43 +73,127 @@ class GuestOrderView(APIView):
     throttle_classes = []
 
     def get(self, request, token):
-        return Response(TicketOrderSerializer(guest_order(token)).data, headers={"Cache-Control": "no-store"})
+        return order_response(guest_order(token))
 
 
-class GuestOrderCancelView(APIView):
-    """Зочин өөрийн төлөгдөөгүй захиалгыг цуцлах."""
+class GuestOrderClaimView(APIView):
+    """Зочноор эхлүүлсэн захиалгыг нэвтэрсэн хэрэглэгчийн бүртгэлд шилжүүлэх."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, token):
+        return order_response(claim_guest_order(request.user, token))
+
+
+# ---------- Төлөгдөөгүй захиалга дээрх үйлдлүүд: өөрийн (нэвтэрсэн) ба зочны ----------
+
+class OwnOrderMixin:
+    """/my/<payment_code>/... — нэвтэрсэн хэрэглэгчийн өөрийн захиалга."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def order_for_update(self) -> TicketOrder:
+        return own_order_for_update(self.request.user, self.kwargs["payment_code"])
+
+
+class GuestOrderMixin:
+    """/guest/orders/<token>/... — токеноор нээх зочны захиалга."""
 
     authentication_classes = []
 
-    def post(self, request, token):
-        return Response(TicketOrderSerializer(cancel_guest_order(token)).data)
+    def order_for_update(self) -> TicketOrder:
+        return guest_order_for_update(self.kwargs["token"])
 
 
-class PromoCheckView(APIView):
-    """Промо кодыг шалгаж, сонгосон тасалбар, тоонд ногдох хөнгөлөлтийг буцаана (захиалга үүсгэхгүй)."""
+class OrderCancelView(APIView):
+    @transaction.atomic
+    def post(self, request, **kwargs):
+        order = self.order_for_update()
+        cancel_unpaid_order(order)
+        return order_response(order)
 
-    throttle_classes = [PromoThrottle]
 
-    def post(self, request):
-        serializer = PromoCheckSerializer(data=request.data)
+class MyOrderCancelView(OwnOrderMixin, OrderCancelView):
+    pass
+
+
+class GuestOrderCancelView(GuestOrderMixin, OrderCancelView):
+    pass
+
+
+class OrderPromoView(APIView):
+    """Захиалгад промо код хэрэглэх, хасах (`promo_code: ""`)."""
+
+    throttle_classes = [AnonRateThrottle, PromoThrottle]
+
+    @transaction.atomic
+    def post(self, request, **kwargs):
+        serializer = OrderPromoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        d = serializer.validated_data
-        ticket_type = ticket_type_on_sale(d["ticket_type"])
-        promo = find_promo(d["code"], ticket_type)
-        subtotal = ticket_type.price * d["quantity"]
-        discount = promo.discount_for(ticket_type.price, d["quantity"])
-        return Response({
-            "code": promo.code,
-            "discount_type": promo.discount_type,
-            "discount_value": promo.discount_value,
-            "subtotal": subtotal,
-            "discount_amount": discount,
-            "amount_due": subtotal - discount,
-        })
+        order = self.order_for_update()
+        set_promo(order, serializer.validated_data["promo_code"])
+        return order_response(order)
 
 
-class LookupThrottle(AnonRateThrottle):
-    rate = "30/hour"
+class MyOrderPromoView(OwnOrderMixin, OrderPromoView):
+    pass
+
+
+class GuestOrderPromoView(GuestOrderMixin, OrderPromoView):
+    pass
+
+
+class MyOrderPayView(OwnOrderMixin, APIView):
+    """«Төлбөр төлөх»: төлбөрийн арга тогтооно. QPay-ийн QR-ыг `/payments/qpay/orders/<код>/`-оор авна."""
+
+    @transaction.atomic
+    def post(self, request, payment_code):
+        serializer = PayOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = self.order_for_update()
+        start_payment(order, serializer.validated_data["method"])
+        return order_response(order)
+
+
+class GuestOrderPayView(GuestOrderMixin, APIView):
+    """Зочны «Төлбөр төлөх»: нэр, утас, имэйл шаардана, зөвхөн QPay. QR нь `/payments/qpay/guest/<токен>/`."""
+
+    @transaction.atomic
+    def post(self, request, token):
+        serializer = PayGuestOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = self.order_for_update()
+        start_guest_payment(order, **serializer.validated_data)
+        return order_response(order)
+
+
+class CheckPaymentView(APIView):
+    """«Гүйлгээг шалгах»: QPay-ээс төлбөрийг шууд асуугаад захиалгын шинэ төлөвийг буцаана."""
+
+    def post(self, request, **kwargs):
+        order = self.order()
+        try:
+            check_open_invoice(order)
+        except QPayUnavailable as e:
+            raise ValidationError({"detail": str(e)}) from e
+        # Төлөгдсөн бол төлөв, тасалбар нь өөр объектоор хадгалагдсан тул дахин уншина.
+        return order_response(self.order())
+
+
+class MyOrderCheckPaymentView(CheckPaymentView):
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [PaymentCheckThrottle]
+
+    def order(self) -> TicketOrder:
+        return get_object_or_404(self.request.user.ticket_orders, payment_code=self.kwargs["payment_code"].upper())
+
+
+class GuestOrderCheckPaymentView(CheckPaymentView):
+    authentication_classes = []
+    throttle_classes = [GuestPaymentCheckThrottle]
+
+    def order(self) -> TicketOrder:
+        return guest_order(self.kwargs["token"])
 
 
 class OrderLookupView(APIView):
@@ -150,16 +222,6 @@ class MyOrdersView(generics.ListAPIView):
             .prefetch_related("payments", "refunds")
             .order_by("-created_at")
         )
-
-
-class MyOrderCancelView(APIView):
-    """Өөрийн төлөгдөөгүй захиалгыг цуцлах."""
-
-    permission_classes = [permissions.IsAuthenticated]
-
-    def post(self, request, payment_code):
-        order = cancel_own_order(request.user, payment_code)
-        return Response(TicketOrderSerializer(order).data)
 
 
 def can_check_in(user) -> bool:

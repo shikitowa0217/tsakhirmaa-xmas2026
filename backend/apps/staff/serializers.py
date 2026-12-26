@@ -220,9 +220,17 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketType
         fields = [
-            "id", "name", "name_en", "description", "description_en", "price", "people_per_ticket", "sales_limit", "sales_end", "max_per_order",
+            "id", "name", "name_en", "description", "description_en", "price", "original_price", "people_per_ticket",
+            "sales_limit", "sales_end", "max_per_order",
             "allows_promo", "is_active", "reserved", "paid", "used", "gift", "paid_people", "used_people",
         ]
+
+    def validate(self, attrs):
+        price = attrs.get("price", getattr(self.instance, "price", 0))
+        original_price = attrs.get("original_price", getattr(self.instance, "original_price", None))
+        if original_price is not None and original_price <= price:
+            raise serializers.ValidationError({"original_price": "Одоогийн үнээс их байх ёстой. Хямдралгүй бол хоосон үлдээнэ үү."})
+        return attrs
 
 
 class PromoCodeSerializer(serializers.ModelSerializer):

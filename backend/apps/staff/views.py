@@ -318,7 +318,7 @@ class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = s.TicketOrderSerializer
 
     def get_queryset(self):
-        # Хугацаа дууссан захиалгыг worker (run_worker, 15 минут тутам) цуцална — уншихад өгөгдөл өөрчлөхгүй.
+        # Хугацаа дууссан захиалгыг worker (run_worker, минут тутам) цуцална — уншихад өгөгдөл өөрчлөхгүй.
         qs = TicketOrder.objects.select_related("ticket_type", "user", "ticket", "promo_code").prefetch_related("payments__transaction", "payments__qpay_transaction__invoice", "refunds")
         qs = _filter(qs, self.request, "status", "ticket_type", "promo_code")
         # Цуцлагдсан захиалгыг жагсаалтад харуулахгүй (үйлдлүүд get_object-оор хандсаар байна).

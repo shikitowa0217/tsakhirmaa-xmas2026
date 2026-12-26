@@ -1,0 +1,97 @@
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: rgba(1, 14, 36, 0.4);
+}
+
+.item > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quantity {
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.itemPrice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.itemPrice s {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.itemPrice strong {
+  font-size: 1.1rem;
+  color: var(--btn);
+}
+
+.prices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prices > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.prices dt {
+  color: var(--text-dim);
+}
+
+.prices dd {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.prices .total {
+  align-items: baseline;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line);
+}
+
+.total dt {
+  font-size: 1.1rem;
+  color: var(--text);
+}
+
+.total dd {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--btn);
+}
+
+.countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.countdown time {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--text);
+}

@@ -242,7 +242,7 @@ SMS_GATEWAY_URL = "http://main.toozaa.mn:8010/auth1/getSms/{phone}/?sms={msg}&ca
 SMS_API_URL = env("SMS_API_URL", default="" if DEBUG else SMS_GATEWAY_URL)
 SMS_TIMEOUT = env.int("SMS_TIMEOUT", default=10)
 
-# Төлөгдөөгүй захиалга 12 цагийн дараа цуцлагдана.
+# Шинэ захиалга энэ хугацаанд (минут) төлөгдөхгүй бол цуцлагдана.
+ORDER_TTL_MINUTES = env.int("ORDER_TTL_MINUTES", default=15)
+# Дансаар шилжүүлэхийг сонгосон захиалгын хугацаа (цаг) — хуулгаар баталгаажих хүртэл тасалбарыг барина.
 UNPAID_ORDER_TTL_HOURS = env.int("UNPAID_ORDER_TTL_HOURS", default=12)
-# Нэвтрэхгүйгээр хийсэн захиалгыг шууд QPay-ээр төлдөг тул богино хугацаанд тасалбар барина.
-GUEST_ORDER_TTL_MINUTES = env.int("GUEST_ORDER_TTL_MINUTES", default=30)

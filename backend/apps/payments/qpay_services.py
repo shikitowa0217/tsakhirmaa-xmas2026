@@ -4,6 +4,7 @@
 2. request_check — QPay callback илгээмэгц нэхэмжлэхийг шалгах дараалалд оруулна. Callback гарын үсэггүй тул
    агуулгад нь итгэхгүй: зөвхөн «шалгах цаг боллоо» гэсэн дохио.
 3. process_checks (worker) — QPay-ээс гүйлгээг асууж, батлагдвал зорилтыг төлөгдсөн болгоно.
+   check_open_invoice — үүнийг хэрэглэгч «Гүйлгээг шалгах» товчоор шууд хийлгэнэ (callback саатсан, алдагдсан үед).
 4. process_cancellations (worker) — зорилт нь цуцлагдсан/өөр замаар төлөгдсөн нэхэмжлэхийг QPay дээр хаана.
 """
 
@@ -78,6 +79,9 @@ def open_guest_invoice(guest_token: str) -> QPayInvoice:
     order = TicketOrder.objects.select_for_update().filter(guest_token=guest_token).first()
     if order is None:
         raise QPayUnavailable("Захиалга олдсонгүй.")
+    if not order.email:
+        # Мэдээлэлгүй захиалгыг төлүүлбэл тасалбарыг илгээх хаяггүй болно.
+        raise QPayUnavailable("Нэр, утас, имэйлээ оруулна уу.")
     return _open_invoice_for(order)
 
 
@@ -87,10 +91,11 @@ def _open_invoice_for(target: Target) -> QPayInvoice:
     due = _remaining(target)
     surcharge = surcharge_for(due)
     still_open = target.qpay_invoices.filter(status=QPayInvoice.Status.OPEN)
-    existing = still_open.filter(amount=due + surcharge).first()
+    # Хаагдах дараалалд орсныг дахин ашиглахгүй: промо код хэрэглээд буцааж хасвал дүн нь эргээд таарч болно.
+    existing = still_open.filter(amount=due + surcharge, cancel_due_at__isnull=True).first()
     if existing is not None:
         return existing
-    # Үлдэгдэл өөрчлөгдсөн (хэсэгчлэн дансаар төлсөн г.м.) бол хуучин дүнтэй QR-ыг QPay дээр хаана.
+    # Төлөх дүн өөрчлөгдсөн (промо код, хэсэгчлэн дансаар төлсөн г.м.) бол хуучин дүнтэй QR-ыг QPay дээр хаана.
     still_open.filter(cancel_due_at__isnull=True).update(cancel_due_at=timezone.now())
     return _create_invoice(target, due + surcharge, surcharge)
 
@@ -127,6 +132,19 @@ def request_check(callback_token: str) -> bool:
         check_due_at=timezone.now(), check_attempts=0,
     )
     return invoices.exists()
+
+
+@transaction.atomic
+def check_open_invoice(order: TicketOrder) -> None:
+    """Захиалгын нээлттэй нэхэмжлэхийн төлбөрийг QPay-ээс шууд асууна. Төлөгдсөн бол тасалбар үүснэ."""
+    invoice = order.qpay_invoices.select_for_update().filter(status=QPayInvoice.Status.OPEN).first()
+    if invoice is None:
+        return
+    try:
+        _check(invoice)
+    except qpay.QPayError as e:
+        log.warning("QPay шалгалтын алдаа: invoice=%s %s", invoice.number, e)
+        raise QPayUnavailable("Гүйлгээг шалгаж чадсангүй. Түр хүлээгээд дахин оролдоно уу.") from e
 
 
 # ---------- Worker ----------

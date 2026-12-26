@@ -14,6 +14,7 @@ export default function robots(): MetadataRoute.Robots {
         `${p}/api/`,
         `${p}/django-admin/`,
         `${p}/tickets/my`,
+        `${p}/tickets/checkout`,
         `${p}/contest/cosplay/registration`,
         `${p}/contest/cosplay/team`,
       ],

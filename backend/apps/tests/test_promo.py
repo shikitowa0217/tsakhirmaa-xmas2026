@@ -40,18 +40,32 @@ class PromoBase(TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         return PromoCode.objects.get(pk=r.json()["id"])
 
-    def order(self, client=None, quantity=1, code="SNOW20"):
-        client = client or self.buyer_client()
-        return client.post(f"{API}/tickets/orders/", {
-            "ticket_type": self.ticket_type.id, "quantity": quantity, "promo_code": code,
-        }, format="json")
+    def place_order(self, client, quantity=1) -> str:
+        body = {"ticket_type": self.ticket_type.id, "quantity": quantity}
+        r = client.post(f"{API}/tickets/orders/", body, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()["payment_code"]
+
+    def apply(self, client, order_code, code):
+        return client.post(f"{API}/tickets/my/{order_code}/promo/", {"promo_code": code}, format="json")
+
+    def order(self, quantity=1, code="SNOW20"):
+        """Шинэ худалдан авагчийн захиалга, дээр нь промо код."""
+        client = self.buyer_client()
+        return self.apply(client, self.place_order(client, quantity), code)
+
+    def order_for_free(self, code, quantity=1) -> dict:
+        client = self.buyer_client()
+        order_code = self.place_order(client, quantity)
+        self.assertEqual(self.apply(client, order_code, code).json()["amount_due"], 0)
+        return client.post(f"{API}/tickets/my/{order_code}/pay/", {"method": "qpay"}, format="json").json()
 
 
 class PromoOrderTests(PromoBase):
     def test_percent_discount_applied_and_code_case_insensitive(self):
         self.make_promo()
         r = self.order(quantity=3, code=" snow20 ")
-        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.status_code, 200, r.content)
         d = r.json()
         self.assertEqual((d["promo_code"], d["discount_amount"], d["amount_due"]), ("SNOW20", 18000, 72000))
         self.assertEqual(d["payment"]["amount"], 72000)
@@ -60,14 +74,13 @@ class PromoOrderTests(PromoBase):
         self.make_promo(code="MINUS5K", discount_type="amount", discount_value=5000)
         self.assertEqual(self.order(quantity=2, code="MINUS5K").json()["amount_due"], 50000)
         self.make_promo(code="HUGE", discount_type="amount", discount_value=999999)
-        d = self.order(code="HUGE").json()
-        self.assertEqual((d["amount_due"], d["status"]), (0, "paid"))  # 0₮ бол шууд баталгаажна
+        self.assertEqual(self.order(code="HUGE").json()["amount_due"], 0)
 
-    def test_full_percent_issues_ticket_immediately(self):
+    def test_free_order_issues_ticket_when_buyer_confirms(self):
         self.make_promo(code="FREE", discount_value=100)
-        d = self.order(quantity=2, code="FREE").json()
-        self.assertEqual((d["amount_due"], d["status"]), (0, "paid"))
-        self.assertIsNotNone(d["ticket"])
+        self.assertEqual(self.order(code="FREE").json()["status"], "pending")
+        d = self.order_for_free("FREE", quantity=2)
+        self.assertEqual((d["status"], d["ticket"]["status"]), ("paid", "active"))
 
     def test_invalid_inactive_and_other_event_codes_rejected(self):
         self.assertEqual(self.order(code="NOPE").json()["promo_code"], "Промо код буруу эсвэл идэвхгүй байна.")
@@ -78,11 +91,35 @@ class PromoOrderTests(PromoBase):
         )
         PromoCode.objects.filter(pk=promo.pk).update(is_active=True, event=other)
         self.assertEqual(self.order().status_code, 400)
-        self.assertFalse(TicketOrder.objects.exists())
+        self.assertFalse(TicketOrder.objects.exclude(promo_code=None).exists())
 
-    def test_no_code_keeps_full_price(self):
-        d = self.order(code="").json()
+    def test_empty_code_removes_discount(self):
+        self.make_promo()
+        client = self.buyer_client()
+        order_code = self.place_order(client)
+        self.apply(client, order_code, "SNOW20")
+        d = self.apply(client, order_code, "").json()
         self.assertEqual((d["promo_code"], d["discount_amount"], d["amount_due"]), ("", 0, 30000))
+
+    def test_applying_same_code_again_does_not_exhaust_it(self):
+        self.make_promo(usage_limit=1)
+        client = self.buyer_client()
+        order_code = self.place_order(client)
+        statuses = [self.apply(client, order_code, "SNOW20").status_code for _ in range(2)]
+        self.assertEqual(statuses, [200, 200])
+
+    def test_other_users_order_cannot_be_discounted(self):
+        self.make_promo()
+        order_code = self.place_order(self.buyer_client())
+        self.assertEqual(self.apply(self.buyer_client(), order_code, "SNOW20").status_code, 400)
+
+    def test_code_is_locked_once_bank_transfer_is_chosen(self):
+        self.make_promo()
+        client = self.buyer_client()
+        order_code = self.place_order(client)
+        client.post(f"{API}/tickets/my/{order_code}/pay/", {"method": "bank"}, format="json")
+        self.assertIn("promo_code", self.apply(client, order_code, "SNOW20").json())
+        self.assertEqual(TicketOrder.objects.get().amount_due, 30000)
 
     def test_ticket_type_without_promo_rejects_codes(self):
         self.make_promo()
@@ -94,25 +131,19 @@ class PromoOrderTests(PromoBase):
 
         r = self.order()
         self.assertEqual((r.status_code, r.json()["promo_code"]), (400, "Энэ тасалбарт промо код хэрэглэх боломжгүй."))
-        client = self.buyer_client()
-        body = {"code": "SNOW20", "ticket_type": self.ticket_type.id, "quantity": 1}
-        r = client.post(f"{API}/tickets/promo/check/", body, format="json")
-        self.assertEqual((r.status_code, r.json()["promo_code"]), (400, "Энэ тасалбарт промо код хэрэглэх боломжгүй."))
-        d = self.order(client=client, code="").json()  # кодгүй бол хэвийн захиалагдана
-        self.assertEqual((d["discount_amount"], d["amount_due"]), (0, 30000))
 
     def test_usage_limit_counts_orders_and_frees_on_cancel(self):
         promo = self.make_promo(usage_limit=2)
         first = self.order(quantity=3)  # нэг захиалга = нэг удаа (тасалбарын тооноос үл хамаарна)
-        self.assertEqual(first.status_code, 201)
-        self.assertEqual(self.order().status_code, 201)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(self.order().status_code, 200)
         r = self.order()
         self.assertEqual((r.status_code, r.json()["promo_code"]), (400, "Энэ промо кодын ашиглах тоо дууссан байна."))
 
         order = TicketOrder.objects.get(payment_code=first.json()["payment_code"])
         cancel_order(order)
         self.assertEqual(promo.remaining_uses, 1)
-        self.assertEqual(self.order().status_code, 201)
+        self.assertEqual(self.order().status_code, 200)
 
         # Хязгаар дүүрсэн үед цуцлагдсан захиалгыг гараар сэргээхгүй.
         with self.assertRaisesMessage(Exception, "ашиглах тоо (2) дууссан"):
@@ -122,31 +153,17 @@ class PromoOrderTests(PromoBase):
         order.refresh_from_db()
         self.assertEqual(order.status, "pending")
 
-    def test_check_endpoint_previews_discount_without_creating_order(self):
-        self.make_promo(code="MINUS5K", discount_type="amount", discount_value=5000)
-        client = self.buyer_client()
-        r = client.post(f"{API}/tickets/promo/check/", {"code": "minus5k", "ticket_type": self.ticket_type.id, "quantity": 2}, format="json")
-        self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(r.json(), {
-            "code": "MINUS5K", "discount_type": "amount", "discount_value": 5000,
-            "subtotal": 60000, "discount_amount": 10000, "amount_due": 50000,
-        })
-        self.assertFalse(TicketOrder.objects.exists())
-        r = client.post(f"{API}/tickets/promo/check/", {"code": "x", "ticket_type": self.ticket_type.id}, format="json")
-        self.assertEqual(r.status_code, 400)
-
-    def guess_codes(self, client):
-        body = {"code": "GUESS", "ticket_type": self.ticket_type.id}
-        return {client.post(f"{API}/tickets/promo/check/", body, format="json").status_code for _ in range(31)}
-
     def test_guests_guessing_codes_are_throttled(self):
-        self.assertIn(429, self.guess_codes(APIClient()))
+        url = f"{API}/tickets/guest/orders/any-token/promo/"
+        statuses = {APIClient().post(url, {"promo_code": "GUESS"}, format="json").status_code for _ in range(31)}
+        self.assertIn(429, statuses)
 
     def test_guessing_codes_is_throttled(self):
         client = self.buyer_client()
-        self.assertIn(429, self.guess_codes(client))
-        # Кодгүй захиалга throttle-д тоологдохгүй.
-        self.assertEqual(self.order(client=client, code="").status_code, 201)
+        order_code = self.place_order(client)
+        self.assertIn(429, {self.apply(client, order_code, "GUESS").status_code for _ in range(31)})
+        # Код хасах хүсэлт throttle-д тоологдохгүй.
+        self.assertEqual(self.apply(client, order_code, "").status_code, 200)
 
     @override_settings(PAYMENT_ACCOUNT_NUMBER=ACCOUNT)
     def test_discounted_amount_settles_order_from_statement(self):
@@ -171,7 +188,7 @@ class PromoAdminTests(PromoBase):
 
         self.order(quantity=2)
         free = self.make_promo(code="FREE", discount_value=100)
-        self.order(code="FREE")
+        self.order_for_free("FREE")
         rows = {p["code"]: p for p in self.admin.get(f"{API}/admin/promo-codes/").json()}
         self.assertEqual((rows["SNOW20"]["used"], rows["SNOW20"]["paid"], rows["SNOW20"]["discount_total"]), (1, 0, 0))
         self.assertEqual((rows["FREE"]["used"], rows["FREE"]["paid"], rows["FREE"]["discount_total"]), (1, 1, 30000))
