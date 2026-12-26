@@ -86,6 +86,31 @@ class StartPaymentTests(CheckoutCase):
         payment = self.client.get(f"{API}/tickets/my/").json()[0]["payment"]
         self.assertEqual((payment["amount"], payment["qpay_surcharge"]), (30000, 300))
 
+    def test_qpay_answers_with_qr(self):
+        invoice = self.start_payment("qpay").json()["qpay_invoice"]
+        self.assertEqual((invoice["amount"], invoice["qr_image"]), ("30300.00", "aW1n"))
+
+    def test_paying_again_reuses_the_qr(self):
+        self.start_payment("qpay")
+        self.start_payment("qpay")
+        self.assertEqual(self.qpay.count("POST", "/v2/invoice"), 1)
+
+    def test_bank_transfer_does_not_create_qr(self):
+        self.assertIsNone(self.start_payment("bank").json()["qpay_invoice"])
+        self.assertEqual(self.qpay.count("POST", "/v2/invoice"), 0)
+
+    def test_free_order_is_issued_without_qr(self):
+        PromoCode.objects.create(event=self.event, code="FREE", discount_type="percent", discount_value=100)
+        self.client.post(f"{self.my_order}/promo/", {"promo_code": "FREE"}, format="json")
+        paid = self.start_payment("qpay").json()
+        self.assertEqual((paid["status"], paid["qpay_invoice"]), ("paid", None))
+
+    def test_qpay_outage_can_be_retried(self):
+        self.qpay.failure = qpay.QPayError("down", 500)
+        self.assertEqual(self.start_payment("qpay").status_code, 400)
+        self.qpay.failure = None
+        self.assertEqual(self.start_payment("qpay").status_code, 200)
+
     def test_invoice_being_closed_is_not_reused_when_promo_is_removed(self):
         PromoCode.objects.create(event=self.event, code="SNOW20", discount_type="percent", discount_value=20)
         first = self.open_invoice()

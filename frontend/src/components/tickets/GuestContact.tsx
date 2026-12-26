@@ -8,6 +8,20 @@ import type { Contact } from "@/lib/ticketOrders";
 import Field from "../ui/Field";
 import t from "./Checkout.module.css";
 
+const PHONE_DIGITS = /^(976)?\d{8}$/;
+const EMAIL = /^\S+@\S+\.\S+$/;
+
+/** Илт алдааг сервер лүү илгээлгүй шууд харуулна. Эцсийн шалгалтыг backend хийнэ (PayGuestOrderSerializer). */
+export function contactErrors({ full_name, phone, email }: Contact): ApiErrors {
+  const errors: ApiErrors = {};
+  if (!PHONE_DIGITS.test(phone.normalize("NFKC").replace(/\D/g, ""))) errors.phone = "Утасны дугаар 8 оронтой байх ёстой.";
+  if (!EMAIL.test(email.trim())) errors.email = "Зөв имэйл хаяг оруулна уу.";
+  for (const [field, value] of Object.entries({ full_name, phone, email })) {
+    if (!value.trim()) errors[field] = "Энэ талбарыг бөглөнө үү.";
+  }
+  return errors;
+}
+
 /** Нэвтрэхгүйгээр захиалах хүний холбоо барих мэдээлэл — тасалбар энэ имэйл рүү очно. */
 export default function GuestContact({
   value,

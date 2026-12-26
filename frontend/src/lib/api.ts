@@ -256,6 +256,9 @@ export type TicketOrder = {
 /** POST /tickets/guest/orders/ — guest_token-ыг зөвхөн энэ хариунд өгнө, захиалгаа дараа нь түүгээр харна. */
 export type NewGuestOrder = TicketOrder & { guest_token: string };
 
+/** POST .../pay/ — QPay-ээр төлөх бол QR-тай хамт. null — дансаар шилжүүлэх, эсвэл 0₮ тул шууд төлөгдсөн */
+export type StartedPayment = TicketOrder & { qpay_invoice: QPayInvoice | null };
+
 /** QPay нэхэмжлэх: QR зураг (base64 PNG), банкны аппуудын холбоос */
 export type QPayInvoice = {
   /** Төлөх нийт дүн, surcharge орсон */

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { PaymentMethod } from "@/lib/api";
 import { money } from "@/lib/format";
 import { useLang } from "@/lib/lang";
-import type { OpenOrder } from "@/lib/ticketOrders";
+import type { Order } from "@/lib/ticketOrders";
 import s from "../landing/Section.module.css";
 import Countdown from "./Countdown";
 import t from "./OrderSummary.module.css";
@@ -19,7 +19,7 @@ export default function OrderSummary({
   promo,
   actions,
 }: {
-  order: OpenOrder;
+  order: Order;
   method: PaymentMethod;
   promo: ReactNode;
   actions: ReactNode;

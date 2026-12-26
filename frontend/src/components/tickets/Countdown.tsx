@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useLang } from "@/lib/lang";
 
 const TICK_MS = 1000;
@@ -8,14 +8,15 @@ const TICK_MS = 1000;
 const secondsUntil = (deadline: number) => Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
 const hasPassed = (deadline: number) => Date.now() >= deadline;
 
-/** `read(deadline)`-ийг секунд тутам дахин бодно. Утга нь өөрчлөгдөөгүй бол дахин render хийхгүй. */
-function useTicking<T>(read: (deadline: number) => T, deadline: number): T {
-  const [value, setValue] = useState(() => read(deadline));
-  useEffect(() => {
-    const timer = setInterval(() => setValue(read(deadline)), TICK_MS);
-    return () => clearInterval(timer);
-  }, [read, deadline]);
-  return value;
+function everySecond(onTick: () => void) {
+  const timer = setInterval(onTick, TICK_MS);
+  return () => clearInterval(timer);
+}
+
+/** `read(deadline)`-ийг секунд тутам, мөн нуугдсан хуудас буцаж харагдах үед шууд дахин бодно. */
+function useTicking<T extends number | boolean>(read: (deadline: number) => T, deadline: number): T {
+  const readNow = () => read(deadline);
+  return useSyncExternalStore(everySecond, readNow, readNow);
 }
 
 export const useHasPassed = (deadline: number) => useTicking(hasPassed, deadline);

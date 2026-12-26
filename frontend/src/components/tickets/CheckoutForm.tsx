@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { ApiError, errorText, type ApiErrors, type PaymentMethod, type TicketOrder } from "@/lib/api";
+import { useLayoutEffect, useState } from "react";
+import { ApiError, errorText, type ApiErrors, type PaymentMethod, type QPayInvoice, type TicketOrder } from "@/lib/api";
 import { useLang } from "@/lib/lang";
-import { useOrderActions, type Contact, type OpenOrder } from "@/lib/ticketOrders";
+import { useOrders } from "@/lib/orders";
+import { useOrderActions, type Contact, type Order } from "@/lib/ticketOrders";
 import s from "../landing/Section.module.css";
 import { FormError } from "../ui/Field";
 import BankTransfer from "./BankTransfer";
 import t from "./Checkout.module.css";
-import GuestContact from "./GuestContact";
+import GuestContact, { contactErrors } from "./GuestContact";
 import OrderSummary from "./OrderSummary";
 import PaymentMethodPicker from "./PaymentMethodPicker";
 import PromoCodeField from "./PromoCodeField";
@@ -24,11 +25,12 @@ export default function CheckoutForm({
   onChange,
   onLeave,
 }: {
-  order: OpenOrder;
+  order: Order;
   onChange: (order: TicketOrder) => void;
   onLeave: () => void;
 }) {
   const { t: tr } = useLang();
+  const { cancelInBackground } = useOrders();
   const actions = useOrderActions(order);
   const cancellation = useCancelOrder({ code: order.payment_code, request: actions.cancel, onCancelled: onLeave });
   const isGuest = order.guestToken !== null;
@@ -37,32 +39,53 @@ export default function CheckoutForm({
   const [errors, setErrors] = useState<ApiErrors>({});
   const [busy, setBusy] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [invoice, setInvoice] = useState<QPayInvoice | null>(null);
+
+  // Next.js энэ хуудсыг устгалгүй нуудаг (Activity) — буцаж ирэхэд QR цонх өөрөө нээгдэхгүй.
+  useLayoutEffect(() => () => setQrOpen(false), []);
 
   const isFree = order.amount_due === 0;
   const awaitingTransfer = method === "bank" && order.payment_method === "bank";
 
   const pay = async () => {
+    const invalid = isGuest ? contactErrors(contact) : {};
+    setErrors(invalid);
+    if (Object.keys(invalid).length > 0) return;
     setBusy(true);
-    setErrors({});
+    // Цонхыг шууд нээнэ, QR нь ирмэгцээ дотор нь гарна.
+    setQrOpen(method === "qpay" && !isFree);
     try {
-      const updated = await actions.pay(method, contact);
+      const { qpay_invoice, ...updated } = await actions.pay(method, contact);
+      setInvoice(qpay_invoice);
       onChange(updated);
-      setQrOpen(updated.status === "pending" && method === "qpay");
     } catch (e) {
+      setQrOpen(false);
       setErrors(e instanceof ApiError ? e.errors : { detail: "Алдаа гарлаа." });
     } finally {
       setBusy(false);
     }
   };
 
+  const leaveUnpaid = () => {
+    cancelInBackground(order, actions.cancel);
+    onLeave();
+  };
   // Төлж эхэлсэн бол мөнгө нь замд яваа байж болох тул эхлээд асууна.
-  const goBack = order.payment_method ? cancellation.cancel : cancellation.release;
+  const goBack = order.payment_method ? cancellation.cancel : leaveUnpaid;
   const invalidContact = CONTACT_FIELDS.some((field) => errors[field]);
 
   return (
     <div className={t.columns}>
       {cancellation.dialog}
-      {qrOpen && <QPayDialog order={order} actions={actions} onPaid={onChange} onClose={() => setQrOpen(false)} />}
+      {qrOpen && (
+        <QPayDialog
+          order={order}
+          invoice={invoice}
+          checkPayment={actions.checkPayment}
+          onPaid={onChange}
+          onClose={() => setQrOpen(false)}
+        />
+      )}
 
       <div className={`${s.card} ${t.main}`}>
         {!isFree && (

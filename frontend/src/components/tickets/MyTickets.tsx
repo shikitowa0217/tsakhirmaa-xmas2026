@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, errorText, type TicketOrder } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { dateTime, money } from "@/lib/format";
 import { useLang } from "@/lib/lang";
 import { trMsg } from "@/lib/messages";
+import { useFreshOrders } from "@/lib/orders";
+import { toOrder } from "@/lib/ticketOrders";
 import s from "../landing/Section.module.css";
 import t from "./MyTickets.module.css";
+import { OrdersFailed } from "./OpenOrderScreen";
 import TicketQr from "./TicketQr";
 import { useConfirm } from "@/components/ui/useConfirm";
 
@@ -41,19 +44,9 @@ export default function MyTickets() {
   const { user, ready, authApi, openAuth } = useAuth();
   const { lang, t: tr } = useLang();
   const [ask, confirmDialog] = useConfirm();
-  const [orders, setOrders] = useState<TicketOrder[] | null>(null);
+  const { state, reload, save } = useFreshOrders();
   const [error, setError] = useState("");
-
-  const load = useCallback(() => {
-    authApi<TicketOrder[]>("/tickets/my/")
-      .then(setOrders)
-      .catch(() => setOrders([]));
-  }, [authApi]);
-
-  useEffect(() => {
-    if (user) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  const orders = user && state.status === "loaded" ? state.orders : null;
 
   const cancel = async (o: TicketOrder) => {
     if (!(await ask({
@@ -64,8 +57,7 @@ export default function MyTickets() {
     }))) return;
     setError("");
     try {
-      await authApi(`/tickets/my/${o.payment_code}/cancel/`, { method: "POST" });
-      load();
+      save(toOrder(await authApi<TicketOrder>(`/tickets/my/${o.payment_code}/cancel/`, { method: "POST" }), null));
     } catch (e) {
       setError(e instanceof ApiError ? (errorText(e.errors.detail) ?? "Алдаа гарлаа.") : "Алдаа гарлаа.");
     }
@@ -97,8 +89,9 @@ export default function MyTickets() {
           </p>
         </div>
       )}
-      {user && orders === null && <div className={`${s.card} ${s.soon}`}>{tr("Ачаалж байна...", "Loading...")}</div>}
-      {user && orders?.length === 0 && (
+      {user && state.status === "failed" && <OrdersFailed onRetry={reload} />}
+      {user && state.status === "loading" && <div className={`${s.card} ${s.soon}`}>{tr("Ачаалж байна...", "Loading...")}</div>}
+      {orders?.length === 0 && (
         <div className={`${s.card} ${t.empty}`}>
           <p>{tr("Танд захиалга алга.", "You have no orders.")}</p>
           <p className={t.muted}>
