@@ -23,6 +23,8 @@ const EXACT: Record<string, string> = {
   "QPay түр ажиллахгүй байна. Дансаар шилжүүлэх эсвэл дараа дахин оролдоно уу.": "QPay is temporarily unavailable. Please pay by bank transfer or try again later.",
   "QPay түр ажиллахгүй байна. Түр хүлээгээд дахин оролдоно уу.": "QPay is temporarily unavailable. Please wait a moment and try again.",
   "QPay-ээр төлөх боломжгүй байна. Нэвтэрч, дансаар шилжүүлж захиална уу.": "QPay is not available. Please log in and pay by bank transfer.",
+  "Гүйлгээг шалгаж чадсангүй. Түр хүлээгээд дахин оролдоно уу.": "Could not check the payment. Please wait a moment and try again.",
+  "Нэр, утас, имэйлээ оруулна уу.": "Please enter your name, phone number and email.",
   // Ерөнхий
   "Алдаа гарлаа.": "Something went wrong.",
   "Алдаа гарлаа. Дахин оролдоно уу.": "Something went wrong. Please try again.",
@@ -64,6 +66,8 @@ const EXACT: Record<string, string> = {
   "Промо код буруу эсвэл идэвхгүй байна.": "Invalid or inactive promo code.",
   "Энэ промо кодын ашиглах тоо дууссан байна.": "This promo code has reached its usage limit.",
   "Энэ тасалбарт промо код хэрэглэх боломжгүй.": "Promo codes can’t be used for this ticket.",
+  "Дансаар шилжүүлэх дүн тогтсон тул промо кодыг өөрчлөх боломжгүй.": "The transfer amount is already set, so the promo code can no longer be changed.",
+  "Энэ захиалгын төлөх хугацаа дууссан эсвэл төлбөр нь орсон байна.": "This order has expired or has already received a payment.",
   "Хүссэн тоогоор тасалбар үлдээгүй байна. Тоогоо багасгаж үзнэ үү.": "Not enough tickets left. Please try a smaller quantity.",
   "Захиалга олдсонгүй.": "Order not found.",
   "Зөвхөн төлбөр хүлээгдэж буй захиалгыг цуцална.": "Only orders awaiting payment can be cancelled.",

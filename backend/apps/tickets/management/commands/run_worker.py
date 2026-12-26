@@ -15,7 +15,7 @@ from config import health
 log = logging.getLogger(__name__)
 
 POLL_SECONDS = 2  # OTP хэдэн секундэд хүрэх ёстой тул ойр ойрхон шалгана
-EXPIRE_EVERY = 15 * 60
+EXPIRE_EVERY = 60  # захиалга 15 минут хүчинтэй тул хугацаа дуусмагц үлдэгдлийг чөлөөлнө
 HEARTBEAT_EVERY = 30
 
 

@@ -166,6 +166,8 @@ export type TicketType = {
   description: string;
   description_en: string;
   price: number;
+  /** Хямдрахаас өмнөх үнэ (дундуур нь зурж харуулна). null — хямдралгүй */
+  original_price: number | null;
   /** Нэг тасалбарт тооцох хүний тоо (ж: гэр бүлийн тасалбар = 4) */
   people_per_ticket: number;
   sales_end: string;
@@ -175,22 +177,6 @@ export type TicketType = {
   /** false бол энэ тасалбарт промо код хэрэглэх боломжгүй */
   allows_promo: boolean;
 };
-
-/** POST /tickets/promo/check/ — промо кодын урьдчилсан тооцоо */
-export type PromoCheck = {
-  code: string;
-  discount_type: "percent" | "amount";
-  discount_value: number;
-  subtotal: number;
-  discount_amount: number;
-  amount_due: number;
-};
-
-/** Backend-ийн PromoCode.discount_for-той ижил: хувийг доош тоймлоно, тогтмол дүн нэг тасалбарт, үнээс хэтрэхгүй. */
-export function promoDiscount(promo: Pick<PromoCheck, "discount_type" | "discount_value">, price: number, quantity: number): number {
-  if (promo.discount_type === "percent") return Math.floor((price * quantity * Math.min(promo.discount_value, 100)) / 100);
-  return Math.min(promo.discount_value, price) * quantity;
-}
 
 export type ProgramItem = {
   id: number;
@@ -215,6 +201,8 @@ export type EventData = EventRaw & {
   payment: BankInfo & { qpay: boolean };
 };
 
+export type PaymentMethod = "qpay" | "bank";
+
 export type TicketOrder = {
   payment_code: string;
   ticket_type_name: string;
@@ -224,13 +212,21 @@ export type TicketOrder = {
   /** Нэвтрэх хүний тоо (ширхэг × нэг тасалбарт тооцох хүн) */
   people: number;
   unit_price: number;
+  /** Тасалбарын төрлийн хямдрахаас өмнөх нэгж үнэ. null — хямдралгүй */
+  original_price: number | null;
+  /** false бол энэ тасалбарт промо код хэрэглэх боломжгүй */
+  allows_promo: boolean;
   /** Хэрэглэсэн промо код ("" — хэрэглээгүй) */
   promo_code: string;
   /** Промо кодын нийт хөнгөлөлт (₮); amount_due = unit_price × quantity − discount_amount */
   discount_amount: number;
   amount_due: number;
+  /** Зочин холбоо барих мэдээллээ «Төлбөр төлөх» дарахад оруулна — тэр хүртэл хоосон */
+  full_name: string;
   phone: string;
   email: string;
+  /** "" — «Төлбөр төлөх» товч дараагүй */
+  payment_method: PaymentMethod | "";
   status: "pending" | "paid" | "cancelled";
   status_label: string;
   /** Төлбөр баталгаажсаны дараа үүснэ: 8 оронтой дугаар, хүний тоо, шифрлэгдсэн QR токен */
@@ -243,6 +239,8 @@ export type TicketOrder = {
     qr: string;
   } | null;
   expires_at: string;
+  /** Хариу ирэх мөчид төлөхөд үлдсэн секунд */
+  expires_in: number;
   /** Төлөх хугацаа дуусч автоматаар цуцлагдсан — хугацаандаа төлсөн нь хуулгаар батлагдвал захиалга өөрөө сэргэнэ */
   expired: boolean;
   paid_at: string | null;
@@ -251,8 +249,8 @@ export type TicketOrder = {
   /** Хэрэглэгч өөрөө цуцалж болох эсэх (төлбөр хүлээгдэж буй, төлбөр ороогүй) */
   can_cancel: boolean;
   created_at: string;
-  /** qpay: энэ захиалгыг QPay-ээр төлөх боломжтой эсэх */
-  payment: BankInfo & { description: string; amount: number; qpay: boolean };
+  /** qpay: энэ захиалгыг QPay-ээр төлөх боломжтой эсэх; qpay_surcharge: QPay-ээр төлөхөд нэмэгдэх дүн (₮) */
+  payment: BankInfo & { description: string; amount: number; qpay: boolean; qpay_surcharge: number };
 };
 
 /** POST /tickets/guest/orders/ — guest_token-ыг зөвхөн энэ хариунд өгнө, захиалгаа дараа нь түүгээр харна. */

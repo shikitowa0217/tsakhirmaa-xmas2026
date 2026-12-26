@@ -1,0 +1,37 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useLang } from "@/lib/lang";
+
+const TICK_MS = 1000;
+
+const secondsUntil = (deadline: number) => Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+const hasPassed = (deadline: number) => Date.now() >= deadline;
+
+/** `read(deadline)`-ийг секунд тутам дахин бодно. Утга нь өөрчлөгдөөгүй бол дахин render хийхгүй. */
+function useTicking<T>(read: (deadline: number) => T, deadline: number): T {
+  const [value, setValue] = useState(() => read(deadline));
+  useEffect(() => {
+    const timer = setInterval(() => setValue(read(deadline)), TICK_MS);
+    return () => clearInterval(timer);
+  }, [read, deadline]);
+  return value;
+}
+
+export const useHasPassed = (deadline: number) => useTicking(hasPassed, deadline);
+
+/** Үлдсэн хугацаа: «11 цаг 59 мин 30 сек», цаг дутуу бол «10 мин 33 сек». */
+export default function Countdown({ deadline }: { deadline: number }) {
+  const { t: tr } = useLang();
+  const left = useTicking(secondsUntil, deadline);
+  const hours = Math.floor(left / 3600);
+  const minutes = Math.floor(left / 60) % 60;
+  const seconds = left % 60;
+
+  return (
+    <time role="timer" style={{ fontVariantNumeric: "tabular-nums" }}>
+      {hours > 0 && `${hours} ${tr("цаг", "h")} `}
+      {minutes} {tr("мин", "min")} {String(seconds).padStart(2, "0")} {tr("сек", "sec")}
+    </time>
+  );
+}

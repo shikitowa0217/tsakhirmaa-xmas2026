@@ -1,0 +1,208 @@
+.dialog {
+  margin: auto;
+  width: min(440px, calc(100% - 28px));
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: rgba(2, 24, 58, 0.96);
+  color: var(--text);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+.dialog::backdrop {
+  background: rgba(1, 10, 26, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 28px);
+  text-align: center;
+}
+
+.body,
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Банкны жагсаалт урт байж болох тул зөвхөн энэ хэсэг гүйнэ — хугацаа, «Гүйлгээг шалгах» үргэлж харагдана. */
+.body {
+  min-height: 0;
+  padding: 26px 24px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.foot {
+  flex: none;
+  padding: 0 24px 24px;
+}
+
+.close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #15294a;
+  color: var(--text);
+  font-size: 1rem;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.close:hover {
+  background: #263a5b;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.head h2 {
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.head .hint {
+  margin-top: 8px;
+}
+
+.hint {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--text-dim);
+  text-wrap: balance;
+}
+
+.hint b {
+  color: var(--text);
+}
+
+.loading {
+  padding: 60px 0;
+  color: var(--text-dim);
+}
+
+.qr {
+  align-self: center;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: #fff;
+}
+
+.amount {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--btn);
+}
+
+.countdown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-dim);
+}
+
+.countdown time {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+/* Банкны аппын холбоос зөвхөн утас, таблетад ажиллана. */
+.banks {
+  display: none;
+}
+
+.banks ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+  list-style: none;
+}
+
+.banks a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(244, 197, 66, 0.3);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.banks img {
+  flex: none;
+  border-radius: 8px;
+}
+
+.logoFallback {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: rgba(244, 197, 66, 0.18);
+  color: var(--btn);
+  font-weight: 800;
+}
+
+@media (pointer: coarse) {
+  .banks {
+    display: block;
+  }
+
+  .foot {
+    gap: 10px;
+    padding: 14px 24px 16px;
+    border-top: 1px solid var(--glass-border);
+  }
+
+  .countdown {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+  }
+
+  .countdown span {
+    font-size: 0.9rem;
+  }
+
+  .countdown time {
+    font-size: 1.1rem;
+  }
+}
+
+/* Утсанд банкны апп-ын жагсаалтын эхлэл гүйлгэхгүйгээр харагдах ёстой. */
+@media (pointer: coarse) and (max-height: 820px) {
+  .body {
+    gap: 12px;
+    padding-top: 20px;
+  }
+
+  .qr {
+    width: 176px;
+    height: 176px;
+    padding: 10px;
+  }
+}

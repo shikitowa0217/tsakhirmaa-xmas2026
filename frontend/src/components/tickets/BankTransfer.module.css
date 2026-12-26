@@ -1,0 +1,77 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(244, 197, 66, 0.45);
+  background: rgba(244, 197, 66, 0.06);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+}
+
+.grid dt {
+  margin-bottom: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.grid dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.grid small {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.grid .amount {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--btn);
+}
+
+.iban {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border-left: 4px solid var(--btn);
+  background: rgba(244, 197, 66, 0.1);
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.notice strong {
+  font-size: 1.05rem;
+  color: var(--text);
+}
+
+.notice b {
+  color: var(--text);
+}
+
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

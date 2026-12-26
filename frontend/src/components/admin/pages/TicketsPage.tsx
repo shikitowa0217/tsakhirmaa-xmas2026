@@ -15,6 +15,8 @@ type TicketType = {
   description: string;
   description_en: string;
   price: number;
+  /** Хямдрахаас өмнөх үнэ. null — хямдралгүй */
+  original_price: number | null;
   /** Нэг тасалбарт тооцох хүний тоо */
   people_per_ticket: number;
   sales_limit: number;
@@ -156,7 +158,14 @@ export default function TicketsAdminPage() {
                     {t.description && <div className={a.muted}>{t.description}</div>}
                     {!t.allows_promo && <div className={a.muted}>Промо код хамаарахгүй</div>}
                   </td>
-                  <td className={a.num}>{money(t.price)}</td>
+                  <td className={a.num}>
+                    {money(t.price)}
+                    {t.original_price !== null && (
+                      <div className={a.muted}>
+                        <s>{money(t.original_price)}</s>
+                      </div>
+                    )}
+                  </td>
                   <td className={a.num}>
                     {t.paid}
                     {t.paid_people !== t.paid && <div className={a.muted}>{t.paid_people} хүн</div>}
@@ -440,6 +449,7 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
     name_en: initial?.name_en ?? "",
     description_en: initial?.description_en ?? "",
     price: String(initial?.price ?? ""),
+    original_price: String(initial?.original_price ?? ""),
     sales_limit: String(initial?.sales_limit ?? ""),
     sales_end: toLocalInput(initial?.sales_end) || "2027-01-17T12:00",
     max_per_order: String(initial?.max_per_order ?? 10),
@@ -457,6 +467,7 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
     const body = {
       ...form,
       price: Number(form.price),
+      original_price: form.original_price.trim() === "" ? null : Number(form.original_price),
       sales_limit: Number(form.sales_limit),
       max_per_order: Number(form.max_per_order),
       people_per_ticket: Number(form.people_per_ticket),
@@ -486,6 +497,18 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
         <label>
           Үнэ (₮)
           <input className={a.input} type="number" min={0} value={form.price} onChange={set("price")} required />
+        </label>
+        <label>
+          Хямдрахаас өмнөх үнэ (₮)
+          <input
+            className={a.input}
+            type="number"
+            min={1}
+            value={form.original_price}
+            onChange={set("original_price")}
+            placeholder="Хямдралгүй"
+          />
+          <span className={a.hint}>Сайтад дундуур нь зурж, хямдралын хувийг харуулна. Төлөх үнэ нь дээрх «Үнэ».</span>
         </label>
         <label>
           Нэг тасалбарт тооцох хүний тоо
@@ -844,7 +867,7 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
                           ) : (
                             <p className={a.muted}>
                               Төлбөр баталгаажмагц тасалбар (8 оронтой дугаар, QR) үүснэ. Төлөх хугацаа:{" "}
-                              {dateTime(o.expires_at)} — дараа нь захиалга устна.
+                              {dateTime(o.expires_at)} — дараа нь захиалга цуцлагдана.
                             </p>
                           )}
                         </div>

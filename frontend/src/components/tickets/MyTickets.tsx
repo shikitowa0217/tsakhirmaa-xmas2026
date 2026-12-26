@@ -15,6 +15,28 @@ import { useConfirm } from "@/components/ui/useConfirm";
 /** Промо кодоор хөнгөлсөн бол: " (−6,000₮ · SNOW20)" — код нь хэлнээс үл хамаарна. */
 const promoNote = (o: TicketOrder) => (o.discount_amount > 0 ? ` (−${money(o.discount_amount)} · ${o.promo_code})` : "");
 
+function TransferInstructions({ order }: { order: TicketOrder }) {
+  const { lang, t: tr } = useLang();
+  const { bank, account_number, account_holder } = order.payment;
+  return (
+    <>
+      {lang === "en" ? (
+        <p>
+          Transfer <strong>{money(order.amount_due)}</strong> to <strong>{trMsg(lang, bank)}</strong> {account_number} (
+          {account_holder}) and write only <strong className={t.codeLine}>{order.payment_code}</strong> as the transfer
+          description.
+        </p>
+      ) : (
+        <p>
+          <strong>{bank}</strong> {account_number} ({account_holder}) данс руу <strong>{money(order.amount_due)}</strong>{" "}
+          шилжүүлж, гүйлгээний утгад зөвхөн <strong className={t.codeLine}>{order.payment_code}</strong> гэж бичнэ.
+        </p>
+      )}
+      <p className={t.muted}>{tr("Төлбөр 2–3 цагийн дотор баталгаажна.", "Payments are confirmed within 2–3 hours.")}</p>
+    </>
+  );
+}
+
 export default function MyTickets() {
   const { user, ready, authApi, openAuth } = useAuth();
   const { lang, t: tr } = useLang();
@@ -110,31 +132,16 @@ export default function MyTickets() {
 
               {o.status === "pending" && (
                 <div className={t.pay}>
-                  {o.payment.qpay && (
-                    <Link href="/tickets" className="btn btn-primary">
-                      {tr("QPay-ээр төлөх", "Pay with QPay")}
-                    </Link>
-                  )}
-                  {lang === "en" ? (
-                    <p>
-                      Transfer <strong>{money(o.amount_due)}</strong> to{" "}
-                      <strong>{trMsg(lang, o.payment.bank)}</strong> {o.payment.account_number} (
-                      {o.payment.account_holder}) and write only{" "}
-                      <strong className={t.codeLine}>{o.payment_code}</strong> as the transfer description.
-                    </p>
-                  ) : (
-                    <p>
-                      <strong>{o.payment.bank}</strong> {o.payment.account_number} ({o.payment.account_holder}) данс руу{" "}
-                      <strong>{money(o.amount_due)}</strong> шилжүүлж, гүйлгээний утгад зөвхөн{" "}
-                      <strong className={t.codeLine}>{o.payment_code}</strong> гэж бичнэ.
-                    </p>
-                  )}
+                  {o.payment_method === "bank" && <TransferInstructions order={o} />}
                   <p className={t.muted}>
                     {tr(
-                      `${dateTime(o.expires_at)}-с өмнө төлбөр орохгүй бол захиалга автоматаар цуцлагдана. Төлбөр 2–3 цагийн дотор баталгаажна.`,
-                      `If we don't receive the payment before ${dateTime(o.expires_at)}, the order is cancelled automatically. Payments are confirmed within 2–3 hours.`,
+                      `${dateTime(o.expires_at)}-с өмнө төлбөр орохгүй бол захиалга автоматаар цуцлагдана.`,
+                      `If we don't receive the payment before ${dateTime(o.expires_at)}, the order is cancelled automatically.`,
                     )}
                   </p>
+                  <Link href="/tickets/checkout" className="btn btn-primary">
+                    {o.payment_method === "bank" ? tr("Захиалгаа харах", "View order") : tr("Төлбөр төлөх", "Pay")}
+                  </Link>
                   {o.can_cancel && (
                     <button type="button" className="btn btn-ghost" onClick={() => cancel(o)}>
                       {tr("Захиалга цуцлах", "Cancel order")}

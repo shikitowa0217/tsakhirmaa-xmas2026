@@ -1,0 +1,68 @@
+/* Товч нь талбарын баруун захад наалдана. */
+.row {
+  position: relative;
+  display: flex;
+}
+
+.row input {
+  min-height: 52px;
+  padding-right: 130px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.row input::placeholder {
+  font-weight: 500;
+  letter-spacing: normal;
+  color: rgba(220, 230, 245, 0.45);
+}
+
+.row .apply {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  min-width: 112px;
+  min-height: 0;
+  padding: 0 16px;
+}
+
+.row .apply:hover {
+  transform: none;
+}
+
+.apply:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(244, 197, 66, 0.45);
+  background: rgba(244, 197, 66, 0.08);
+  font-size: 0.9rem;
+  color: var(--text-dim);
+}
+
+.applied strong {
+  color: var(--text);
+  letter-spacing: 0.06em;
+}
+
+.remove {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--btn);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.note {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+}

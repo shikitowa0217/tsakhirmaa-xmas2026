@@ -1,10 +1,11 @@
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.accounts.validators import normalize_phone, validate_phone
 from apps.events.services import bank_info
-from apps.payments.qpay_services import is_payable
+from apps.payments.qpay_services import is_payable, surcharge_for
 
-from .models import Ticket, TicketOrder, TicketType
+from .models import PaymentMethod, Ticket, TicketOrder, TicketType
 
 
 class TicketTypeSerializer(serializers.ModelSerializer):
@@ -15,8 +16,8 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketType
         fields = [
-            "id", "name", "name_en", "description", "description_en", "price", "people_per_ticket", "sales_end", "max_per_order", "sold_out",
-            "is_on_sale", "allows_promo",
+            "id", "name", "name_en", "description", "description_en", "price", "original_price", "people_per_ticket",
+            "sales_end", "max_per_order", "sold_out", "is_on_sale", "allows_promo",
         ]
 
     def get_sold_out(self, obj):
@@ -40,13 +41,17 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     ticket = serializers.SerializerMethodField()
     can_cancel = serializers.SerializerMethodField()
     promo_code = serializers.CharField(source="promo_code.code", read_only=True, default="")
+    allows_promo = serializers.BooleanField(source="ticket_type.allows_promo", read_only=True)
+    original_price = serializers.IntegerField(source="ticket_type.original_price", read_only=True)
+    expires_in = serializers.SerializerMethodField()
 
     class Meta:
         model = TicketOrder
         fields = [
-            "payment_code", "ticket_type_name", "ticket_type_name_en", "quantity", "people", "unit_price", "promo_code", "discount_amount", "amount_due",
-            "phone", "email",
-            "status", "status_label", "expires_at", "expired", "paid_at", "created_at", "payment", "ticket", "is_gift",
+            "payment_code", "ticket_type_name", "ticket_type_name_en", "quantity", "people", "unit_price", "original_price",
+            "allows_promo", "promo_code", "discount_amount", "amount_due",
+            "full_name", "phone", "email", "payment_method",
+            "status", "status_label", "expires_at", "expires_in", "expired", "paid_at", "created_at", "payment", "ticket", "is_gift",
             "can_cancel",
         ]
 
@@ -54,8 +59,15 @@ class TicketOrderSerializer(serializers.ModelSerializer):
         """Хэрэглэгч өөрөө цуцалж болох эсэх: төлбөр хүлээгдэж буй, төлбөр огт ороогүй."""
         return obj.status == "pending" and not obj.payments.exists()
 
+    def get_expires_in(self, obj) -> int:
+        """Төлөхөд үлдсэн секунд. Countdown хэрэглэгчийн төхөөрөмжийн буруу цагаас хамаарахгүйн тулд."""
+        return max(0, int((obj.expires_at - timezone.now()).total_seconds()))
+
     def get_payment(self, obj):
-        return {**bank_info(), "description": obj.payment_code, "amount": obj.amount_due, "qpay": is_payable(obj)}
+        return {
+            **bank_info(), "description": obj.payment_code, "amount": obj.amount_due,
+            "qpay": is_payable(obj), "qpay_surcharge": surcharge_for(obj.amount_due),
+        }
 
     def get_ticket(self, obj):
         # Тасалбар зөвхөн төлбөр баталгаажсаны дараа үүснэ.
@@ -64,15 +76,22 @@ class TicketOrderSerializer(serializers.ModelSerializer):
 
 
 class CreateOrderSerializer(serializers.Serializer):
-    """Зөвхөн нэвтэрсэн хэрэглэгч — утас, имэйлийг бүртгэлээс нь авна."""
-
     ticket_type = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1)
-    promo_code = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
 
 
-class CreateGuestOrderSerializer(CreateOrderSerializer):
-    """Нэвтрэхгүйгээр захиалах: холбоо барих мэдээллээ өөрөө бичнэ. Тасалбар энэ имэйл рүү очно."""
+class OrderPromoSerializer(serializers.Serializer):
+    """Хоосон код — хэрэглэсэн хөнгөлөлтийг хасна."""
+
+    promo_code = serializers.CharField(max_length=30, allow_blank=True)
+
+
+class PayOrderSerializer(serializers.Serializer):
+    method = serializers.ChoiceField(choices=PaymentMethod.choices)
+
+
+class PayGuestOrderSerializer(serializers.Serializer):
+    """Зочин холбоо барих мэдээллээ төлөхийн өмнө бичнэ. Тасалбар энэ имэйл рүү очно."""
 
     full_name = serializers.CharField(max_length=150)
     # +976, зай, зураастай оруулж болно — 8 оронтой болгож хадгална.
@@ -85,11 +104,3 @@ class CreateGuestOrderSerializer(CreateOrderSerializer):
 
     def validate_email(self, value):
         return value.lower()
-
-
-class PromoCheckSerializer(serializers.Serializer):
-    """Захиалахаас өмнө промо кодыг шалгаж, хөнгөлөлтийг урьдчилан харуулна."""
-
-    code = serializers.CharField(max_length=30)
-    ticket_type = serializers.IntegerField()
-    quantity = serializers.IntegerField(min_value=1, default=1)

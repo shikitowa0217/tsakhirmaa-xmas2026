@@ -5,7 +5,10 @@ import { useConfirm } from "@/components/ui/useConfirm";
 import { ApiError, errorText } from "@/lib/api";
 import { useLang } from "@/lib/lang";
 
-/** Төлөгдөөгүй захиалгыг баталгаажуулалт асуугаад цуцална. `dialog`-ийг хуудсандаа заавал зурна. */
+/**
+ * Төлөгдөөгүй захиалгыг цуцлах: `cancel` — баталгаажуулалт асууна, `release` — шууд (төлж эхлээгүй захиалгад).
+ * `dialog`-ийг хуудсандаа заавал зурна.
+ */
 export function useCancelOrder({
   code,
   request,
@@ -20,13 +23,7 @@ export function useCancelOrder({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const cancel = async () => {
-    if (!(await ask({
-      title: tr("Захиалга цуцлах уу?", "Cancel this order?"),
-      message: tr(`${code} захиалга цуцлагдана.`, `Order ${code} will be cancelled.`),
-      confirmLabel: tr("Цуцлах", "Cancel order"),
-      cancelLabel: tr("Болих", "Keep it"),
-    }))) return;
+  const release = async () => {
     setBusy(true);
     setError("");
     try {
@@ -39,5 +36,18 @@ export function useCancelOrder({
     }
   };
 
-  return { cancel, busy, error, dialog };
+  const cancel = async () => {
+    const confirmed = await ask({
+      title: tr("Захиалга цуцлах уу?", "Cancel this order?"),
+      message: tr(
+        `${code} захиалга цуцлагдана. Хэрэв та төлбөрөө төлсөн бол бүү цуцлаарай.`,
+        `Order ${code} will be cancelled. If you have already paid, please do not cancel it.`,
+      ),
+      confirmLabel: tr("Цуцлах", "Cancel order"),
+      cancelLabel: tr("Болих", "Keep it"),
+    });
+    if (confirmed) await release();
+  };
+
+  return { cancel, release, busy, error, dialog };
 }

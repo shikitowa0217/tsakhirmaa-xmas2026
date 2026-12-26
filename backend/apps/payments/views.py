@@ -1,11 +1,11 @@
-import hashlib
-
 from django.http import Http404
 from rest_framework import permissions, serializers
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
+
+from apps.tickets.throttles import ByGuestTokenMixin
 
 from .models import QPayInvoice
 from .qpay_services import QPayUnavailable, open_guest_invoice, open_invoice, request_check
@@ -16,14 +16,8 @@ class QPayInvoiceThrottle(UserRateThrottle):
     rate = "60/hour"
 
 
-class GuestInvoiceThrottle(QPayInvoiceThrottle):
-    """IP-аар биш захиалгаар тоолно: гар утасны олон хэрэглэгч оператортоо нэг IP хуваалцдаг."""
-
+class GuestInvoiceThrottle(ByGuestTokenMixin, QPayInvoiceThrottle):
     scope = "qpay_guest_invoice"
-
-    def get_cache_key(self, request, view):
-        ident = hashlib.sha256(view.kwargs["token"].encode()).hexdigest()
-        return self.cache_format % {"scope": self.scope, "ident": ident}
 
 
 class QPayInvoiceSerializer(serializers.ModelSerializer):

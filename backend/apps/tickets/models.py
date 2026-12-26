@@ -22,6 +22,8 @@ class TicketType(models.Model):
     name_en = models.CharField("Тасалбарын нэр (англи)", max_length=150, blank=True)
     description_en = models.TextField("Тайлбар (англи)", blank=True)
     price = models.PositiveIntegerField("Үнэ (₮)")
+    # Зөвхөн харуулахад: сайтад дундуур нь зурж, хөнгөлөлтийн хувийг бодож харуулна. Төлөх дүнд нөлөөлөхгүй.
+    original_price = models.PositiveIntegerField("Хямдрахаас өмнөх үнэ (₮)", null=True, blank=True)
     sales_limit = models.PositiveIntegerField("Борлуулах хязгаар (ширхэг)")
     sales_end = models.DateTimeField("Борлуулах сүүлийн өдөр")
     max_per_order = models.PositiveSmallIntegerField("Нэг захиалгад дээд тал нь", default=10)
@@ -59,6 +61,11 @@ class OrderStatus(models.TextChoices):
     PENDING = "pending", "Төлбөр хүлээгдэж буй"
     PAID = "paid", "Төлбөр баталгаажсан"
     CANCELLED = "cancelled", "Цуцлагдсан"
+
+
+class PaymentMethod(models.TextChoices):
+    QPAY = "qpay", "QPay"
+    BANK = "bank", "Дансаар шилжүүлэх"
 
 
 PROMO_CODE_RE = r"^[A-Z0-9_-]{3,30}$"
@@ -139,7 +146,9 @@ def new_guest_token() -> str:
 
 
 class TicketOrder(models.Model):
-    """Тасалбарын захиалга. Төлбөр баталгаажих хүртэл pending; 12 цагт төлөгдөхгүй бол цуцлагдана.
+    """Тасалбарын захиалга. Төлбөр баталгаажих хүртэл pending; expires_at хүртэл төлөгдөхгүй бол цуцлагдана.
+
+    Хугацаа: үүсгэхэд ORDER_TTL_MINUTES, дансаар шилжүүлэхийг сонговол UNPAID_ORDER_TTL_HOURS (checkout.py).
 
     payment_code — гүйлгээний утгад бичих 6 оронтой код. Хуулгаас энэ кодоор захиалгыг олно.
     """
@@ -150,9 +159,10 @@ class TicketOrder(models.Model):
     )
     # Нэвтрэхгүйгээр захиалсан хүн захиалга, тасалбараа энэ токеноор л харна (бүртгэлтэй бол хоосон).
     guest_token = models.CharField("Зочны токен", max_length=64, unique=True, null=True, blank=True, editable=False)
+    # Зочин холбоо барих мэдээллээ төлөхийн өмнө оруулна — тэр хүртэл хоосон.
     full_name = models.CharField("Нэр", max_length=150, blank=True)
-    phone = models.CharField("Утас", max_length=8, validators=[validate_phone])
-    email = models.EmailField("Имэйл")
+    phone = models.CharField("Утас", max_length=8, blank=True, validators=[validate_phone])
+    email = models.EmailField("Имэйл", blank=True)
     quantity = models.PositiveSmallIntegerField("Тоо ширхэг")
     # Захиалах үеийн утга — дараа нь төрлийн тохиргоо өөрчлөгдсөн ч энэ захиалгад нөлөөлөхгүй.
     people_per_ticket = models.PositiveSmallIntegerField("Нэг тасалбарт тооцох хүний тоо", default=1)
@@ -166,6 +176,10 @@ class TicketOrder(models.Model):
     amount_due = models.PositiveIntegerField("Төлөх дүн (₮)")
     payment_code = models.CharField("Гүйлгээний утгын код", max_length=10, unique=True, editable=False)
     status = models.CharField("Төлөв", max_length=20, choices=OrderStatus.choices, default=OrderStatus.PENDING)
+    payment_method = models.CharField(
+        "Сонгосон төлбөрийн арга", max_length=10, choices=PaymentMethod.choices, blank=True,
+        help_text="Хоосон бол захиалагч «Төлбөр төлөх» товч дараагүй байна.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField("Төлөх хугацаа")
     paid_at = models.DateTimeField("Төлсөн огноо", null=True, blank=True)
