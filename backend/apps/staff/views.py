@@ -326,7 +326,7 @@ class TicketOrderViewSet(StaffMixin, viewsets.ReadOnlyModelViewSet):
             qs = qs.exclude(status=OrderStatus.CANCELLED)
         if self.request.query_params.get("gift") in ("1", "true"):
             qs = qs.filter(is_gift=True)
-        return _search(qs, self.request, "payment_code", "ticket__number", "phone", "email")
+        return _search(qs, self.request, "payment_code", "ticket__number", "full_name", "phone", "email")
 
     @action(detail=False, methods=["get"], url_path="gift-recipient")
     def gift_recipient(self, request):

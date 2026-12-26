@@ -1,3 +1,5 @@
+import hashlib
+
 from django.http import Http404
 from rest_framework import permissions, serializers
 from rest_framework.exceptions import ValidationError
@@ -6,12 +8,22 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from .models import QPayInvoice
-from .qpay_services import QPayUnavailable, open_invoice, request_check
+from .qpay_services import QPayUnavailable, open_guest_invoice, open_invoice, request_check
 
 
 class QPayInvoiceThrottle(UserRateThrottle):
     scope = "qpay_invoice"
     rate = "60/hour"
+
+
+class GuestInvoiceThrottle(QPayInvoiceThrottle):
+    """IP-аар биш захиалгаар тоолно: гар утасны олон хэрэглэгч оператортоо нэг IP хуваалцдаг."""
+
+    scope = "qpay_guest_invoice"
+
+    def get_cache_key(self, request, view):
+        ident = hashlib.sha256(view.kwargs["token"].encode()).hexdigest()
+        return self.cache_format % {"scope": self.scope, "ident": ident}
 
 
 class QPayInvoiceSerializer(serializers.ModelSerializer):
@@ -27,11 +39,25 @@ class QPayInvoiceView(APIView):
     throttle_classes = [QPayInvoiceThrottle]
 
     def post(self, request, payment_code):
-        try:
-            invoice = open_invoice(request.user, payment_code)
-        except QPayUnavailable as e:
-            raise ValidationError({"detail": str(e)}) from e
-        return Response(QPayInvoiceSerializer(invoice).data)
+        return _invoice_response(open_invoice, request.user, payment_code)
+
+
+class GuestQPayInvoiceView(APIView):
+    """Нэвтрэхгүйгээр хийсэн захиалгыг QPay-ээр төлөх QR, банкны аппын холбоос."""
+
+    authentication_classes = []
+    throttle_classes = [GuestInvoiceThrottle]
+
+    def post(self, request, token):
+        return _invoice_response(open_guest_invoice, token)
+
+
+def _invoice_response(open_, *args) -> Response:
+    try:
+        invoice = open_(*args)
+    except QPayUnavailable as e:
+        raise ValidationError({"detail": str(e)}) from e
+    return Response(QPayInvoiceSerializer(invoice).data)
 
 
 class QPayCallbackView(APIView):

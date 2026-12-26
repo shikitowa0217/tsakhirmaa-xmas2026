@@ -1,3 +1,5 @@
+import secrets
+
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
@@ -132,6 +134,10 @@ class PromoCode(models.Model):
         return min(self.discount_value, unit_price) * quantity
 
 
+def new_guest_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
 class TicketOrder(models.Model):
     """Тасалбарын захиалга. Төлбөр баталгаажих хүртэл pending; 12 цагт төлөгдөхгүй бол цуцлагдана.
 
@@ -142,6 +148,9 @@ class TicketOrder(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="ticket_orders"
     )
+    # Нэвтрэхгүйгээр захиалсан хүн захиалга, тасалбараа энэ токеноор л харна (бүртгэлтэй бол хоосон).
+    guest_token = models.CharField("Зочны токен", max_length=64, unique=True, null=True, blank=True, editable=False)
+    full_name = models.CharField("Нэр", max_length=150, blank=True)
     phone = models.CharField("Утас", max_length=8, validators=[validate_phone])
     email = models.EmailField("Имэйл")
     quantity = models.PositiveSmallIntegerField("Тоо ширхэг")
@@ -189,6 +198,11 @@ class TicketOrder(models.Model):
     @property
     def refunded_amount(self) -> int:
         return int(sum(r.amount for r in self.refunds.all()))
+
+    @property
+    def buyer_name(self) -> str:
+        """Захиалагчийн нэр. Нэрийг хадгалдаг болохоос өмнөх захиалгад бүртгэлийнх нь нэр."""
+        return self.full_name or (self.user.full_name if self.user else "")
 
     @property
     def people(self) -> int:

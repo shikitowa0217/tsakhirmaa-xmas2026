@@ -9,9 +9,12 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
 from .emails import qr_png
+from .guest import cancel_guest_order, create_guest_order, guest_order
 from .models import Ticket, TicketOrder
 from .qr import read_qr_token
-from .serializers import CreateOrderSerializer, PromoCheckSerializer, TicketOrderSerializer
+from .serializers import (
+    CreateGuestOrderSerializer, CreateOrderSerializer, PromoCheckSerializer, TicketOrderSerializer,
+)
 from .services import CheckInError, cancel_own_order, check_in, create_order, find_promo, ticket_type_on_sale
 
 
@@ -49,10 +52,54 @@ class OrderCreateView(APIView):
         return Response(TicketOrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 
+class GuestOrderThrottle(AnonRateThrottle):
+    scope = "guest_order"
+
+
+class GuestOrderCreateView(APIView):
+    """Нэвтрэхгүйгээр захиалах. `guest_token`-ыг зөвхөн энэ хариунд өгнө — захиалга, тасалбараа түүгээр харна."""
+
+    authentication_classes = []
+    throttle_classes = [GuestOrderThrottle, PromoThrottle]
+
+    def post(self, request):
+        serializer = CreateGuestOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        order = create_guest_order(
+            ticket_type_id=d["ticket_type"], quantity=d["quantity"], promo_code=d["promo_code"],
+            full_name=d["full_name"], phone=d["phone"], email=d["email"],
+        )
+        return Response(
+            {**TicketOrderSerializer(order).data, "guest_token": order.guest_token}, status=status.HTTP_201_CREATED,
+        )
+
+
+class GuestOrderView(APIView):
+    """Зочны захиалга; төлөгдсөн бол QR тасалбартай.
+
+    Throttle тавихгүй: төлбөр хүлээх үед хуудас хэдэн секунд тутам асуудаг, токеныг таах боломжгүй.
+    """
+
+    authentication_classes = []
+    throttle_classes = []
+
+    def get(self, request, token):
+        return Response(TicketOrderSerializer(guest_order(token)).data, headers={"Cache-Control": "no-store"})
+
+
+class GuestOrderCancelView(APIView):
+    """Зочин өөрийн төлөгдөөгүй захиалгыг цуцлах."""
+
+    authentication_classes = []
+
+    def post(self, request, token):
+        return Response(TicketOrderSerializer(cancel_guest_order(token)).data)
+
+
 class PromoCheckView(APIView):
     """Промо кодыг шалгаж, сонгосон тасалбар, тоонд ногдох хөнгөлөлтийг буцаана (захиалга үүсгэхгүй)."""
 
-    permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [PromoThrottle]
 
     def post(self, request):

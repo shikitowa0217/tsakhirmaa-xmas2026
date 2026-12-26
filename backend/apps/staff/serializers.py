@@ -291,7 +291,7 @@ class TicketOrderSerializer(serializers.ModelSerializer):
         model = TicketOrder
         fields = [
             "id", "payment_code", "ticket",
-            "ticket_type_name", "quantity", "people", "unit_price", "promo_code", "discount_amount", "amount_due", "paid_amount", "refunded_amount", "phone", "email",
+            "ticket_type_name", "quantity", "people", "unit_price", "promo_code", "discount_amount", "amount_due", "paid_amount", "refunded_amount", "buyer_name", "phone", "email",
             "user_email", "status", "status_label", "created_at", "expires_at", "paid_at", "payments", "refunds",
             "is_gift", "gift_note", "issued_by",
         ]

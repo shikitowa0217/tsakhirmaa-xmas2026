@@ -211,7 +211,8 @@ export type EventData = EventRaw & {
   ticket_types: TicketType[];
   contests: Contest[];
   faq: FaqItem[];
-  payment: BankInfo;
+  /** qpay: QPay идэвхтэй эсэх — нэвтрэхгүйгээр захиалахад шаардлагатай */
+  payment: BankInfo & { qpay: boolean };
 };
 
 export type TicketOrder = {
@@ -253,6 +254,9 @@ export type TicketOrder = {
   /** qpay: энэ захиалгыг QPay-ээр төлөх боломжтой эсэх */
   payment: BankInfo & { description: string; amount: number; qpay: boolean };
 };
+
+/** POST /tickets/guest/orders/ — guest_token-ыг зөвхөн энэ хариунд өгнө, захиалгаа дараа нь түүгээр харна. */
+export type NewGuestOrder = TicketOrder & { guest_token: string };
 
 /** QPay нэхэмжлэх: QR зураг (base64 PNG), банкны аппуудын холбоос */
 export type QPayInvoice = {

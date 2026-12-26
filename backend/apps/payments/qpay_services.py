@@ -69,6 +69,19 @@ def open_invoice(user, payment_code: str) -> QPayInvoice:
     target = find_target(payment_code.upper())
     if target is None or target.user_id != user.pk:
         raise QPayUnavailable("Захиалга олдсонгүй.")
+    return _open_invoice_for(target)
+
+
+@transaction.atomic
+def open_guest_invoice(guest_token: str) -> QPayInvoice:
+    """Нэвтрэхгүйгээр хийсэн захиалгын нээлттэй нэхэмжлэх."""
+    order = TicketOrder.objects.select_for_update().filter(guest_token=guest_token).first()
+    if order is None:
+        raise QPayUnavailable("Захиалга олдсонгүй.")
+    return _open_invoice_for(order)
+
+
+def _open_invoice_for(target: Target) -> QPayInvoice:
     if not is_payable(target):
         raise QPayUnavailable("Энэ төлбөрийг QPay-ээр төлөх боломжгүй.")
     due = _remaining(target)
@@ -90,12 +103,14 @@ def _create_invoice(target: Target, total: int, surcharge: int) -> QPayInvoice:
     label = "Tasalbar" if fields["kind"] == Payment.Kind.TICKET else "Temtseen"
     try:
         created = qpay.create_invoice(
-            number=number, receiver_code=str(target.user_id), description=f"{label} {target.payment_code}",
+            number=number, receiver_code=str(target.user_id or target.payment_code), description=f"{label} {target.payment_code}",
             amount=total, callback_url=_callback_url(token),
         )
     except qpay.QPayError as e:
         log.error("QPay нэхэмжлэх үүсгэж чадсангүй: code=%s %s", target.payment_code, e)
-        raise QPayUnavailable("QPay түр ажиллахгүй байна. Дансаар шилжүүлэх эсвэл дараа дахин оролдоно уу.") from e
+        # Нэвтрэхгүйгээр захиалсан хүнд дансаар шилжүүлэх сонголт байхгүй.
+        advice = "Дансаар шилжүүлэх эсвэл дараа дахин оролдоно уу." if target.user_id else "Түр хүлээгээд дахин оролдоно уу."
+        raise QPayUnavailable(f"QPay түр ажиллахгүй байна. {advice}") from e
     return QPayInvoice.objects.create(
         ticket_order=fields["ticket_order"], contest_registration=fields["contest_registration"],
         number=number, callback_token=token, amount=total, surcharge=surcharge,

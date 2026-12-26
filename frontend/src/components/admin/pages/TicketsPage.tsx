@@ -63,6 +63,7 @@ type Order = {
   discount_amount: number;
   amount_due: number;
   paid_amount: number;
+  buyer_name: string;
   phone: string;
   email: string;
   user_email: string;
@@ -753,7 +754,7 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
         <input
           className={a.input}
           type="search"
-          placeholder="6 оронтой код, тасалбарын дугаар, утас, имэйл..."
+          placeholder="6 оронтой код, тасалбарын дугаар, нэр, утас, имэйл..."
           value={filters.q}
           onChange={(e) => setFilter("q", e.target.value)}
         />
@@ -808,6 +809,7 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
                     )}
                   </td>
                   <td>
+                    {o.buyer_name && <div>{o.buyer_name}</div>}
                     {o.phone}
                     <br />
                     <span className={a.muted}>{o.email}</span>
@@ -874,7 +876,7 @@ function Orders({ types, version }: { types: TicketType[]; version: number }) {
                             </ul>
                           )}
                           <p className={a.muted} style={{ marginTop: 10, fontSize: "0.82rem" }}>
-                            Хэрэглэгч: {o.user_email || "Бүртгэлгүй"}
+                            Хэрэглэгч: {o.user_email || "Бүртгэлгүй (нэвтрэхгүйгээр захиалсан)"}
                             {o.is_gift && (
                               <>
                                 <br />
