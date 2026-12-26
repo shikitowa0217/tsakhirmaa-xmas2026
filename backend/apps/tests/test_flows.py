@@ -143,10 +143,10 @@ class TicketTests(BaseCase):
         stranger.force_authenticate(self.buyer("x@gmail.com", "99117788"))
         self.assertEqual(stranger.post(f"{API}/tickets/my/{second['payment_code']}/cancel/").status_code, 400)
 
-    def test_order_ttl_is_twelve_hours(self):
+    def test_order_ttl_is_six_hours(self):
         data = self.guest_order(1)
         order = TicketOrder.objects.get(payment_code=data["payment_code"])
-        self.assertAlmostEqual((order.expires_at - order.created_at).total_seconds(), 12 * 3600, delta=5)
+        self.assertAlmostEqual((order.expires_at - order.created_at).total_seconds(), 6 * 3600, delta=5)
 
 
 class ContestTests(BaseCase):
