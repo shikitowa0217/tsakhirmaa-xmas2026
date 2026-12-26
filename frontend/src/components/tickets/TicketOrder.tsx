@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ApiError, errorText, type EventData } from "@/lib/api";
+import { ApiError, errorText, type EventData, type TicketType } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { useLang } from "@/lib/lang";
@@ -49,13 +49,19 @@ export default function TicketOrderPage() {
 
 type Choice = { typeId: number; quantity: number };
 
+/** Хуудас нээгдэхэд худалдаанд байгаа эхний төрөл 1 ширхэгээр сонгогдсон байна. */
+function initialChoice(types: TicketType[]): Choice | null {
+  const first = types.find(canBuy);
+  return first ? { typeId: first.id, quantity: 1 } : null;
+}
+
 function TicketChoice({ data, failed }: { data: EventData | null; failed: boolean }) {
   const { user } = useAuth();
   const { t: tr } = useLang();
   const router = useRouter();
   const { create, save, reload } = useOrders();
-  // Нэг захиалга нэг төрлийн тасалбартай тул өөр төрөл дээр тоо сонгоход өмнөх нь арилна.
-  const [choice, setChoice] = useState<Choice | null>(null);
+  // Нэг захиалга нэг төрлийн тасалбартай тул өөр төрөл дээр тоо сонгоход өмнөх нь арилна. Хараахан сонгоогүй бол null.
+  const [picked, setPicked] = useState<Choice | null>(null);
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [isLeaving, startLeaving] = useTransition();
@@ -68,6 +74,7 @@ function TicketChoice({ data, failed }: { data: EventData | null; failed: boolea
     return <div className={`${s.card} ${s.soon}`}>{tr("Тасалбарын худалдаа тун удахгүй эхэлнэ.", "Ticket sales will start soon.")}</div>;
   }
 
+  const choice = picked ?? initialChoice(types);
   const chosen = types.find((type) => type.id === choice?.typeId && canBuy(type));
   const quantity = chosen && choice ? choice.quantity : 0;
 
@@ -98,7 +105,7 @@ function TicketChoice({ data, failed }: { data: EventData | null; failed: boolea
             key={type.id}
             type={type}
             quantity={type.id === chosen?.id ? quantity : 0}
-            onChange={(next) => setChoice(next > 0 ? { typeId: type.id, quantity: next } : null)}
+            onChange={(next) => setPicked({ typeId: type.id, quantity: next })}
           />
         ))}
       </div>
