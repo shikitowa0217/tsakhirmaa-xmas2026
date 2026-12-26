@@ -124,6 +124,8 @@ REST_FRAMEWORK = {
         # Хүлээн авагч (имэйл/утас) тус бүрийн хязгаар apps/accounts/otp.py-д.
         "otp_request": "20/hour",
         "otp_confirm": "30/hour",
+        # Нэвтрэхгүйгээр захиалах — IP тус бүрээр (тасалбарын үлдэгдлийг хуурамч захиалгаар түгжихээс сэргийлнэ).
+        "guest_order": "30/hour",
     },
     # IP-г зөвхөн REMOTE_ADDR-ээс (RealIpMiddleware X-Real-IP-ээр тавьсан) авна. X-Forwarded-For-т итгэхгүй.
     "NUM_PROXIES": 0,
@@ -242,3 +244,5 @@ SMS_TIMEOUT = env.int("SMS_TIMEOUT", default=10)
 
 # Төлөгдөөгүй захиалга 12 цагийн дараа цуцлагдана.
 UNPAID_ORDER_TTL_HOURS = env.int("UNPAID_ORDER_TTL_HOURS", default=12)
+# Нэвтрэхгүйгээр хийсэн захиалгыг шууд QPay-ээр төлдөг тул богино хугацаанд тасалбар барина.
+GUEST_ORDER_TTL_MINUTES = env.int("GUEST_ORDER_TTL_MINUTES", default=30)

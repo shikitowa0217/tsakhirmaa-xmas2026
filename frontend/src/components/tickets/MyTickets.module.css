@@ -48,6 +48,11 @@
   line-height: 1.6;
 }
 
+.link {
+  color: var(--btn);
+  font-weight: 700;
+}
+
 .codeLine {
   font-size: 1rem;
 }

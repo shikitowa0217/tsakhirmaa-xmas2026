@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from apps.accounts.validators import normalize_phone, validate_phone
 from apps.events.services import bank_info
 from apps.payments.qpay_services import is_payable
 
@@ -68,6 +69,22 @@ class CreateOrderSerializer(serializers.Serializer):
     ticket_type = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1)
     promo_code = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+
+
+class CreateGuestOrderSerializer(CreateOrderSerializer):
+    """Нэвтрэхгүйгээр захиалах: холбоо барих мэдээллээ өөрөө бичнэ. Тасалбар энэ имэйл рүү очно."""
+
+    full_name = serializers.CharField(max_length=150)
+    # +976, зай, зураастай оруулж болно — 8 оронтой болгож хадгална.
+    phone = serializers.CharField(max_length=20)
+    email = serializers.EmailField(max_length=254)
+
+    def validate_phone(self, value):
+        validate_phone(value)
+        return normalize_phone(value)
+
+    def validate_email(self, value):
+        return value.lower()
 
 
 class PromoCheckSerializer(serializers.Serializer):

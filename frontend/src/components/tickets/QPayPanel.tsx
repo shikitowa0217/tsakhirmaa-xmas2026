@@ -2,21 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, errorText, type QPayInvoice, type TicketOrder } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { useLang } from "@/lib/lang";
-import { useRouter } from "next/navigation";
 import { FormError } from "../ui/Field";
 import t from "./QPayPanel.module.css";
 
 /** Манай серверээс захиалгын төлөвийг асуух давтамж (QPay руу хүсэлт явахгүй). */
 const STATUS_POLL_MS = 5_000;
 
-/** QPay QR (компьютерт) ба банкны аппын товчнууд (утсанд). Төлөгдмөгц «Миний тасалбар» руу шилжинэ. */
-export default function QPayPanel({ order, onSettled }: { order: TicketOrder; onSettled: () => void }) {
-  const { authApi } = useAuth();
+/** QPay QR (компьютерт) ба банкны аппын товчнууд (утсанд). Захиалга төлөгдөх, цуцлагдахад onSettled дуудна. */
+export default function QPayPanel({
+  order,
+  openInvoice,
+  loadOrder,
+  onSettled,
+}: {
+  order: TicketOrder;
+  openInvoice: () => Promise<QPayInvoice>;
+  /** Захиалгын одоогийн төлөв. Олдохгүй бол undefined. */
+  loadOrder: () => Promise<TicketOrder | undefined>;
+  onSettled: (order: TicketOrder | undefined) => void;
+}) {
   const { t: tr } = useLang();
-  const router = useRouter();
   const code = order.payment_code;
   const [invoice, setInvoice] = useState<QPayInvoice | null>(null);
   const [error, setError] = useState("");
@@ -24,13 +31,13 @@ export default function QPayPanel({ order, onSettled }: { order: TicketOrder; on
 
   useEffect(() => {
     let active = true;
-    authApi<QPayInvoice>(`/payments/qpay/orders/${code}/`, { method: "POST" })
+    openInvoice()
       .then((created) => active && setInvoice(created))
       .catch((e) => active && setError((e instanceof ApiError && errorText(e.errors.detail)) || "Алдаа гарлаа."));
     return () => {
       active = false;
     };
-    // authApi token шинэчлэгдэхэд солигддог — нэхэмжлэхийг дахин үүсгэхгүй.
+    // openInvoice нэвтрэлтийн token шинэчлэгдэхэд солигддог — нэхэмжлэхийг дахин үүсгэхгүй.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, attempt]);
 
@@ -40,11 +47,8 @@ export default function QPayPanel({ order, onSettled }: { order: TicketOrder; on
     const checkStatus = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const orders = await authApi<TicketOrder[]>("/tickets/my/");
-        const status = orders.find((o) => o.payment_code === code)?.status;
-        if (!active || status === "pending") return;
-        if (status === "paid") router.push("/tickets/my");
-        else onSettled();
+        const current = await loadOrder();
+        if (active && current?.status !== "pending") onSettled(current);
       } catch {
         // Сүлжээ тасарсан — дараагийн удаа дахин оролдоно.
       }
@@ -57,7 +61,7 @@ export default function QPayPanel({ order, onSettled }: { order: TicketOrder; on
       clearInterval(timer);
       document.removeEventListener("visibilitychange", checkStatus);
     };
-  }, [invoice, code, authApi, onSettled, router]);
+  }, [invoice, loadOrder, onSettled]);
 
   const retry = () => {
     setError("");

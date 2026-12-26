@@ -82,6 +82,16 @@ def create_order(*, ticket_type_id, quantity, user, promo_code: str = "") -> Tic
             "Түүнийг төлөх эсвэл цуцалсны дараа шинээр захиална уу.",
             "pending_code": pending.payment_code,
         })
+    return place_order(
+        ticket_type_id=ticket_type_id, quantity=quantity, promo_code=promo_code,
+        expires_at=timezone.now() + timedelta(hours=settings.UNPAID_ORDER_TTL_HOURS),
+        user=user, full_name=user.full_name, phone=user.phone, email=user.email,
+    )
+
+
+@transaction.atomic
+def place_order(*, ticket_type_id, quantity, promo_code: str, expires_at, **buyer) -> TicketOrder:
+    """Үлдэгдэл, промо кодыг түгжиж шалгаад захиалга үүсгэнэ. `buyer` — TicketOrder-ийн захиалагчийн талбарууд."""
     # Нэг төрлийн тасалбарыг зэрэг зарахад хязгаар хэтрэхээс сэргийлж мөрийг түгжинэ.
     ticket_type = ticket_type_on_sale(ticket_type_id, lock=True)
     if not 1 <= quantity <= ticket_type.max_per_order:
@@ -94,16 +104,14 @@ def create_order(*, ticket_type_id, quantity, user, promo_code: str = "") -> Tic
 
     order = TicketOrder.objects.create(
         ticket_type=ticket_type,
-        user=user,
-        phone=user.phone,
-        email=user.email,
         quantity=quantity,
         people_per_ticket=ticket_type.people_per_ticket,
         unit_price=ticket_type.price,
         promo_code=promo,
         discount_amount=discount,
         amount_due=ticket_type.price * quantity - discount,
-        expires_at=timezone.now() + timedelta(hours=settings.UNPAID_ORDER_TTL_HOURS),
+        expires_at=expires_at,
+        **buyer,
     )
     if order.amount_due == 0:
         mark_order_paid(order)
@@ -132,6 +140,7 @@ def create_gift_order(*, ticket_type, quantity, user, note="", issued_by=None) -
     order = TicketOrder.objects.create(
         ticket_type=ticket_type,
         user=user,
+        full_name=user.full_name,
         phone=user.phone,
         email=user.email,
         quantity=quantity,
@@ -195,12 +204,17 @@ def cancel_own_order(user, payment_code: str) -> TicketOrder:
     )
     if order is None:
         raise ValidationError({"detail": "Захиалга олдсонгүй."})
+    cancel_unpaid_order(order)
+    return order
+
+
+def cancel_unpaid_order(order: TicketOrder) -> None:
+    """Захиалагч өөрөө цуцлах: зөвхөн төлбөр хүлээгдэж буй, төлбөр огт ороогүй захиалга. Мөр нь түгжигдсэн байна."""
     if order.status != OrderStatus.PENDING:
         raise ValidationError({"detail": "Зөвхөн төлбөр хүлээгдэж буй захиалгыг цуцална."})
     if order.payments.exists():
         raise ValidationError({"detail": "Төлбөр орсон захиалгыг цуцлах боломжгүй. Зохион байгуулагчтай холбогдоно уу."})
     cancel_order(order)
-    return order
 
 
 def cancel_order(order: TicketOrder) -> None:
@@ -226,8 +240,8 @@ def reactivate_order(order: TicketOrder) -> None:
         order.save(update_fields=["status"])
         Ticket.objects.filter(order=order, status=Ticket.Status.CANCELLED).update(status=Ticket.Status.ACTIVE)
         return
-    # «Нэг хэрэглэгчид нэг л төлөгдөөгүй захиалга» (create_order) зарчмыг хадгална.
-    if TicketOrder.objects.filter(user_id=order.user_id, status=OrderStatus.PENDING).exclude(pk=order.pk).exists():
+    # «Нэг хэрэглэгчид нэг л төлөгдөөгүй захиалга» (create_order) зарчмыг хадгална. Бүртгэлгүй захиалгад хамаарахгүй.
+    if order.user_id and TicketOrder.objects.filter(user_id=order.user_id, status=OrderStatus.PENDING).exclude(pk=order.pk).exists():
         raise ValidationError("Энэ хэрэглэгчид өөр төлөгдөөгүй захиалга байна. Түүнийг эхлээд цуцлах эсвэл төлүүлнэ үү.")
     if order.promo_code_id:
         # Цуцлагдсан захиалга ашиглалтад тоологддоггүй — сэргээхэд кодын хязгаар хэтрэхгүй эсэхийг шалгана.

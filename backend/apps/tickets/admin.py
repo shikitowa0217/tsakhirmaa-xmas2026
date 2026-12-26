@@ -43,9 +43,9 @@ class TicketInline(admin.StackedInline):
 
 @admin.register(TicketOrder)
 class TicketOrderAdmin(admin.ModelAdmin):
-    list_display = ["payment_code", "ticket_type", "quantity", "amount_due", "phone", "email", "user", "status", "created_at"]
+    list_display = ["payment_code", "ticket_type", "quantity", "amount_due", "full_name", "phone", "email", "user", "status", "created_at"]
     list_filter = ["status", "ticket_type"]
-    search_fields = ["payment_code", "ticket__number", "phone", "email"]
+    search_fields = ["payment_code", "ticket__number", "full_name", "phone", "email"]
     readonly_fields = [
         "payment_code", "unit_price", "promo_code", "discount_amount", "amount_due", "status", "created_at", "paid_at",
     ]

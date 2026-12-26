@@ -14,7 +14,7 @@ export default function PrivacyPage() {
     <LegalPage
       eyebrow={<T mn="Нууцлал" en="Privacy" />}
       title={<T mn="Нууцлалын бодлого" en="Privacy policy" />}
-      updated="2026.11.30"
+      updated="2026.12.26"
     >
       <T
         mn={
@@ -27,7 +27,10 @@ export default function PrivacyPage() {
             <h2>1. Цуглуулах мэдээлэл</h2>
             <ul>
               <li>Бүртгэл: нэр, имэйл хаяг, утасны дугаар, нууц үг (нууц үгийг зөвхөн нууцлагдсан хэлбэрээр хадгална).</li>
-              <li>Тасалбар: захиалгын мэдээлэл, тасалбар хүлээн авах имэйл, төлбөрийн код болон дүн.</li>
+              <li>
+                Тасалбар: захиалгын мэдээлэл, төлбөрийн код болон дүн, захиалагчийн имэйл, утас, нэр (бүртгэлгүй захиалсан
+                хүнийхийг мөн адил).
+              </li>
               <li>
                 Тэмцээний бүртгэл: багийн нэр, ахлагчийн имэйл, утас, гишүүдийн нэр, дүр, фандом, үзүүлбэрийн ая болон
                 зохиолын файл.
@@ -61,7 +64,8 @@ export default function PrivacyPage() {
             <h2>5. Хамгаалалт</h2>
             <p>
               Сайт зөвхөн HTTPS-ээр ажиллана. Нэвтрэх эрхийн токеныг таны хөтчийн дотоод санд (localStorage) хадгална —
-              дундын компьютер ашигласан бол «Гарах» товчоор гарна уу. Тэмцээний файлуудыг зөвхөн эрх бүхий хүмүүс татаж авна.
+              дундын компьютер ашигласан бол «Гарах» товчоор гарна уу. Бүртгэлгүй захиалсан бол тасалбараа дахин харах
+              токен мөн тэнд хадгалагдах тул дундын компьютер дээр хөтчийн өгөгдлөө цэвэрлээрэй. Тэмцээний файлуудыг зөвхөн эрх бүхий хүмүүс татаж авна.
             </p>
 
             <h2>6. Таны эрх</h2>
@@ -90,7 +94,10 @@ export default function PrivacyPage() {
             <h2>1. Information we collect</h2>
             <ul>
               <li>Account: name, email address, phone number and password (passwords are stored only in hashed form).</li>
-              <li>Tickets: order details, the email address that receives the ticket, the payment code and the amount.</li>
+              <li>
+                Tickets: order details, the payment code and amount, and the buyer&apos;s email address, phone number and name
+                (including when you order without an account).
+              </li>
               <li>
                 Contest registration: team name, the team leader&apos;s email and phone number, members&apos; names,
                 characters and fandoms, and the performance music and script files.
@@ -124,7 +131,8 @@ export default function PrivacyPage() {
             <h2>5. Security</h2>
             <p>
               The site works only over HTTPS. Login tokens are stored in your browser&apos;s local storage (localStorage). If
-              you use a shared computer, please sign out with the “Log out” button. Contest files can be downloaded only by
+              you use a shared computer, please sign out with the “Log out” button. If you order without an account, a token that
+              lets you view your ticket again is stored there too, so clear your browser data on a shared computer. Contest files can be downloaded only by
               authorized people.
             </p>
 

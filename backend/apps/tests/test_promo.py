@@ -134,13 +134,17 @@ class PromoOrderTests(PromoBase):
         self.assertFalse(TicketOrder.objects.exists())
         r = client.post(f"{API}/tickets/promo/check/", {"code": "x", "ticket_type": self.ticket_type.id}, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(APIClient().post(f"{API}/tickets/promo/check/", {"code": "x", "ticket_type": 1}).status_code, 401)
+
+    def guess_codes(self, client):
+        body = {"code": "GUESS", "ticket_type": self.ticket_type.id}
+        return {client.post(f"{API}/tickets/promo/check/", body, format="json").status_code for _ in range(31)}
+
+    def test_guests_guessing_codes_are_throttled(self):
+        self.assertIn(429, self.guess_codes(APIClient()))
 
     def test_guessing_codes_is_throttled(self):
         client = self.buyer_client()
-        body = {"code": "GUESS", "ticket_type": self.ticket_type.id}
-        statuses = {client.post(f"{API}/tickets/promo/check/", body, format="json").status_code for _ in range(31)}
-        self.assertIn(429, statuses)
+        self.assertIn(429, self.guess_codes(client))
         # Кодгүй захиалга throttle-д тоологдохгүй.
         self.assertEqual(self.order(client=client, code="").status_code, 201)
 

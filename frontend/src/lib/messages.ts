@@ -21,6 +21,8 @@ const EXACT: Record<string, string> = {
   // QPay
   "Энэ төлбөрийг QPay-ээр төлөх боломжгүй.": "This payment can't be paid with QPay.",
   "QPay түр ажиллахгүй байна. Дансаар шилжүүлэх эсвэл дараа дахин оролдоно уу.": "QPay is temporarily unavailable. Please pay by bank transfer or try again later.",
+  "QPay түр ажиллахгүй байна. Түр хүлээгээд дахин оролдоно уу.": "QPay is temporarily unavailable. Please wait a moment and try again.",
+  "QPay-ээр төлөх боломжгүй байна. Нэвтэрч, дансаар шилжүүлж захиална уу.": "QPay is not available. Please log in and pay by bank transfer.",
   // Ерөнхий
   "Алдаа гарлаа.": "Something went wrong.",
   "Алдаа гарлаа. Дахин оролдоно уу.": "Something went wrong. Please try again.",

@@ -66,6 +66,13 @@ export default function MyTickets() {
           <button type="button" className="btn btn-primary" onClick={() => openAuth("login")}>
             {tr("Нэвтрэх", "Log in")}
           </button>
+          <p className={t.muted}>
+            {tr("Нэвтрэхгүйгээр захиалсан тасалбар тань имэйлээр очсон. Захиалсан төхөөрөмж дээрээ бол", "If you ordered without logging in, your ticket was sent by email. On the device you ordered from, you can also see it on the")}{" "}
+            <Link href="/tickets" className={t.link}>
+              {tr("«Тасалбар захиалах»", "“Order tickets”")}
+            </Link>{" "}
+            {tr("хуудаснаас мөн харна.", "page.")}
+          </p>
         </div>
       )}
       {user && orders === null && <div className={`${s.card} ${s.soon}`}>{tr("Ачаалж байна...", "Loading...")}</div>}
