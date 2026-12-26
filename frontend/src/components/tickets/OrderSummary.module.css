@@ -4,6 +4,33 @@
   gap: 20px;
 }
 
+/* Компьютер дээр промо код тасалбар, үнийн дүн хоёрын дунд байрлана. */
+.receipt {
+  display: contents;
+}
+
+.promo {
+  order: 1;
+}
+
+.prices {
+  order: 2;
+}
+
+.actions {
+  order: 3;
+}
+
+.countdown {
+  order: 4;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
 .item {
   display: flex;
   align-items: center;
@@ -94,4 +121,63 @@
   font-size: 1.2rem;
   font-weight: 800;
   color: var(--text);
+}
+
+/* Утсан дээр: дээр нь төлөх дүн, доор нь тасалбар, хөнгөлөлт, шимтгэл бүхий нэг карт. */
+@media (max-width: 600px) {
+  .summary,
+  .prices {
+    display: contents;
+  }
+
+  .receipt {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px 18px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--glass-border);
+    background: var(--glass);
+    backdrop-filter: blur(10px);
+  }
+
+  .prices .total {
+    order: -1;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin: 0 0 6px;
+    padding: 0 0 16px;
+    border-top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .total dt {
+    font-size: 0.95rem;
+    color: var(--text-dim);
+  }
+
+  .total dd {
+    font-size: 1.9rem;
+  }
+
+  .item {
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .itemPrice strong {
+    font-size: 1rem;
+    color: var(--text);
+  }
+
+  .prices > div {
+    font-size: 0.9rem;
+  }
+
+  .prices .subtotal {
+    display: none;
+  }
 }

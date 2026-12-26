@@ -127,3 +127,25 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
+
+/* Утсан дээр зөвхөн нэр, үнэ, тоо — тайлбаргүй. */
+@media (max-width: 600px) {
+  .card {
+    gap: 8px;
+    padding: 18px;
+  }
+
+  .head h2 {
+    font-size: 1.1rem;
+  }
+
+  .desc,
+  .meta {
+    display: none;
+  }
+
+  .foot {
+    align-items: center;
+    padding-top: 0;
+  }
+}

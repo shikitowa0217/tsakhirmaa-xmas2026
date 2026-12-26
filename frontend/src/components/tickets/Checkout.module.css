@@ -69,6 +69,7 @@
 .buttons :global(.btn) {
   min-height: 52px;
   padding-inline: 12px;
+  text-align: center;
 }
 
 .buttons :global(.btn):disabled {
@@ -79,5 +80,26 @@
 @media (max-width: 900px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+ * Утсан дээр хоёр карт задарч нэг багана болно: төлөх дүн → промо код → төлбөрийн хэрэгсэл, холбоо барих → товчнууд → хугацаа.
+ * Товчнууд, хугацааны дараалал: OrderSummary.module.css (3, 4).
+ */
+@media (max-width: 600px) {
+  .columns {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 24px;
+  }
+
+  .main {
+    display: contents;
+  }
+
+  .main > * {
+    order: 2;
   }
 }
