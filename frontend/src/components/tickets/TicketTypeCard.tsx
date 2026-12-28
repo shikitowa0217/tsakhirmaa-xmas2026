@@ -41,6 +41,11 @@ export default function TicketTypeCard({
         <span className={t.price}>
           {isDiscounted && <s>{money(type.original_price)}</s>}
           <strong>{money(type.price)}</strong>
+          {available && type.discount_end && (
+            <span className={t.until}>
+              {tr(`Хямдрал ${dateTime(type.discount_end)} хүртэл`, `Discount until ${dateTime(type.discount_end)}`)}
+            </span>
+          )}
         </span>
         {available ? (
           <QuantityStepper label={name} value={quantity} max={type.max_per_order} onChange={onChange} />

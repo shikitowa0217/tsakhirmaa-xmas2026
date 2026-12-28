@@ -8,7 +8,17 @@ from apps.payments.qpay_services import is_payable, surcharge_for
 from .models import PaymentMethod, Ticket, TicketOrder, TicketType
 
 
+def price_before_discount(ticket_type: TicketType, price: int) -> int | None:
+    """`price`-ийн дээр дундуур нь зурж харуулах үнэ. None — хямдралгүй."""
+    return ticket_type.full_price if ticket_type.full_price > price else None
+
+
 class TicketTypeSerializer(serializers.ModelSerializer):
+    # Одоо төлөх үнэ: хугацаатай хямдрал үйлчилж байвал хямдарсан нь.
+    price = serializers.IntegerField(source="current_price", read_only=True)
+    original_price = serializers.SerializerMethodField()
+    # Зөвхөн одоо үйлчилж байгаа хямдрал. Ирээдүйн хямдралыг олон нийтэд урьдчилж ил гаргахгүй.
+    discount_end = serializers.SerializerMethodField()
     # Үлдсэн тоог харуулахгүй — зөвхөн дууссан эсэх.
     sold_out = serializers.SerializerMethodField()
     is_on_sale = serializers.BooleanField(read_only=True)
@@ -16,9 +26,15 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketType
         fields = [
-            "id", "name", "name_en", "description", "description_en", "price", "original_price", "people_per_ticket",
-            "sales_end", "max_per_order", "sold_out", "is_on_sale", "allows_promo",
+            "id", "name", "name_en", "description", "description_en", "price", "original_price", "discount_end",
+            "people_per_ticket", "sales_end", "max_per_order", "sold_out", "is_on_sale", "allows_promo",
         ]
+
+    def get_original_price(self, obj) -> int | None:
+        return price_before_discount(obj, obj.current_price)
+
+    def get_discount_end(self, obj) -> str | None:
+        return serializers.DateTimeField().to_representation(obj.discount_end) if obj.discount_status == "active" else None
 
     def get_sold_out(self, obj):
         return obj.remaining <= 0
@@ -42,7 +58,7 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     can_cancel = serializers.SerializerMethodField()
     promo_code = serializers.CharField(source="promo_code.code", read_only=True, default="")
     allows_promo = serializers.BooleanField(source="ticket_type.allows_promo", read_only=True)
-    original_price = serializers.IntegerField(source="ticket_type.original_price", read_only=True)
+    original_price = serializers.SerializerMethodField()
     expires_in = serializers.SerializerMethodField()
 
     class Meta:
@@ -54,6 +70,10 @@ class TicketOrderSerializer(serializers.ModelSerializer):
             "status", "status_label", "expires_at", "expires_in", "expired", "paid_at", "created_at", "payment", "ticket", "is_gift",
             "can_cancel",
         ]
+
+    def get_original_price(self, obj) -> int | None:
+        # Захиалсны дараа хямдрал дууссан ч захиалга хямдарсан үнээрээ үлдэнэ.
+        return price_before_discount(obj.ticket_type, obj.unit_price)
 
     def get_can_cancel(self, obj):
         """Хэрэглэгч өөрөө цуцалж болох эсэх: төлбөр хүлээгдэж буй, төлбөр огт ороогүй."""

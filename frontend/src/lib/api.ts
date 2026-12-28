@@ -165,9 +165,12 @@ export type TicketType = {
   name_en: string;
   description: string;
   description_en: string;
+  /** Одоо төлөх үнэ — хугацаатай хямдрал үйлчилж байвал хямдарсан нь */
   price: number;
   /** Хямдрахаас өмнөх үнэ (дундуур нь зурж харуулна). null — хямдралгүй */
   original_price: number | null;
+  /** Одоо үйлчилж байгаа хугацаатай хямдрал дуусах мөч. null — хугацаатай хямдрал алга */
+  discount_end: string | null;
   /** Нэг тасалбарт тооцох хүний тоо (ж: гэр бүлийн тасалбар = 4) */
   people_per_ticket: number;
   sales_end: string;
@@ -212,7 +215,7 @@ export type TicketOrder = {
   /** Нэвтрэх хүний тоо (ширхэг × нэг тасалбарт тооцох хүн) */
   people: number;
   unit_price: number;
-  /** Тасалбарын төрлийн хямдрахаас өмнөх нэгж үнэ. null — хямдралгүй */
+  /** Хямдрахаас өмнөх нэгж үнэ. null — хямдралгүй */
   original_price: number | null;
   /** false бол энэ тасалбарт промо код хэрэглэх боломжгүй */
   allows_promo: boolean;

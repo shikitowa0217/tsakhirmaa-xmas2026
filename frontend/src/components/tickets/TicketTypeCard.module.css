@@ -83,6 +83,12 @@
   color: var(--btn);
 }
 
+.until {
+  margin-top: 4px;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+
 .soldOut {
   font-weight: 700;
 }
@@ -128,7 +134,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Утсан дээр зөвхөн нэр, үнэ, тоо — тайлбаргүй. */
+/* Утсан дээр зөвхөн нэр, үнэ (хямдрал дуусах хугацаатай), тоо — тайлбаргүй. */
 @media (max-width: 600px) {
   .card {
     gap: 8px;

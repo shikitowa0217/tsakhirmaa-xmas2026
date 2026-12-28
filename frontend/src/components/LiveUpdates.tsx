@@ -5,13 +5,13 @@ import { useEffect, useRef } from "react";
 import { API_URL } from "@/lib/event";
 import { refreshEvent } from "@/lib/useEvent";
 
-/** Нээлттэй таб хэр давтамжтай шалгах. Endpoint нь throttle-гүй, нэг мөр уншдаг. */
+/** Нээлттэй таб хэр давтамжтай шалгах. Endpoint нь throttle-гүй, хоёр жижиг query хийдэг. */
 const POLL_MS = 20_000;
 
 /**
  * Админы өөрчлөлтийг нээлттэй хуудсанд шууд харуулна (backend apps/events/live.py).
  *
- * /api/event/version/-ийг таб харагдаж байх үед асууж, хувилбар өөрчлөгдвөл:
+ * /api/event/version/-ийг таб харагдаж байх үед асууж, хувилбар өөрчлөгдвөл (хугацаатай хямдрал эхлэх, дуусахад ч):
  *  - client хэсгүүд (хөтөлбөр, FAQ, тасалбар, удирдамж) — refreshEvent()
  *  - server хэсгүүд (hero, header, footer, байршил) — router.refresh()
  * router.refresh() зөвхөн одоогийн замын client cache-ийг цэвэрлэдэг тул өөрчлөлтийн өмнө

@@ -108,12 +108,14 @@ def place_order(*, ticket_type_id, quantity, **buyer) -> TicketOrder:
     if quantity > ticket_type.remaining:
         # Үлдсэн тоог олон нийтэд ил гаргахгүй.
         raise ValidationError({"quantity": "Хүссэн тоогоор тасалбар үлдээгүй байна. Тоогоо багасгаж үзнэ үү."})
+    # Нэг удаа уншина: хямдрал эхлэх/дуусах мөчид нэгж үнэ, төлөх дүн зөрөхгүй.
+    unit_price = ticket_type.current_price
     return TicketOrder.objects.create(
         ticket_type=ticket_type,
         quantity=quantity,
         people_per_ticket=ticket_type.people_per_ticket,
-        unit_price=ticket_type.price,
-        amount_due=ticket_type.price * quantity,
+        unit_price=unit_price,
+        amount_due=unit_price * quantity,
         expires_at=new_order_deadline(),
         **buyer,
     )

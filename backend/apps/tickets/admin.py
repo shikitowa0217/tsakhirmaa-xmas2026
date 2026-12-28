@@ -10,7 +10,7 @@ from .services import cancel_order, reactivate_order
 
 @admin.register(TicketType)
 class TicketTypeAdmin(admin.ModelAdmin):
-    list_display = ["name", "price", "sales_limit", "sold", "remaining", "sales_end", "allows_promo", "is_active"]
+    list_display = ["name", "price", "discount_price", "discount_start", "discount_end", "sales_limit", "sold", "remaining", "sales_end", "allows_promo", "is_active"]
     list_filter = ["event", "is_active", "allows_promo"]
     list_editable = ["allows_promo", "is_active"]
 
