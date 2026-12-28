@@ -17,6 +17,11 @@ type TicketType = {
   price: number;
   /** Хямдрахаас өмнөх үнэ. null — хямдралгүй */
   original_price: number | null;
+  /** Хугацаатай хямдрал — гурвуулаа null бол тохируулаагүй */
+  discount_price: number | null;
+  discount_start: string | null;
+  discount_end: string | null;
+  discount_status: "scheduled" | "active" | "ended" | null;
   /** Нэг тасалбарт тооцох хүний тоо */
   people_per_ticket: number;
   sales_limit: number;
@@ -165,6 +170,7 @@ export default function TicketsAdminPage() {
                         <s>{money(t.original_price)}</s>
                       </div>
                     )}
+                    <Discount type={t} />
                   </td>
                   <td className={a.num}>
                     {t.paid}
@@ -199,6 +205,24 @@ export default function TicketsAdminPage() {
 
       <Orders types={types.data ?? []} version={ordersVersion} />
     </>
+  );
+}
+
+const DISCOUNT_STATUS = { scheduled: "Эхлээгүй", active: "Идэвхтэй", ended: "Дууссан" };
+
+function Discount({ type }: { type: TicketType }) {
+  if (!type.discount_status) return null;
+  // Багана өргөсөж «Засах» товчийг дэлгэцээс гаргахгүйн тулд оныг хасаж, мөр мөрөөр бичнэ.
+  const [start, end] = [type.discount_start, type.discount_end].map((at) => dateTime(at).slice(5));
+  return (
+    <div className={type.discount_status === "active" ? undefined : a.muted}>
+      🏷 {money(type.discount_price)}
+      <div>{DISCOUNT_STATUS[type.discount_status]}</div>
+      <div className={a.muted}>
+        {start} –<br />
+        {end}
+      </div>
+    </div>
   );
 }
 
@@ -450,6 +474,9 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
     description_en: initial?.description_en ?? "",
     price: String(initial?.price ?? ""),
     original_price: String(initial?.original_price ?? ""),
+    discount_price: String(initial?.discount_price ?? ""),
+    discount_start: toLocalInput(initial?.discount_start),
+    discount_end: toLocalInput(initial?.discount_end),
     sales_limit: String(initial?.sales_limit ?? ""),
     sales_end: toLocalInput(initial?.sales_end) || "2027-01-17T12:00",
     max_per_order: String(initial?.max_per_order ?? 10),
@@ -458,6 +485,7 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
     is_active: initial?.is_active ?? true,
   });
   const [error, setError] = useState("");
+  const hasDiscount = form.discount_price.trim() !== "";
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
@@ -468,6 +496,9 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
       ...form,
       price: Number(form.price),
       original_price: form.original_price.trim() === "" ? null : Number(form.original_price),
+      discount_price: hasDiscount ? Number(form.discount_price) : null,
+      discount_start: hasDiscount ? fromLocalInput(form.discount_start) : null,
+      discount_end: hasDiscount ? fromLocalInput(form.discount_end) : null,
       sales_limit: Number(form.sales_limit),
       max_per_order: Number(form.max_per_order),
       people_per_ticket: Number(form.people_per_ticket),
@@ -535,6 +566,45 @@ function TypeForm({ initial, onDone, onCancel }: { initial: TicketType | null; o
           Нэг захиалгад дээд тал нь
           <input className={a.input} type="number" min={1} value={form.max_per_order} onChange={set("max_per_order")} />
         </label>
+        <div className={`${a.form} ${a.wide}`}>
+          <label>
+            Хугацаатай хямдралын үнэ (₮)
+            <input
+              className={a.input}
+              type="number"
+              min={1}
+              value={form.discount_price}
+              onChange={set("discount_price")}
+              placeholder="Хямдралгүй"
+            />
+            <span className={a.hint}>
+              Заасан хугацаанд энэ үнээр зарж, дуусмагц «Үнэ» рүү өөрөө буцна. Промо код зөвшөөрсөн бол энэ үнээс нэмж хасна.
+            </span>
+          </label>
+          <label>
+            Хямдрал эхлэх
+            <input
+              className={a.input}
+              type="datetime-local"
+              value={form.discount_start}
+              onChange={set("discount_start")}
+              disabled={!hasDiscount}
+              required
+            />
+          </label>
+          <label>
+            Хямдрал дуусах
+            <input
+              className={a.input}
+              type="datetime-local"
+              value={form.discount_end}
+              min={form.discount_start}
+              onChange={set("discount_end")}
+              disabled={!hasDiscount}
+              required
+            />
+          </label>
+        </div>
         <label className={a.check}>
           <input type="checkbox" checked={form.allows_promo} onChange={(e) => setForm({ ...form, allows_promo: e.target.checked })} />
           Промо код хэрэглэж болно

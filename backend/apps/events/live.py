@@ -5,6 +5,7 @@ Event, хөтөлбөр, FAQ, тасалбарын төрөл, тэмцээн х
      frontend-ийн /xmas2026/internal/revalidate руу Docker сүлжээгээр POST.
   2) Дараа нь «агуулгын хувилбар»-ыг шинэчилнэ. Нээлттэй байгаа хуудсууд /api/event/version/-ийг
      асууж, өөрчлөгдсөнийг мэдмэгц өгөгдлөө дахин татна (components/LiveUpdates.tsx).
+Хугацаатай хямдрал эхлэх, дуусахад ч хувилбар өөрчлөгдөнө (page_version).
 
 Дараалал чухал: хувилбарыг cache цэвэрлэсний ДАРАА шинэчилнэ. Эс тэгвэл browser шинэ хувилбарыг
 хараад дахин татахад Next хуучин cache-ээ буцааж, дараагийн өөрчлөлт хүртэл хуучин хэвээр үлдэнэ.
@@ -18,6 +19,8 @@ import urllib.request
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connections, transaction
+from django.db.models import Max, Q
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +34,26 @@ def content_version() -> int:
         cache.add(VERSION_KEY, int(time.time() * 1000), timeout=None)
         v = cache.get(VERSION_KEY, 0)
     return v
+
+
+def last_discount_change() -> int:
+    """Хугацаатай хямдрал хамгийн сүүлд эхэлсэн/дууссан мөч (ms). Байхгүй бол 0."""
+    from apps.tickets.models import TicketType
+
+    now = timezone.now()
+    passed = TicketType.objects.aggregate(
+        start=Max("discount_start", filter=Q(discount_start__lte=now)),
+        end=Max("discount_end", filter=Q(discount_end__lte=now)),
+    )
+    return max((int(at.timestamp() * 1000) for at in passed.values() if at), default=0)
+
+
+def page_version() -> int:
+    """Нээлттэй хуудсуудын харьцуулах хувилбар: админы засвар эсвэл хямдралын эхлэл/төгсгөлийн сүүлийнх нь.
+
+    Хямдрал эхлэх, дуусахад хэн ч юу ч хадгалдаггүй тул цагаар нь тооцож, үнийг дахин татуулна.
+    """
+    return max(content_version(), last_discount_change())
 
 
 def _bump_version():

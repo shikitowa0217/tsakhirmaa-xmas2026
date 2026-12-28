@@ -216,21 +216,40 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     gift = serializers.IntegerField(read_only=True)
     paid_people = serializers.IntegerField(read_only=True)
     used_people = serializers.IntegerField(read_only=True)
+    discount_status = serializers.CharField(read_only=True)
 
     class Meta:
         model = TicketType
         fields = [
-            "id", "name", "name_en", "description", "description_en", "price", "original_price", "people_per_ticket",
-            "sales_limit", "sales_end", "max_per_order",
+            "id", "name", "name_en", "description", "description_en", "price", "original_price",
+            "discount_price", "discount_start", "discount_end", "discount_status",
+            "people_per_ticket", "sales_limit", "sales_end", "max_per_order",
             "allows_promo", "is_active", "reserved", "paid", "used", "gift", "paid_people", "used_people",
         ]
 
     def validate(self, attrs):
-        price = attrs.get("price", getattr(self.instance, "price", 0))
-        original_price = attrs.get("original_price", getattr(self.instance, "original_price", None))
+        def value(name):
+            return attrs.get(name, getattr(self.instance, name, None))
+
+        price, original_price = value("price") or 0, value("original_price")
         if original_price is not None and original_price <= price:
             raise serializers.ValidationError({"original_price": "Одоогийн үнээс их байх ёстой. Хямдралгүй бол хоосон үлдээнэ үү."})
+        self._validate_discount(price, value("discount_price"), value("discount_start"), value("discount_end"))
         return attrs
+
+    @staticmethod
+    def _validate_discount(price, discount_price, start, end):
+        """Хугацаатай хямдрал: гурван талбар бүгд бөглөгдсөн эсвэл бүгд хоосон."""
+        if discount_price is None and start is None and end is None:
+            return
+        if discount_price is None:
+            raise serializers.ValidationError({"discount_price": "Хямдралын үнийг оруулна уу."})
+        if discount_price >= price:
+            raise serializers.ValidationError({"discount_price": "Хямдралын үнэ ердийн үнээс бага байх ёстой."})
+        if start is None or end is None:
+            raise serializers.ValidationError({"discount_start": "Хямдрал эхлэх, дуусах хугацааг хоёуланг нь оруулна уу."})
+        if end <= start:
+            raise serializers.ValidationError({"discount_end": "Дуусах хугацаа эхлэхээс хойш байх ёстой."})
 
 
 class PromoCodeSerializer(serializers.ModelSerializer):

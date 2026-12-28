@@ -24,6 +24,13 @@ class TicketType(models.Model):
     price = models.PositiveIntegerField("Үнэ (₮)")
     # Зөвхөн харуулахад: сайтад дундуур нь зурж, хөнгөлөлтийн хувийг бодож харуулна. Төлөх дүнд нөлөөлөхгүй.
     original_price = models.PositiveIntegerField("Хямдрахаас өмнөх үнэ (₮)", null=True, blank=True)
+    # Хугацаатай хямдрал: [discount_start, discount_end) хооронд price-ийн оронд discount_price-аар зарна.
+    # Гурвуулаа хоосон бол хямдралгүй. Захиалга үүсэх үеийн үнэ хадгалагдах тул хямдрал дуусахад захиалсан дүн өөрчлөгдөхгүй.
+    discount_price = models.PositiveIntegerField(
+        "Хугацаатай хямдралын үнэ (₮)", null=True, blank=True, validators=[MinValueValidator(1)]
+    )
+    discount_start = models.DateTimeField("Хямдрал эхлэх", null=True, blank=True)
+    discount_end = models.DateTimeField("Хямдрал дуусах", null=True, blank=True)
     sales_limit = models.PositiveIntegerField("Борлуулах хязгаар (ширхэг)")
     sales_end = models.DateTimeField("Борлуулах сүүлийн өдөр")
     max_per_order = models.PositiveSmallIntegerField("Нэг захиалгад дээд тал нь", default=10)
@@ -39,6 +46,23 @@ class TicketType(models.Model):
         ordering = ["price", "id"]
         verbose_name = "Тасалбарын төрөл"
         verbose_name_plural = "Тасалбарын төрлүүд"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(discount_price=None, discount_start=None, discount_end=None)
+                # NULL-тэй харьцуулалт CHECK-ийг өнгөрөөдөг тул гурвууланг нь isnull-ээр тодорхой шалгана.
+                | models.Q(
+                    discount_price__isnull=False, discount_start__isnull=False, discount_end__isnull=False,
+                    discount_end__gt=models.F("discount_start"),
+                ),
+                name="ticket_type_discount_period",
+                violation_error_message="Хямдралын үнэ, эхлэх, дуусах хугацааг бүгдийг оруулна. Дуусах нь эхлэхээс хойш байна.",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(discount_price=None) | models.Q(discount_price__lt=models.F("price")),
+                name="ticket_type_discount_below_price",
+                violation_error_message="Хямдралын үнэ ердийн үнээс бага байх ёстой.",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.name} — {self.price:,}₮"
@@ -55,6 +79,26 @@ class TicketType(models.Model):
     @property
     def is_on_sale(self) -> bool:
         return self.is_active and timezone.now() <= self.sales_end
+
+    @property
+    def discount_status(self) -> str | None:
+        """Хугацаатай хямдрал: scheduled — эхлээгүй, active — одоо үйлчилж байгаа, ended — дууссан, None — тохируулаагүй."""
+        if self.discount_price is None:
+            return None
+        now = timezone.now()
+        if now < self.discount_start:
+            return "scheduled"
+        return "active" if now < self.discount_end else "ended"
+
+    @property
+    def current_price(self) -> int:
+        """Яг одоо захиалахад төлөх нэгж үнэ."""
+        return self.discount_price if self.discount_status == "active" else self.price
+
+    @property
+    def full_price(self) -> int:
+        """Ямар ч хямдралгүй үнэ. Төлөх үнээс их бол сайтад дундуур нь зурж харуулна."""
+        return self.original_price or self.price
 
 
 class OrderStatus(models.TextChoices):
