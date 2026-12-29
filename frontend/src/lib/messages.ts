@@ -87,6 +87,8 @@ const EXACT: Record<string, string> = {
   "Цуцлагдсан бүртгэл байна.": "This registration has been cancelled.",
   "Материал байршуулах хугацаа дууссан.": "The deadline for uploading materials has passed.",
   "Илгээх файлаа сонгоно уу.": "Please choose a file to submit.",
+  "Файл илгээхэд хэт удсан тул хүлээж авсангүй. Илүү хурдан интернэтээр дахин оролдоно уу.":
+    "The upload took too long and was not accepted. Please try again on a faster connection.",
   "Энэ тэмцээнд ийм файл авахгүй.": "This contest does not accept this file.",
   "Файл байхгүй.": "File not found.",
   "Холбоос буруу эсвэл хүчингүй байна.": "This link is incorrect or no longer valid.",

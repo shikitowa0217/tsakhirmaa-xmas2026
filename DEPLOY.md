@@ -184,7 +184,7 @@ cd /opt/xmas2026
 ```
 Migration болон static файл backend асахдаа автоматаар хийгдэнэ.
 
-`/optcg` анх гаргахад `behind-proxy` горимд host nginx-ийн тохиргоог дахин хуулна:
+`deploy/nginx/host/` өөрчлөгдсөн бол (`deploy.sh` анхааруулна) `behind-proxy` горимд host nginx-ийн тохиргоог дахин хуулна:
 ```bash
 sudo cp deploy/nginx/host/xmas2026-locations.conf /etc/nginx/snippets/
 sudo nginx -t && sudo systemctl reload nginx
@@ -250,7 +250,7 @@ UptimeRobot, Better Stack (үнэгүй) зэрэгт энэ URL-ийг 1-5 ми
 |---|---|
 | Сертификат авч чадахгүй | DNS серверийн IP руу заасан эсэх, 80 порт нээлттэй эсэх, `$C logs certbot` |
 | 502 Bad Gateway | `$C ps` — backend/frontend асаагүй байж магадгүй; `$C logs backend` |
-| Файл байршуулахад 413 | nginx `client_max_body_size` (200m) |
+| Файл байршуулахад 413 | nginx `client_max_body_size` (510m). `behind-proxy` горимд host nginx-ийн `/etc/nginx/snippets/xmas2026-locations.conf`-ийг ч шинэчилсэн эсэх (§6) |
 | Имэйл / OTP явахгүй | `/api/health/`, `$C logs scheduler` (worker асаалттай эсэх), `send_test_email`, App password |
 | Тасалбарын QR хүчингүй | `TICKET_QR_KEY` солигдсон эсэх |
 | DB-д холбогдохгүй (`connection refused` / `timeout`) | `listen_addresses`, `pg_hba.conf`-ийн `172.16.0.0/12` мөр, `ufw` 5432 дүрэм; `POSTGRES_PASSWORD` таарч байгаа эсэх |

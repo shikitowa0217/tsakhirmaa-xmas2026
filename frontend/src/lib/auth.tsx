@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { api, ApiError, request } from "./api";
+import { api, ApiError, request, upload, type UploadProgress } from "./api";
 import { useLang } from "./lang";
 
 export type User = {
@@ -46,6 +46,8 @@ type AuthContextValue = {
   logout: () => void;
   authApi: <T>(path: string, init?: RequestInit) => Promise<T>;
   authFetch: (path: string, init?: RequestInit) => Promise<Response>;
+  /** Том файл явцтай илгээх. */
+  authUpload: <T>(path: string, body: FormData, onProgress: (p: UploadProgress) => void) => Promise<T>;
 };
 
 const STORAGE_KEY = "xmas2026.auth";
@@ -84,6 +86,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(u);
   }, []);
 
+  const refreshAccess = useCallback(async (current: Tokens): Promise<string> => {
+    const { access } = await api<{ access: string }>("/auth/refresh/", {
+      method: "POST",
+      body: JSON.stringify({ refresh: current.refresh }),
+    });
+    const next = { ...current, access };
+    saveTokens(next);
+    setTokens(next);
+    return access;
+  }, []);
+
   /** Access token хугацаа дууссан бол refresh хийгээд нэг удаа дахин оролдоно. */
   const authFetch = useCallback(
     async (path: string, init?: RequestInit, current: Tokens | null = tokens): Promise<Response> => {
@@ -95,21 +108,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 401) throw e;
         try {
-          const { access } = await api<{ access: string }>("/auth/refresh/", {
-            method: "POST",
-            body: JSON.stringify({ refresh: current.refresh }),
-          });
-          const next = { ...current, access };
-          saveTokens(next);
-          setTokens(next);
-          return await withToken(access);
+          return await withToken(await refreshAccess(current));
         } catch {
           setSession(null, null);
           throw new ApiError(401, { detail: "Нэвтрэх хугацаа дууссан. Дахин нэвтэрнэ үү." });
         }
       }
     },
-    [tokens, setSession],
+    [tokens, setSession, refreshAccess],
+  );
+
+  /**
+   * Сервер token-ийг файл бүрэн очсоны дараа шалгадаг. Том файл илгээх зуур token дуусаж, бүгдийг дахин илгээхээс
+   * сэргийлж эхлэхийн өмнө token-оо шинэчилнэ.
+   */
+  const authUpload = useCallback(
+    async <T,>(path: string, body: FormData, onProgress: (p: UploadProgress) => void): Promise<T> => {
+      if (!tokens) throw new ApiError(401, { detail: "Нэвтэрнэ үү." });
+      let access: string;
+      try {
+        access = await refreshAccess(tokens);
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 401) throw e;
+        setSession(null, null);
+        throw new ApiError(401, { detail: "Нэвтрэх хугацаа дууссан. Дахин нэвтэрнэ үү." });
+      }
+      try {
+        return await upload<T>(path, body, access, onProgress);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401)
+          throw new ApiError(401, { detail: "Файл илгээхэд хэт удсан тул хүлээж авсангүй. Илүү хурдан интернэтээр дахин оролдоно уу." });
+        throw e;
+      }
+    },
+    [tokens, setSession, refreshAccess],
   );
 
   const authApi = useCallback(
@@ -208,8 +240,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout: () => setConfirmLogout(true),
       authApi: (path, init) => authApi(path, init),
       authFetch: (path, init) => authFetch(path, init),
+      authUpload,
     }),
-    [user, ready, modal, login, startRegister, resendRegisterCode, verifyRegister, requestPasswordReset, confirmPasswordReset, authApi, authFetch],
+    [user, ready, modal, login, startRegister, resendRegisterCode, verifyRegister, requestPasswordReset, confirmPasswordReset, authApi, authFetch, authUpload],
   );
 
   return (
