@@ -20,7 +20,7 @@ const ICONS: Record<FileType, string> = { audio: "🎵", video: "🎬", document
 
 export const slotIcon = (types: FileType[]) => ICONS[types[0]] ?? "📎";
 
-/** «Аудио, Видео · 150MB хүртэл» */
+/** «Аудио, Видео · 500MB хүртэл» */
 export const slotHint = (slot: Pick<MaterialSlot, "types" | "max_mb">, lang: Lang) =>
   lang === "en"
     ? `${slot.types.map((t) => FILE_TYPE_LABELS_EN[t]).join(", ")} · up to ${slot.max_mb}MB`
@@ -36,11 +36,13 @@ export const slotsLabel = (slots: MaterialSlot[], lang: Lang) =>
 
 const MB = 1024 * 1024;
 
+export const fileMB = (bytes: number) => (bytes / MB).toFixed(1);
+
 /** Файлыг сонгоход шалгана (backend мөн шалгадаг). Алдаагүй бол null. Орчуулга: lib/messages.ts. */
 export function checkFile(slot: MaterialSlot, file: File): string | null {
   const ext = file.name.includes(".") ? `.${file.name.split(".").pop()!.toLowerCase()}` : "";
   if (!slot.extensions.includes(ext)) return `Зөвшөөрөгдөх төрөл: ${slot.extensions.join(", ")}`;
   if (file.size > slot.max_mb * MB)
-    return `Файл ${(file.size / MB).toFixed(1)}MB байна — ${slot.max_mb}MB-аас ихгүй байх ёстой.`;
+    return `Файл ${fileMB(file.size)}MB байна — ${slot.max_mb}MB-аас ихгүй байх ёстой.`;
   return null;
 }

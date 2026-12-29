@@ -225,7 +225,7 @@ class StaffApiTests(TestCase):
         url = f"{API}/contests/{contest['id']}/"
         r = self.client.patch(url, {"material_slots": [
             {"key": "audio", "label": "  Ая ", "types": ["audio"], "max_mb": "40"},
-            {"label": "Бичлэг", "types": ["video", "audio"], "max_mb": 195},
+            {"label": "Бичлэг", "types": ["video", "audio"], "max_mb": 500},
         ]}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         slots = r.json()["material_slots"]
@@ -237,7 +237,7 @@ class StaffApiTests(TestCase):
             [{"label": "", "types": ["audio"], "max_mb": 10}],
             [{"label": "A", "types": [], "max_mb": 10}],
             [{"label": "A", "types": ["exe"], "max_mb": 10}],
-            [{"label": "A", "types": ["audio"], "max_mb": 196}],
+            [{"label": "A", "types": ["audio"], "max_mb": 501}],
             "x",
         ):
             self.assertEqual(self.client.patch(url, {"material_slots": bad}, format="json").status_code, 400, bad)

@@ -7,8 +7,8 @@ import { useAuth } from "@/lib/auth";
 import type { FileType, MaterialSlot } from "@/lib/api";
 import { FILE_TYPE_LABELS, FILE_TYPES } from "@/lib/materials";
 
-/** Backend MAX_MB — nginx 200MB-д нэг файл багтана. */
-const MAX_MB = 195;
+/** Backend MAX_MB — nginx 510MB-д нэг файл багтана. */
+const MAX_MB = 500;
 const MAX_SLOTS = 10;
 
 type Row = { key?: string; label: string; label_en: string; types: FileType[]; max_mb: string };

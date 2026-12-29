@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: {
     // /api proxy нь хүсэлтийн биеийг санах ойд буферлэдэг (анхдагч 10MB). nginx-ийн client_max_body_size-тай ижил.
-    proxyClientMaxBodySize: "200mb",
+    proxyClientMaxBodySize: "510mb",
   },
   async rewrites() {
     // source нь basePath-тай автоматаар /xmas2026/api/... болно.

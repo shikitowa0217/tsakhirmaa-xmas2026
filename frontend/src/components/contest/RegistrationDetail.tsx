@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { ApiError, errorText, type ContestRegistration, type SharedRegistration } from "@/lib/api";
+import { ApiError, errorText, type ContestRegistration, type SharedRegistration, type UploadProgress } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { downloadMaterial } from "@/lib/download";
 import { dateTime, money } from "@/lib/format";
 import { useLang } from "@/lib/lang";
-import { checkFile, slotHint, slotIcon, slotName, slotsLabel } from "@/lib/materials";
+import { checkFile, fileMB, slotHint, slotIcon, slotName, slotsLabel } from "@/lib/materials";
 import { trMsg } from "@/lib/messages";
 import CopyCode from "../ui/CopyCode";
 import { FormError } from "../ui/Field";
@@ -286,13 +286,48 @@ function HowToPay({ reg }: { reg: ContestRegistration | SharedRegistration }) {
   );
 }
 
+type Uploading = UploadProgress & { name: string; index: number; count: number };
+
+/** Одоо илгээж буй файлын явц. Бүрэн илгээгдсэний дараа сервер хадгалж дуустал хэдэн секунд хүлээнэ. */
+function UploadBar({ upload }: { upload: Uploading }) {
+  const { t } = useLang();
+  const { name, index, count, loaded, total } = upload;
+  const saving = total > 0 && loaded >= total;
+  const percent = total ? Math.floor((loaded / total) * 100) : 0;
+
+  return (
+    <div className={d.uploading}>
+      <div className={d.uploadHead}>
+        <span id="upload-name">
+          {name}
+          {count > 1 && ` (${index}/${count})`}
+        </span>
+        <strong>{saving ? t("Хадгалж байна...", "Saving...") : `${percent}%`}</strong>
+      </div>
+      <div
+        className={`${d.progress} ${saving ? d.saving : ""}`}
+        role="progressbar"
+        aria-labelledby="upload-name"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <span style={{ width: `${percent}%` }} />
+      </div>
+      <small className={styles.muted}>
+        {fileMB(loaded)} / {fileMB(total)}MB · {t("Дуустал энэ хуудсыг бүү хаагаарай.", "Keep this page open until it finishes.")}
+      </small>
+    </div>
+  );
+}
+
 function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r: ContestRegistration) => void }) {
-  const { authApi } = useAuth();
+  const { authApi, authUpload } = useAuth();
   const { lang, t } = useLang();
   // Хэсэг бүрт сонгосон файл (түлхүүрээр). Input-ийг key солиж цэвэрлэнэ.
   const [picked, setPicked] = useState<Record<string, File>>({});
   const [inputKey, setInputKey] = useState(0);
-  const [busy, setBusy] = useState("");
+  const [uploading, setUploading] = useState<Uploading | null>(null);
   const [errors, setErrors] = useState<Record<string, unknown>>({});
   const [done, setDone] = useState(false);
   const [now] = useState(() => Date.now());
@@ -327,14 +362,20 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
     }
     setErrors({});
     setDone(false);
-    // Файл бүрийг тусдаа хүсэлтээр — нэг хүсэлт серверийн 200MB хязгаарт багтана.
+    // Файл бүрийг тусдаа хүсэлтээр — нэг хүсэлт серверийн 510MB хязгаарт багтана.
     const left = { ...picked };
     try {
-      for (const slot of chosen) {
-        setBusy(slotName(slot, lang));
+      for (const [i, slot] of chosen.entries()) {
+        const file = picked[slot.key];
+        const current = { name: slotName(slot, lang), index: i + 1, count: chosen.length };
+        setUploading({ ...current, loaded: 0, total: file.size });
         const body = new FormData();
-        body.append(slot.key, picked[slot.key]);
-        onUpdated(await authApi<ContestRegistration>(`/contest/registrations/${reg.id}/materials/`, { method: "POST", body }));
+        body.append(slot.key, file);
+        onUpdated(
+          await authUpload<ContestRegistration>(`/contest/registrations/${reg.id}/materials/`, body, (p) =>
+            setUploading({ ...current, ...p }),
+          ),
+        );
         delete left[slot.key];
       }
       setDone(true);
@@ -344,7 +385,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
       // Амжилттай илгээгдсэнийг жагсаалтаас хасна; алдаатай нь сонгогдсон хэвээр.
       setPicked(left);
       if (!Object.keys(left).length) setInputKey((k) => k + 1);
-      setBusy("");
+      setUploading(null);
     }
   };
 
@@ -414,6 +455,7 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
                 key={`${slot.key}-${inputKey}`}
                 type="file"
                 accept={slot.accept}
+                disabled={!!uploading}
                 onChange={(e) => pick(slot.key, e.target.files?.[0])}
               />
               {errorText(errors[slot.key]) && <small className={d.err}>{trMsg(lang, errorText(errors[slot.key]) ?? "")}</small>}
@@ -426,10 +468,11 @@ function Materials({ reg, onUpdated }: { reg: ContestRegistration; onUpdated: (r
                 "Submitted successfully. The organizer will review and approve it.",
               )}
             </p>}
+          {uploading && <UploadBar upload={uploading} />}
           <div>
-            <button type="submit" className="btn btn-primary" disabled={!!busy}>
-              {busy
-                ? `${t("Илгээж байна", "Uploading")}: ${busy}...`
+            <button type="submit" className="btn btn-primary" disabled={!!uploading}>
+              {uploading
+                ? t("Илгээж байна...", "Uploading...")
                 : m.files.length
                   ? t("Шинэчилж илгээх", "Submit updated files")
                   : t("Илгээх", "Submit")}

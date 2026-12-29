@@ -36,6 +36,39 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (res.status === 204 ? null : await res.json()) as T;
 }
 
+export type UploadProgress = { loaded: number; total: number };
+
+/** Файлыг явцтай нь илгээнэ. fetch илгээлтийн явцыг мэдээлдэггүй тул XMLHttpRequest ашиглана. */
+export function upload<T>(
+  path: string,
+  body: FormData,
+  accessToken: string,
+  onProgress: (p: UploadProgress) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_URL}${path}`);
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress({ loaded: e.loaded, total: e.total });
+    };
+    xhr.onerror = () =>
+      reject(new ApiError(0, { detail: "Сервертэй холбогдож чадсангүй. Интернэт холболтоо шалгана уу." }));
+    xhr.onload = () => {
+      let data: unknown = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        /* nginx-ийн алдаа (413, 502 г.м.) HTML байдаг */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
+      else reject(new ApiError(xhr.status, (data as ApiErrors) ?? { detail: "Алдаа гарлаа. Дахин оролдоно уу." }));
+    };
+    xhr.send(body);
+  });
+}
+
 /** DRF-ийн алдааны утгыг (string | string[]) нэг мөр текст болгоно. */
 export function errorText(value: unknown): string | undefined {
   if (!value) return undefined;

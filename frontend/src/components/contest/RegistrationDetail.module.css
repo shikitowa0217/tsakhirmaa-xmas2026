@@ -96,6 +96,44 @@
   background: #3a9e6a;
 }
 
+.uploading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.uploadHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+}
+
+.uploadHead strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.uploading .progress span {
+  transition: width 0.2s linear;
+}
+
+.saving span {
+  animation: saving 1.2s ease-in-out infinite;
+}
+
+@keyframes saving {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saving span {
+    animation: none;
+  }
+}
+
 .howto {
   display: flex;
   flex-direction: column;

@@ -1,9 +1,9 @@
 """Тэмцээний материалын (ая, зохиол, бичлэг г.м.) файлын хэсгүүд.
 
 Тэмцээн бүр `Contest.material_slots`-д ямар файл авахаа админ панелаас тохируулна:
-    [{"key": "audio", "label": "Үзүүлбэрийн ая / бичлэг", "types": ["audio", "video"], "max_mb": 150}, ...]
+    [{"key": "audio", "label": "Үзүүлбэрийн ая / бичлэг", "types": ["audio", "video"], "max_mb": 500}, ...]
 Оролцогч хэсэг тус бүрт нэг файл байршуулна (RegistrationFile). Файл бүрийг тусдаа хүсэлтээр илгээдэг тул
-nginx-ийн client_max_body_size (200m)-д багтахаар нэг файлын дээд хэмжээ MAX_MB.
+nginx-ийн client_max_body_size (510m)-д багтахаар нэг файлын дээд хэмжээ MAX_MB.
 """
 
 import os
@@ -19,14 +19,14 @@ FILE_TYPES = {
     "document": ("Баримт бичиг", (".pdf", ".doc", ".docx", ".txt", ".odt")),
     "image": ("Зураг", (".jpg", ".jpeg", ".png", ".webp", ".heic")),
 }
-MAX_MB = 195
+MAX_MB = 500
 MAX_SLOTS = 10
 KEY_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
 
 # Шинэ тэмцээн болон хуучин (audio_file/script_file) бүтцээс шилжүүлэхэд.
 DEFAULT_SLOTS = [
     {"key": "audio", "label": "Үзүүлбэрийн ая / бичлэг", "label_en": "Performance music / video",
-     "types": ["audio", "video"], "max_mb": 150},
+     "types": ["audio", "video"], "max_mb": 500},
     {"key": "script", "label": "Зохиол", "label_en": "Script", "types": ["document"], "max_mb": 10},
 ]
 

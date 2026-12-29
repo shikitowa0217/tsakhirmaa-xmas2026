@@ -101,7 +101,7 @@ class SharedRegistrationView(APIView):
 class MaterialsUploadView(APIView):
     """Материалын файл байршуулах (тэмцээний material_slots-ийн түлхүүрээр). Эцсийн хугацаанаас өмнө, өөрийн бүртгэлд.
 
-    Хүсэлтийн талбарын нэр = хэсгийн түлхүүр. Сайт файл бүрийг тусдаа хүсэлтээр илгээнэ (nginx 200MB хязгаар).
+    Хүсэлтийн талбарын нэр = хэсгийн түлхүүр. Сайт файл бүрийг тусдаа хүсэлтээр илгээнэ (nginx 510MB хязгаар).
     """
 
     permission_classes = [permissions.IsAuthenticated]
