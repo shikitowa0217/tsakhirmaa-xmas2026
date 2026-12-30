@@ -10,3 +10,6 @@ deploy/.env
 deploy/certbot/
 backups/
 media/
+
+# Claude Code local agent memory
+.claude/agent-memory-local/
